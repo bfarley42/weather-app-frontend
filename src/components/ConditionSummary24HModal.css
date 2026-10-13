@@ -232,12 +232,17 @@
   gap: 2px;
   padding: 8px 0;
   overflow-x: auto;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: #94a3b8 transparent;
 }
 
 .timeline-strip::-webkit-scrollbar {
-  display: none;
+  height: 4px;
+}
+
+.timeline-strip::-webkit-scrollbar-thumb {
+  background: #94a3b8;
+  border-radius: 4px;
 }
 
 .timeline-hour {
@@ -276,24 +281,24 @@
 
 .timeline-label {
   font-size: 9px;
-  color: #94a3b8;
+  color: #64748b;
   margin-top: 2px;
 }
 
 .condition-modal-overlay.dark .timeline-label {
-  color: #64748b;
+  color: #94a3b8;
 }
 
 .timeline-hint {
   font-size: 0.75rem;
-  color: #94a3b8;
+  color: #64748b;
   text-align: center;
   margin-top: 8px;
   font-style: italic;
 }
 
 .condition-modal-overlay.dark .timeline-hint {
-  color: #64748b;
+  color: #94a3b8;
 }
 
 /* ============================================================================
@@ -386,13 +391,13 @@
 
 .duration-pct {
   font-size: 0.75rem;
-  color: #94a3b8;
+  color: #64748b;
   min-width: 28px;
   text-align: right;
 }
 
 .condition-modal-overlay.dark .duration-pct {
-  color: #64748b;
+  color: #cbd5e1;
 }
 
 /* ============================================================================
@@ -524,6 +529,24 @@
   color: #64748b;
 }
 
+.condition-modal .stats-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.condition-modal .stat-card {
+  min-width: 0;
+}
+
+.condition-modal .stat-card .stat-label {
+  white-space: normal;
+  text-align: center;
+  color: #64748b;
+}
+
+.condition-modal-overlay.dark .condition-modal .stat-card .stat-label {
+  color: #cbd5e1;
+}
+
 /* ============================================================================
    Responsive
    ============================================================================ */
@@ -546,10 +569,12 @@
   
   .duration-info {
     min-width: 90px;
+    max-width: 100px;
   }
   
   .duration-condition {
     font-size: 0.8rem;
+    white-space: normal;
   }
   
   .duration-bar-container {
@@ -558,6 +583,9 @@
   
   .duration-stats {
     min-width: 60px;
+    flex-direction: column;
+    gap: 2px;
+    align-items: flex-end;
   }
   
   .duration-hours {

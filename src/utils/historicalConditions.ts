@@ -40,27 +40,24 @@ export function conditionPrecipitation(rows: ConditionObservation[]) {
   return {amount:values.length?measured:null,trace:values.includes(0.0001),count:values.length};
 }
 export function historicalNarrative(rows: ConditionObservation[]) {
-  if(!rows.length)return 'No observations available.';
-  const temps=rows.map(r=>r.tmpf).filter((v):v is number=>v!=null);
-  const winds=rows.map(r=>r.avg_wspd_mph).filter((v):v is number=>v!=null);
-  const parts=[rows.length+' hourly observations are available; these samples do not establish continuous weather coverage.'];
-  const first=rows[0],last=rows[rows.length-1];
-  parts.push('First recorded condition: '+historicalCondition(first.skyc1,first.wxcodes)+'. Last recorded condition: '+historicalCondition(last.skyc1,last.wxcodes)+'.');
-  // Retain the original story's condition transitions, qualified as samples.
-  let transitions = 0;
-  for (let index = 1; index < rows.length && transitions < 3; index++) {
-    const previous = rows[index - 1], current = rows[index];
-    const from = historicalCondition(previous.skyc1, previous.wxcodes);
-    const to = historicalCondition(current.skyc1, current.wxcodes);
-    if (from !== to && from !== 'Unknown' && to !== 'Unknown') {
-      parts.push('Recorded conditions changed from '+from+' at '+previous.ts_local.slice(11,16)+' to '+to+' at '+current.ts_local.slice(11,16)+' station-local time; the exact transition time is unknown.');
-      transitions++;
-    }
+  if (!rows.length) return 'No observations available.';
+  const breakdown = conditionBreakdown(rows);
+  const dominant = breakdown.filter(item => item.count === breakdown[0]?.count).map(item => item.condition.toLowerCase()).slice(0, 2);
+  const temps = rows.map(row => row.tmpf).filter((value): value is number => value != null);
+  const gusts = rows.map(row => row.max_gust_mph).filter((value): value is number => value != null);
+  const winds = rows.map(row => row.avg_wspd_mph).filter((value): value is number => value != null);
+  const precip = conditionPrecipitation(rows);
+  const parts = [dominant.length ? `Among available hourly observations, conditions were predominantly ${dominant.join(' and ')}.` : 'Available hourly observations had unclassified conditions.'];
+  parts.push(temps.length ? `Hourly temperatures ranged from ${Math.round(Math.min(...temps))}\u00b0F to ${Math.round(Math.max(...temps))}\u00b0F.` : 'Hourly temperatures were unavailable.');
+  if (gusts.length && Math.max(...gusts) >= 25) {
+    parts.push(`A recorded gust reached ${Math.round(Math.max(...gusts))} mph.`);
+  } else if (precip.amount != null && (precip.amount > 0 || precip.trace)) {
+    parts.push(precip.amount > 0 ? `Observed precipitation summed to ${precip.amount.toFixed(2)} inches${precip.trace ? ', plus Trace' : ''}.` : 'Trace precipitation was recorded.');
+  } else if (winds.length && Math.max(...winds) >= 15) {
+    parts.push(`A recorded hourly wind reached ${Math.round(Math.max(...winds))} mph.`);
+  } else {
+    parts.push('These observations do not establish continuous coverage.');
   }
-  if(temps.length)parts.push('Recorded temperatures ranged from '+Math.round(Math.min(...temps))+'\u00b0F to '+Math.round(Math.max(...temps))+'\u00b0F.');
-  if(winds.length)parts.push('Available wind readings averaged '+Math.round(winds.reduce((a,b)=>a+b,0)/winds.length)+' mph.');
-  const precip=conditionPrecipitation(rows);
-  if(precip.amount!=null)parts.push('Available hourly precipitation amounts sum to '+precip.amount.toFixed(2)+' inches'+(precip.trace?', with Trace also recorded':'')+'. This is not a completeness claim or a published daily total.');
   return parts.join(' ');
 }
 export function conditionIsDay(timestamp: string, timezone: string, sunrise?: string | null, sunset?: string | null): boolean | null {

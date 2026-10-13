@@ -16,6 +16,7 @@ import { API_URL } from '../config';
 import './ConditionSummary24HModal.css';
 import type { HistoricalDay } from '../api/historicalDay';
 import { getWeatherIcon } from '../utils/weatherIcons';
+import { conditionStyles, getConditionStyle, timelineConditionColor } from '../utils/conditionPresentation';
 import { observationClock } from '../utils/observationClock';
 import { parseConditions, conditionTimeline, conditionBreakdown, historicalCondition, conditionPrecipitation, historicalNarrative, conditionIsDay } from '../utils/historicalConditions';
 
@@ -58,61 +59,6 @@ interface ConditionSummary {
 // ============================================================================
 // Color & Icon Mapping
 // ============================================================================
-const conditionStyles: Record<string, { color: string; colorDark: string; icon: string }> = {
-  'clear': { color: '#f59e0b', colorDark: '#fbbf24', icon: '☀️' },
-  'sunny': { color: '#f59e0b', colorDark: '#fbbf24', icon: '☀️' },
-  'mostly clear': { color: '#fbbf24', colorDark: '#fcd34d', icon: '🌤️' },
-  'partly cloudy': { color: '#94a3b8', colorDark: '#cbd5e1', icon: '⛅' },
-  'mostly cloudy': { color: '#64748b', colorDark: '#94a3b8', icon: '🌥️' },
-  'cloudy': { color: '#64748b', colorDark: '#94a3b8', icon: '☁️' },
-  'overcast': { color: '#475569', colorDark: '#64748b', icon: '☁️' },
-  'fog': { color: '#9ca3af', colorDark: '#d1d5db', icon: '🌫️' },
-  'mist': { color: '#9ca3af', colorDark: '#d1d5db', icon: '🌫️' },
-  'haze': { color: '#a8a29e', colorDark: '#d6d3d1', icon: '🌫️' },
-  'rain': { color: '#3b82f6', colorDark: '#60a5fa', icon: '🌧️' },
-  'light rain': { color: '#60a5fa', colorDark: '#93c5fd', icon: '🌦️' },
-  'heavy rain': { color: '#1d4ed8', colorDark: '#3b82f6', icon: '🌧️' },
-  'drizzle': { color: '#93c5fd', colorDark: '#bfdbfe', icon: '🌦️' },
-  'snow': { color: '#e0f2fe', colorDark: '#f0f9ff', icon: '❄️' },
-  'light snow': { color: '#e0f2fe', colorDark: '#f0f9ff', icon: '🌨️' },
-  'heavy snow': { color: '#bae6fd', colorDark: '#e0f2fe', icon: '❄️' },
-  'thunderstorm': { color: '#6366f1', colorDark: '#818cf8', icon: '⛈️' },
-  'freezing rain': { color: '#06b6d4', colorDark: '#22d3ee', icon: '🌧️' },
-  'sleet': { color: '#67e8f9', colorDark: '#a5f3fc', icon: '🌨️' },
-  'unknown': { color: '#cbd5e1', colorDark: '#e2e8f0', icon: '❓' },
-};
-
-function getConditionStyle(skyCode: string | null, wxCode: string | null, _darkMode: boolean) {
-  // Check weather codes first (precipitation takes priority)
-  if (wxCode) {
-    const wx = wxCode.toLowerCase();
-    if (wx.includes('ts')) return conditionStyles['thunderstorm'];
-    if (wx.includes('+ra')) return conditionStyles['heavy rain'];
-    if (wx.includes('-ra')) return conditionStyles['light rain'];
-    if (wx.includes('ra')) return conditionStyles['rain'];
-    if (wx.includes('fzra')) return conditionStyles['freezing rain'];
-    if (wx.includes('+sn')) return conditionStyles['heavy snow'];
-    if (wx.includes('-sn')) return conditionStyles['light snow'];
-    if (wx.includes('sn')) return conditionStyles['snow'];
-    if (wx.includes('dz')) return conditionStyles['drizzle'];
-    if (wx.includes('fg')) return conditionStyles['fog'];
-    if (wx.includes('br')) return conditionStyles['mist'];
-    if (wx.includes('hz')) return conditionStyles['haze'];
-  }
-  
-  // Sky conditions
-  if (skyCode) {
-    const sky = skyCode.toUpperCase();
-    if (sky === 'CLR' || sky === 'SKC') return conditionStyles['clear'];
-    if (sky === 'FEW') return conditionStyles['mostly clear'];
-    if (sky === 'SCT') return conditionStyles['partly cloudy'];
-    if (sky === 'BKN') return conditionStyles['mostly cloudy'];
-    if (sky === 'OVC') return conditionStyles['overcast'];
-  }
-  
-  return conditionStyles['unknown'];
-}
-
 function getConditionLabel(skyCode: string | null, wxCode: string | null): string {
   // Check weather codes first
   if (wxCode) {
@@ -365,6 +311,8 @@ export default function ConditionHistoryModal({
   }) : calculateConditionDurations(hourlyData, darkMode);
   const narrative = date ? historicalNarrative(historicalRows) : generateDayNarrative(hourlyData);
   const historicalPrecip = conditionPrecipitation(historicalRows);
+  const observedHours = new Set(historicalRows.map(row => row.ts_local.slice(11, 13))).size;
+  const unclassifiedObservations = historicalRows.filter(row => historicalCondition(row.skyc1, row.wxcodes) === 'Unknown').length;
   const historicalGusts = historicalRows.map(row=>row.max_gust_mph).filter((v):v is number=>v!=null);
   const historicalIsDay = (timestamp: string) => conditionIsDay(timestamp, historicalDay!.timezone, historicalDay?.sunrise, historicalDay?.sunset);
   
@@ -443,7 +391,7 @@ export default function ConditionHistoryModal({
                       >
                         <div 
                           className="timeline-bar"
-                          style={{ backgroundColor: darkMode ? style.colorDark : style.color }}
+                          style={{ backgroundColor: date ? timelineConditionColor(historicalCondition(hour.skyc1, hour.wxcodes), darkMode ? style.colorDark : style.color, darkMode, historicalIsDay(hour.ts_local)) : darkMode ? style.colorDark : style.color }}
                         />
                         <span className="timeline-icon">{date ? historicalCondition(hour.skyc1, hour.wxcodes) === 'Unknown' ? '?' : getWeatherIcon(hour.skyc1, hour.wxcodes, 20, historicalIsDay(hour.ts_local) ?? true, "timeline-weather-icon") : style.icon}</span>
                         {idx % 3 === 0 && (
@@ -453,13 +401,13 @@ export default function ConditionHistoryModal({
                     );
                   })}
                 </div>
-                <div className="timeline-hint">{date ? 'Tap any observed hour for details' : 'Tap any hour for details'}</div>
+                <div className="timeline-hint">{date ? 'Scroll for more hours; tap an observation for details' : 'Tap any hour for details'}</div>
               </div>
 
               {/* Duration Bars */}
               <div className="duration-section">
                 <div className="section-label">CONDITION BREAKDOWN</div>
-                {date && <p className="condition-subtitle">Percentages of classified observations only; hourly samples do not establish continuous coverage. {historicalRows.filter(row=>historicalCondition(row.skyc1,row.wxcodes)==='Unknown').length} unknown observations excluded.</p>}
+                {date && <p className="condition-subtitle">Percentages use classified observations. {observedHours}/24 clock hours observed; {24 - observedHours} missing. {unclassifiedObservations} unclassified observations excluded.</p>}
                 <div className="duration-bars">
                   {conditionDurations.map((cd, idx) => (
                     <div key={idx} className="duration-row">
@@ -477,7 +425,7 @@ export default function ConditionHistoryModal({
                         />
                       </div>
                       <div className="duration-stats">
-                        <span className="duration-hours">{cd.hours} {date ? cd.hours === 1 ? 'sample' : 'samples' : 'hrs'}</span>
+                        <span className="duration-hours">{cd.hours} {date ? cd.hours === 1 ? 'observation' : 'observations' : 'hrs'}</span>
                         <span className="duration-pct">{cd.percentage}%</span>
                       </div>
                     </div>
@@ -502,7 +450,7 @@ export default function ConditionHistoryModal({
                       <span className="stat-separator">/</span>
                       <span className="stat-low">{lowTemp !== null ? `${Math.round(lowTemp)}°` : '--'}</span>
                     </div>
-                    <span className="stat-label">HIGH / LOW</span>
+                    <span className="stat-label">Hourly High / Low</span>
                   </div>
                   
                   <div className="stat-card">
