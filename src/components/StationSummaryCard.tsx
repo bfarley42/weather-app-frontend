@@ -115,6 +115,8 @@ interface Comparison {
 }
 
 interface StationSummary {
+  measurement_period?: 'current_and_rolling';
+  rolling_window_hours?: number;
   station_id: string;
   station_name: string | null;
   timezone: string | null;

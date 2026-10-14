@@ -1,5 +1,6 @@
 // src/App.tsx
 import { useState } from 'react';
+import type { SelectedLocation } from './utils/locationSelection';
 import StationSearch from './components/StationSearch';
 import EnhancedWeatherChart from './components/EnhancedWeatherChart';
 import PrecipitationChart from './components/PrecipitationChart';
@@ -19,6 +20,7 @@ import { MessageCircle } from 'lucide-react';  // Add MessageCircle to your luci
 import StationSummaryCard from './components/StationSummaryCard';
 
 interface Station {
+  selected_location?: SelectedLocation | null;
   station_id: string;
   name: string;
   state: string;

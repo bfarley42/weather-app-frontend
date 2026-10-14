@@ -1,6 +1,30 @@
 import { API_URL } from '../config';
 
+export interface PublishedObservation {
+  measurement_period: 'published_daily_reporting_period';
+  station_id: string;
+  obs_date: string;
+  source: string | null;
+  field_sources: Record<string, string | null>;
+  proxy_station_ids: Record<string, string | null>;
+  precipitation_evidence: 'provider_reported';
+  values: { tmax_f: number | null; tmin_f: number | null; prcp_in: number | null; snow_in: number | null };
+  flags: Record<string, unknown>;
+  precipitation_state: 'missing' | 'zero' | 'trace' | 'measurable' | 'unknown';
+  snowfall_state: 'missing' | 'zero' | 'trace' | 'measurable' | 'unknown';
+  snow_source: string | null;
+  snow_proxy_station_id: string | null;
+  reporting_window: {
+    win_start_local: string | null; win_end_local: string | null;
+    win_start_utc: string | null; win_end_utc: string | null;
+    observation_scheme: string | null; configured_observation_hour: number | null;
+    basis: 'defaulted' | 'configured' | 'inferred' | 'unknown'; verified: boolean;
+  };
+}
+
 export interface HistoricalDay {
+  measurement_period?: 'station_local_calendar_day';
+  published_observation?: PublishedObservation | null;
   dominant_condition?: string | null;
   station_id: string;
   station_name: string | null;
