@@ -420,11 +420,11 @@ export default function HourlyPrecipChart({
           <span className="precip-total-value">
             {historical ? historicalTotal == null ? '--' : traceOnly ? 'Trace' : `${historicalTotal.toFixed(2)}"` : `${displayTotal.toFixed(2)}"`}
           </span>
-          <span className="precip-total-label">{historical ? publishedTotal ? 'published total' : 'observed hourly sum' : 'total'}</span>
+          <span className="precip-total-label">{historical ? publishedTotal ? 'published observation' : historicalDay?.evidence?.precipitation.partial ? 'observed partial sum' : 'observed hourly sum' : 'total'}</span>
         </div>
       </div>
       {historical && <p className="section-label" role="status">
-        {historical.observedCount}/{historicalDay?.coverage.calendar_day_hours ?? 24} hourly buckets have precipitation observations.
+        {historical.observedCount}/{historicalDay?.coverage.calendar_day_hours ?? 24} hourly buckets have provider-reported precipitation observations. Accumulation periods are unverified; this is not a confirmed daily total.
         {hasTrace && ' Trace reported; excluded from measured amounts.'}
         {' Bucket sums are approximate; observation completeness is not guaranteed.'}
         {publishedTotal && ' Published daily total and hourly bucket sum are separate sources.'}

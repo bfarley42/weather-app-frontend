@@ -33,6 +33,7 @@ export default function LocationWeatherCard({ station, darkMode }: { station: Se
     {!current && <p className="station-day-placeholder" role="status">Recent local weather observations are limited.</p>}
     <StationSummaryCard stationId={current?.station_id || station.station_id}
       historicalStationId={calendar?.station_id || station.station_id}
+      publishedStationId={selection.published_baseline_station?.station_id || calendar?.station_id || station.station_id}
       stationName={selection.location.label} darkMode={darkMode} locationCalendarView />
   </>;
 }

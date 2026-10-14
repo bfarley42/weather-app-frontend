@@ -139,6 +139,7 @@ interface StationSummaryCardProps {
   darkMode?: boolean;
   historicalDay?: HistoricalDay;
   historicalStationId?: string;
+  publishedStationId?: string;
   locationCalendarView?: boolean;
 }
 
@@ -616,6 +617,7 @@ export default function StationSummaryCard({
   darkMode = false,
   historicalDay,
   historicalStationId,
+  publishedStationId,
   locationCalendarView = false,
 }: StationSummaryCardProps) {
   const [liveSummary, setSummary] = useState<StationSummary | null>(null);
@@ -764,7 +766,7 @@ useEffect(() => {
   
   const { current, last_24h } = summary;
   const displayName = stationName || summary.station_name || stationId;
-  const temperatureLabel = temperatureLabels(locationCalendarView && !!historicalDay, historicalDay?.sources);
+  const temperatureLabel = temperatureLabels(!!historicalDay, historicalDay?.sources);
   const today = summary.daily_history?.find(day => day.day_label === 'Today');
   
   // ----------------------------------------------------------------
@@ -928,6 +930,7 @@ useEffect(() => {
         ? 'Trace' : last_24h.precip_in !== null ? `${last_24h.precip_in.toFixed(2)}"` : '--'}
     </span>
     <span className="stat-label">PRECIP</span>
+    {historicalDay && <small title="Accumulation intervals are unverified; this is not a confirmed complete daily total.">{historicalDay.sources?.prcp_in === 'daily_obs' ? 'Published observation' : historicalDay.evidence?.precipitation.partial ? 'Observed partial sum' : 'Observed hourly sum'}{historicalDay.precip_has_trace && !historicalDay.precip_is_trace ? ' + Trace' : ''}</small>}
   </div>
 
 {/* 2. Sunshine Hours */}
@@ -1581,6 +1584,7 @@ useEffect(() => {
       {/* Hourly Chart Modal */}
       <HourlyChartModal
         filterDate={historicalDay?.local_date}
+        publishedStationId={publishedStationId}
         timezone={historicalDay?.timezone}
         stationId={stationId}
         stationName={displayName}
@@ -1735,7 +1739,7 @@ useEffect(() => {
   return <StationDayNavigation timezone={summary.timezone} darkMode={darkMode}
     stationId={historicalStationId || stationId}
     renderHistorical={day => <StationSummaryCard key={day.local_date} stationId={historicalStationId || stationId}
-      stationName={stationName} darkMode={darkMode} historicalDay={day} locationCalendarView={locationCalendarView} />}>
+      stationName={stationName} darkMode={darkMode} historicalDay={day} publishedStationId={publishedStationId} locationCalendarView={locationCalendarView} />}>
     {dashboard}
   </StationDayNavigation>;
 }

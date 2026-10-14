@@ -12,8 +12,8 @@ export function historicalPrecipitation(data: HourlyPrecipitation[]) {
   let unknown = false;
   const cumulative = data.map((hour, index) => {
     // Interpret naive timestamps as wall-clock buckets, independently of browser timezone.
-    const stamp = Date.parse(`${hour.ts_local}Z`);
-    const previous = index ? Date.parse(`${data[index - 1].ts_local}Z`) : null;
+    const stamp = Date.parse(hour.ts_utc || `${hour.ts_local}Z`);
+    const previous = index ? Date.parse(data[index - 1].ts_utc || `${data[index - 1].ts_local}Z`) : null;
     if (hour.precip_in == null || (index === 0 && !hour.ts_local.includes('T00:00:00')) ||
         (previous != null && stamp - previous !== 3600000)) unknown = true;
     if (!traces[index]) sum += hour.precip_in ?? 0;

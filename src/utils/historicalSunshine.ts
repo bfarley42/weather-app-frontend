@@ -55,7 +55,8 @@ export function historicalSunshine(rows: unknown, day: HistoricalDay) {
     }
     const sky = typeof record.skyc1 === 'string' ? record.skyc1 : null;
     const wx = typeof record.wxcodes === 'string' ? record.wxcodes : null;
-    const start = wallClockInstant(`${row.ts_local.slice(0, 13)}:00:00`, day.timezone);
+    const start = typeof record.ts_utc === 'string' ? Math.floor(Date.parse(record.ts_utc) / 3600000) * 3600000 : wallClockInstant(`${row.ts_local.slice(0, 13)}:00:00`, day.timezone);
+    if (!Number.isFinite(start)) throw new Error('Invalid UTC observation timestamp');
     const daylight = Math.max(0, Math.min(start + 3600000, setting) - Math.max(start, rise)) / 3600000;
     const skyFactor = factors[(sky || '').toUpperCase()] ?? null;
     const factor = skyFactor == null ? null : skyFactor * sunshineAttenuation(wx);

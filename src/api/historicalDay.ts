@@ -12,6 +12,7 @@ export interface PublishedObservation {
   flags: Record<string, unknown>;
   precipitation_state: 'missing' | 'zero' | 'trace' | 'measurable' | 'unknown';
   snowfall_state: 'missing' | 'zero' | 'trace' | 'measurable' | 'unknown';
+  snowfall_evidence?: { eligible_native: boolean; reason: string | null; state: string; provenance_verified: boolean };
   snow_source: string | null;
   snow_proxy_station_id: string | null;
   reporting_window: {
@@ -23,6 +24,7 @@ export interface PublishedObservation {
 }
 
 export interface HistoricalDay {
+  evidence?: { precipitation: { partial: boolean; accumulation_period_verified: boolean; kind: string }; variable_coverage: Record<string, number> };
   measurement_period?: 'station_local_calendar_day';
   published_observation?: PublishedObservation | null;
   dominant_condition?: string | null;
@@ -48,6 +50,7 @@ export interface HistoricalDay {
 
 export interface HourlyPrecipitation {
   ts_local: string;
+  ts_utc?: string | null;
   precip_in: number | null;
 }
 
@@ -64,7 +67,7 @@ export async function fetchHistoricalPrecipitation(stationId: string, date: stri
     if (amount != null && (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0)) {
       throw new Error('Invalid hourly precipitation measurement');
     }
-    return { ts_local: row.ts_local, precip_in: typeof amount === 'number' ? amount : null };
+    return { ts_local: row.ts_local, ts_utc: 'ts_utc' in row && typeof row.ts_utc === 'string' ? row.ts_utc : null, precip_in: typeof amount === 'number' ? amount : null };
   });
 }
 

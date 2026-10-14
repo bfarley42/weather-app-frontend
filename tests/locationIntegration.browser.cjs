@@ -64,6 +64,16 @@ const base = process.argv[3] || 'http://127.0.0.1:5174';
       assert(requests.some(u=>u.pathname==='/api/stations/KYIP/day-summary'&&u.searchParams.get('date')==='2026-10-11'));
       await page.getByText('HOURLY HIGH / LOW',{exact:true}).waitFor();
       assert.equal(requests.filter(u=>u.pathname==='/api/locations/resolve').length,resolveCount);
+      for (const [selector, overlay] of [
+        ['.current-temp', '.hourly-modal'], ['[data-historical-modal="precip"]', '.precip-modal'],
+        ['[data-historical-modal="wind"]', '.wind-modal'], ['[data-historical-modal="clouds"]', '.cloudcover-modal'],
+        ['[data-historical-modal="sunshine"]', '.sunshine-modal'], ['[data-historical-modal="humidity"]', '.humidity-modal'],
+        ['[data-historical-modal="dewpoint"]', '.dewpoint-modal']]) {
+        await page.locator(selector).first().click();
+        await page.locator(overlay).waitFor();
+        if (overlay === '.hourly-modal') await page.getByText('No published daily observation available for 2026-10-11.').waitFor();
+        await page.locator(overlay).getByRole('button',{name:'Close',exact:true}).click();
+      }
       await page.locator('[data-historical-modal="conditions"]').click();
       await page.locator('.timeline-strip .timeline-hour').first().waitFor();
       await page.locator('.timeline-strip .timeline-hour').first().click();
