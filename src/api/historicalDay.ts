@@ -42,7 +42,7 @@ export interface HistoricalDay {
   sunset?: string | null;
   cloud_cover_pct: number | null;
   avg_wind_mph: number | null;
-  sources?: { prcp_in: string | null };
+  sources?: { prcp_in: string | null; tmax_f?: string | null; tmin_f?: string | null };
   coverage: { hourly_observation_count: number; completeness: string; calendar_day_hours?: number; daylight_hours_with_valid_sky?: number };
 }
 

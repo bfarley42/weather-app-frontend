@@ -1,0 +1,246 @@
+{
+  "validation": "actual_database_retrospective_selection_only",
+  "weather_payloads": "simulated_in_browser_harness",
+  "pilots": [
+    {
+      "contract_version": "location-weather-selection-v1",
+      "location": {
+        "id": "4984247",
+        "label": "Ann Arbor, MI",
+        "lat": 42.27756,
+        "lon": -83.74088,
+        "kind": "city"
+      },
+      "as_of_utc": "2026-10-13 12:00:00+00:00",
+      "current_station": {
+        "station_id": "KYIP",
+        "name": "DETROIT WILLOW RUN AP",
+        "state": "MI",
+        "lat": 42.23666,
+        "lon": -83.52638,
+        "timezone": "America/Detroit"
+      },
+      "calendar_station": {
+        "station_id": "KYIP",
+        "name": "DETROIT WILLOW RUN AP",
+        "state": "MI",
+        "lat": 42.23666,
+        "lon": -83.52638,
+        "timezone": "America/Detroit"
+      },
+      "published_baseline_station": {
+        "station_id": "USC00200228",
+        "name": "ANN ARBOR SE",
+        "state": "MI",
+        "lat": 42.2416,
+        "lon": -83.6933,
+        "timezone": "America/Detroit"
+      },
+      "limitations": [
+        "QC classifications not treated as validated",
+        "mapped-station elevation/coast reference; no terrain barriers",
+        "defaulted/inferred daily windows not certified",
+        "30-day hourly availability; 365-day daily baseline",
+        "no new precipitation accumulation or snowfall estimation",
+        "Published baseline retained internally; existing calendar card does not display COOP-period values"
+      ],
+      "resolver_report": {
+        "primary_station_id": "KYIP",
+        "historical_baseline_station_id": "USC00200228",
+        "calendar_baseline_station_id": "KYIP"
+      }
+    },
+    {
+      "contract_version": "location-weather-selection-v1",
+      "location": {
+        "id": "5557293",
+        "label": "Sitka, AK",
+        "lat": 57.05315,
+        "lon": -135.33088,
+        "kind": "city"
+      },
+      "as_of_utc": "2026-10-13 12:00:00+00:00",
+      "current_station": {
+        "station_id": "PASI",
+        "name": "SITKA AIRPORT",
+        "state": "AK",
+        "lat": 57.04746,
+        "lon": -135.36703,
+        "timezone": "America/Sitka"
+      },
+      "calendar_station": {
+        "station_id": "PASI",
+        "name": "SITKA AIRPORT",
+        "state": "AK",
+        "lat": 57.04746,
+        "lon": -135.36703,
+        "timezone": "America/Sitka"
+      },
+      "published_baseline_station": {
+        "station_id": "USW00025379",
+        "name": "SITKA 1 NE",
+        "state": "AK",
+        "lat": 57.0574,
+        "lon": -135.3266,
+        "timezone": "America/Sitka"
+      },
+      "limitations": [
+        "QC classifications not treated as validated",
+        "mapped-station elevation/coast reference; no terrain barriers",
+        "defaulted/inferred daily windows not certified",
+        "30-day hourly availability; 365-day daily baseline",
+        "no new precipitation accumulation or snowfall estimation",
+        "Published baseline retained internally; existing calendar card does not display COOP-period values"
+      ],
+      "resolver_report": {
+        "primary_station_id": "PASI",
+        "historical_baseline_station_id": "USW00025379",
+        "calendar_baseline_station_id": "PASI"
+      }
+    },
+    {
+      "contract_version": "location-weather-selection-v1",
+      "location": {
+        "id": "5861897",
+        "label": "Fairbanks, AK",
+        "lat": 64.83778,
+        "lon": -147.71639,
+        "kind": "city"
+      },
+      "as_of_utc": "2026-10-13 12:00:00+00:00",
+      "current_station": {
+        "station_id": "PAFA",
+        "name": "FAIRBANKS INTL AP",
+        "state": "AK",
+        "lat": 64.80309,
+        "lon": -147.87605,
+        "timezone": "America/Anchorage"
+      },
+      "calendar_station": {
+        "station_id": "PAFA",
+        "name": "FAIRBANKS INTL AP",
+        "state": "AK",
+        "lat": 64.80309,
+        "lon": -147.87605,
+        "timezone": "America/Anchorage"
+      },
+      "published_baseline_station": {
+        "station_id": "USC00500490",
+        "name": "AURORA",
+        "state": "AK",
+        "lat": 64.8552,
+        "lon": -147.7216,
+        "timezone": "America/Anchorage"
+      },
+      "limitations": [
+        "QC classifications not treated as validated",
+        "mapped-station elevation/coast reference; no terrain barriers",
+        "defaulted/inferred daily windows not certified",
+        "30-day hourly availability; 365-day daily baseline",
+        "no new precipitation accumulation or snowfall estimation",
+        "Published baseline retained internally; existing calendar card does not display COOP-period values"
+      ],
+      "resolver_report": {
+        "primary_station_id": "PAFA",
+        "historical_baseline_station_id": "USC00500490",
+        "calendar_baseline_station_id": "PAFA"
+      }
+    },
+    {
+      "contract_version": "location-weather-selection-v1",
+      "location": {
+        "id": "5412230",
+        "label": "Aspen, CO",
+        "lat": 39.1911,
+        "lon": -106.81754,
+        "kind": "city"
+      },
+      "as_of_utc": "2026-10-13 12:00:00+00:00",
+      "current_station": {
+        "station_id": "KASE",
+        "name": "ASPEN PITKIN COUNTY AP SARDY FIELD",
+        "state": "CO",
+        "lat": 39.22994,
+        "lon": -106.87052,
+        "timezone": "America/Denver"
+      },
+      "calendar_station": {
+        "station_id": "KASE",
+        "name": "ASPEN PITKIN COUNTY AP SARDY FIELD",
+        "state": "CO",
+        "lat": 39.22994,
+        "lon": -106.87052,
+        "timezone": "America/Denver"
+      },
+      "published_baseline_station": {
+        "station_id": "KASE",
+        "name": "ASPEN PITKIN COUNTY AP SARDY FIELD",
+        "state": "CO",
+        "lat": 39.22994,
+        "lon": -106.87052,
+        "timezone": "America/Denver"
+      },
+      "limitations": [
+        "QC classifications not treated as validated",
+        "mapped-station elevation/coast reference; no terrain barriers",
+        "defaulted/inferred daily windows not certified",
+        "30-day hourly availability; 365-day daily baseline",
+        "no new precipitation accumulation or snowfall estimation",
+        "Published baseline retained internally; existing calendar card does not display COOP-period values"
+      ],
+      "resolver_report": {
+        "primary_station_id": "KASE",
+        "historical_baseline_station_id": "KASE",
+        "calendar_baseline_station_id": "KASE"
+      }
+    },
+    {
+      "contract_version": "location-weather-selection-v1",
+      "location": {
+        "id": "4281730",
+        "label": "Wichita, KS",
+        "lat": 37.69224,
+        "lon": -97.33754,
+        "kind": "city"
+      },
+      "as_of_utc": "2026-10-13 12:00:00+00:00",
+      "current_station": {
+        "station_id": "KICT",
+        "name": "WICHITA DWIGHT D. EISENHOWER NATIONAL AIRPORT",
+        "state": "KS",
+        "lat": 37.64753,
+        "lon": -97.42999,
+        "timezone": "America/Chicago"
+      },
+      "calendar_station": {
+        "station_id": "KICT",
+        "name": "WICHITA DWIGHT D. EISENHOWER NATIONAL AIRPORT",
+        "state": "KS",
+        "lat": 37.64753,
+        "lon": -97.42999,
+        "timezone": "America/Chicago"
+      },
+      "published_baseline_station": {
+        "station_id": "KICT",
+        "name": "WICHITA DWIGHT D. EISENHOWER NATIONAL AIRPORT",
+        "state": "KS",
+        "lat": 37.64753,
+        "lon": -97.42999,
+        "timezone": "America/Chicago"
+      },
+      "limitations": [
+        "QC classifications not treated as validated",
+        "mapped-station elevation/coast reference; no terrain barriers",
+        "defaulted/inferred daily windows not certified",
+        "30-day hourly availability; 365-day daily baseline",
+        "no new precipitation accumulation or snowfall estimation",
+        "Published baseline retained internally; existing calendar card does not display COOP-period values"
+      ],
+      "resolver_report": {
+        "primary_station_id": "KICT",
+        "historical_baseline_station_id": "KICT",
+        "calendar_baseline_station_id": "KICT"
+      }
+    }
+  ]
+}

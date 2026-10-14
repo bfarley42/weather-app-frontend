@@ -19,6 +19,7 @@ import HumidityModal from './HumidityModal';
 import DewPointModal from './DewPointModal';
 import DailySummaryModal from './DailySummaryModal';
 import StationDayNavigation from './StationDayNavigation';
+import { temperatureLabels } from '../utils/locationResolution';
 import type { HistoricalDay } from '../api/historicalDay';
 import { fetchHistoricalMoisture } from '../api/historicalMoisture';
 import { moistureStatistics, type HourlyMoisture } from '../utils/historicalMoisture';
@@ -137,6 +138,8 @@ interface StationSummaryCardProps {
   stationName?: string;
   darkMode?: boolean;
   historicalDay?: HistoricalDay;
+  historicalStationId?: string;
+  locationCalendarView?: boolean;
 }
 
 interface SunTimes {
@@ -612,6 +615,8 @@ export default function StationSummaryCard({
   stationName,
   darkMode = false,
   historicalDay,
+  historicalStationId,
+  locationCalendarView = false,
 }: StationSummaryCardProps) {
   const [liveSummary, setSummary] = useState<StationSummary | null>(null);
   const [moistureRows, setMoistureRows] = useState<HourlyMoisture[]>([]);
@@ -735,7 +740,7 @@ useEffect(() => {
   // ----------------------------------------------------------------
   // Loading state
   // ----------------------------------------------------------------
-  if (loading) {
+  if (loading && !(locationCalendarView && summary)) {
     return (
       <div className={`summary-card summary-card-loading ${darkMode ? 'dark' : ''}`}>
         <div className="loading-pulse">
@@ -749,7 +754,7 @@ useEffect(() => {
   // ----------------------------------------------------------------
   // Error state
   // ----------------------------------------------------------------
-  if (error || !summary) {
+  if (!summary || (error && !locationCalendarView)) {
     return (
       <div className={`summary-card summary-card-error ${darkMode ? 'dark' : ''}`}>
         <span>⚠️ {error || 'Unable to load weather summary'}</span>
@@ -759,6 +764,7 @@ useEffect(() => {
   
   const { current, last_24h } = summary;
   const displayName = stationName || summary.station_name || stationId;
+  const temperatureLabel = temperatureLabels(locationCalendarView && !!historicalDay, historicalDay?.sources);
   const today = summary.daily_history?.find(day => day.day_label === 'Today');
   
   // ----------------------------------------------------------------
@@ -773,6 +779,9 @@ useEffect(() => {
         if (event.target instanceof Element && event.target.closest('.condition-modal-overlay, .metar-modal-overlay, .hourly-modal-overlay, .wind-modal-overlay, .precip-modal-overlay, .cloudcover-modal-overlay, .humidity-modal-overlay, .dewpoint-modal-overlay, .sunshine-modal-overlay')) return;
         if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); }
       } : undefined}>
+      {error && locationCalendarView && <div className={`summary-card summary-card-error ${darkMode ? 'dark' : ''}`} role="alert">
+        Current weather could not refresh; showing previous observations.
+      </div>}
       {historicalDay && moistureError && <p className="section-label" role="alert">
         Humidity and dew point could not be loaded: {moistureError}. Open either statistic to retry.
       </p>}
@@ -783,7 +792,7 @@ useEffect(() => {
       <div className={`summary-card current-card ${darkMode ? 'dark' : ''}`}>
         {/* Header: Station name + time */}
         <div className="summary-header">
-          <h2 className="station-name">{displayName}</h2>
+          <h2 className="station-name" title={locationCalendarView ? displayName : undefined}>{displayName}</h2>
         </div>
         
         {/* Current conditions: Temp + Icon side by side */}
@@ -797,7 +806,7 @@ useEffect(() => {
     setShowHourlyChart(true);
   }}
   style={{ cursor: 'pointer' }}
-  title={historicalDay ? 'Observed daily high' : 'View hourly forecast'}
+  title={historicalDay ? temperatureLabel.title : 'View hourly forecast'}
 >
   {historicalDay
     ? historicalDay.high_f !== null ? `${Math.round(historicalDay.high_f)}°` : '--'
@@ -809,7 +818,7 @@ useEffect(() => {
           L: {today?.low_f != null ? `${Math.round(today.low_f)}°` : '--'}
         </div>}
         <div className="feels-like">
-            {historicalDay ? 'DAILY HIGH' : <>Feels like {current.feels_like_f !== null ? `${Math.round(current.feels_like_f)}°` : '--'}</>}
+            {historicalDay ? temperatureLabel.high : <>Feels like {current.feels_like_f !== null ? `${Math.round(current.feels_like_f)}°` : '--'}</>}
         </div>
         {historicalDay && <div className="feels-like" data-observed-extrema
           style={{ marginTop: 0, whiteSpace: 'nowrap' }}>
@@ -883,7 +892,7 @@ useEffect(() => {
           CARD 2: Last 24 Hours
           ============================================================ */}
       <div className={`summary-card history-card ${darkMode ? 'dark' : ''}`}>
-        <div className="section-label">DAILY HIGH / LOW {!historicalDay && <small>— Preliminary</small>}</div>
+        <div className="section-label">{temperatureLabel.range} {!historicalDay && <small>— Preliminary</small>}</div>
         
         {/* Temperature band - centered */}
 <div 
@@ -1724,9 +1733,9 @@ useEffect(() => {
   );
   if (historicalDay) return dashboard;
   return <StationDayNavigation timezone={summary.timezone} darkMode={darkMode}
-    stationId={stationId}
-    renderHistorical={day => <StationSummaryCard key={day.local_date} stationId={stationId}
-      stationName={stationName} darkMode={darkMode} historicalDay={day} />}>
+    stationId={historicalStationId || stationId}
+    renderHistorical={day => <StationSummaryCard key={day.local_date} stationId={historicalStationId || stationId}
+      stationName={stationName} darkMode={darkMode} historicalDay={day} locationCalendarView={locationCalendarView} />}>
     {dashboard}
   </StationDayNavigation>;
 }

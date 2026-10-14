@@ -18,6 +18,7 @@ import StationRankChart from './components/StationRankChart';
 import WeatherChatbot from './components/WeatherChatbot';
 import { MessageCircle } from 'lucide-react';  // Add MessageCircle to your lucide imports
 import StationSummaryCard from './components/StationSummaryCard';
+import LocationWeatherCard from './components/LocationWeatherCard';
 
 interface Station {
   selected_location?: SelectedLocation | null;
@@ -335,10 +336,9 @@ const handleDateRangeChange = (range: string) => {
               <label>Change <br/> Station</label>
               <StationSearch onSelectStation={handleStationSelect} />
             </div>
-            <StationSummaryCard
+            <LocationWeatherCard
               key={selectedStation.station_id}
-              stationId={selectedStation.station_id}
-              stationName={selectedStation.name}
+              station={selectedStation}
               darkMode={darkMode}
             />
             <div className="dark-mode-footer">
