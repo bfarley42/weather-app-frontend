@@ -3,11 +3,13 @@ import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import PublishedDailyDetails from './PublishedDailyDetails';
 import HourlyChartSimple from './HourlyChartSimple';
+import { stationDate, todayObservations, withStoredFeelsLike } from '../utils/todayTemperature';
 import { API_URL } from '../config';
 import './HourlyChartModal.css';
 
 interface HourlyWeather {
   ts_local: string;
+  ts_utc?: string;
   tmpf: number | null;
   precip_in: number | null;
   avg_wspd_mph: number | null;
@@ -25,6 +27,8 @@ interface HourlyChartModalProps {
   filterDate?: string;  // NEW - optional date like "2026-02-08"
   timezone?: string;
   publishedStationId?: string;
+  todayHero?: boolean;
+  initialFeelsLike?: boolean;
 }
 
 // Map range labels to hours
@@ -43,6 +47,8 @@ export default function HourlyChartModal({
   filterDate,
   timezone,
   publishedStationId,
+  todayHero = false,
+  initialFeelsLike = false,
 }: HourlyChartModalProps) {
   const [hourlyData, setHourlyData] = useState<HourlyWeather[]>([]);
   const [loading, setLoading] = useState(true);
@@ -50,6 +56,8 @@ export default function HourlyChartModal({
   const [dateRange, setDateRange] = useState('1D');
   const [chartReady, setChartReady] = useState(false);
   const [attempt, setAttempt] = useState(0);
+
+  const todayDate = todayHero && timezone ? stationDate(new Date(), timezone) : undefined;
 
   // Get hours from current range
   const hours = rangeToHours[dateRange] || 24;
@@ -66,7 +74,10 @@ export default function HourlyChartModal({
 
       try {
       // Use date-specific endpoint if filterDate provided
-      const url = filterDate
+      if (todayHero && !timezone) throw new Error('Station timezone unavailable');
+      const url = todayHero
+        ? `${API_URL}/api/weather/hourly-day?station=${stationId}&date=${todayDate}`
+        : filterDate
         ? `${API_URL}/api/weather/hourly-day?station=${stationId}&date=${filterDate}`
         : `${API_URL}/api/weather/hourly-hours?station=${stationId}&hours=24`;
       
@@ -76,12 +87,25 @@ export default function HourlyChartModal({
           throw new Error(`Failed to fetch hourly data: ${response.status}`);
         }
 
-        const data = await response.json();
+        let data = await response.json();
+        if (todayHero) {
+          // 72 hours covers even a 25-hour calendar day. This second request
+          // only supplies stored feels-like values, not chart rows or bounds.
+          let stored: HourlyWeather[] = [];
+          try {
+            const feelsLikeResponse = await fetch(`${API_URL}/api/weather/hourly-hours?station=${stationId}&hours=72`, { signal: controller.signal });
+            if (feelsLikeResponse.ok) stored = await feelsLikeResponse.json();
+          } catch (error) {
+            if (controller.signal.aborted) throw error;
+            // Missing feels-like evidence must not hide observed temperatures.
+          }
+          data = withStoredFeelsLike(todayObservations(data as HourlyWeather[], todayDate!), stored);
+        }
         if (filterDate && data.some((hour: HourlyWeather) => hour.ts_local.slice(0, 10) !== filterDate)) {
           throw new Error('Hourly observations do not match the selected local date');
         }
         if (controller.signal.aborted) return;
-        setHourlyData(data);
+        setHourlyData(todayHero ? todayObservations(data, todayDate!) : data);
         
         // Delay chart render to let modal animation complete
         setTimeout(() => { if (!controller.signal.aborted) setChartReady(true); }, 150);
@@ -94,7 +118,7 @@ export default function HourlyChartModal({
 
     fetchHourlyData();
     return () => controller.abort();
-  }, [isOpen, stationId, hours, filterDate, attempt]);
+  }, [isOpen, stationId, hours, filterDate, attempt, todayHero, todayDate, timezone]);
 
   // Reset to 1D when modal opens
   useEffect(() => {
@@ -187,6 +211,8 @@ export default function HourlyChartModal({
               initialRange={dateRange}
               filterDate={filterDate}
               timezone={timezone}
+              todayDate={todayDate}
+              initialFeelsLike={initialFeelsLike}
             />
           )}
         </div>

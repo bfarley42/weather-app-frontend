@@ -2324,3 +2324,33 @@
 .daily-row.clickable:active {
   transform: translateY(1px);
 }
+
+/* Limit these overrides to Today; other station headings keep their styles. */
+.current-card .today-location-name {
+  min-width: 0;
+  max-width: none;
+  width: 100%;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}
+.today-temperature-entry {
+  cursor: pointer;
+  border-radius: 6px;
+  transition: background-color .15s ease;
+}
+button.today-temperature-entry {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  text-align: inherit;
+}
+.today-temperature-entry:hover { background-color: rgba(127, 127, 127, .08); }
+.today-temperature-entry:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 4px;
+}
+.dark .today-temperature-entry:focus-visible { outline-color: #60a5fa; }

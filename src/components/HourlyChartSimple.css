@@ -5,3 +5,57 @@
   width: 100%;
   max-width: 100%;
 }
+
+.today-period-caption { text-align: center; font-size: 12px; line-height: 1.5; color: #64748b; overflow-wrap: anywhere; }
+.dark .today-period-caption { color: #94a3b8; }
+.today-temperature-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: auto auto auto 1px auto auto;
+  gap: 8px 12px;
+  margin-top: 12px;
+  color: #1e293b;
+}
+.today-temperature-card {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 6;
+  gap: inherit;
+  min-width: 0;
+  padding: 16px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 8%);
+  transition: background-color .15s, box-shadow .15s;
+}
+.today-temperature-card > span { align-self: center; min-width: 0; }
+.today-temperature-card:hover { background: #f8fafc; box-shadow: 0 3px 12px rgb(0 0 0 / 14%); }
+.today-temperature-card:focus-visible { outline: 3px solid #2563eb; outline-offset: 3px; }
+.today-temperature-card[aria-pressed="true"] { border-color: #3b82f6; box-shadow: 0 0 0 1px #3b82f6; }
+.today-card-heading { display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; }
+.today-card-value { font-size: 29px; font-weight: 350; line-height: 1.2; }
+.today-card-support, .today-card-label { color: #64748b; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.today-card-divider { width: 100%; height: 1px; background: #e2e8f0; }
+.today-card-extrema { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; font-size: 14px; }
+.today-card-extrema > :first-child { color: #dc2626; }
+.today-card-extrema > :last-child { color: #2563eb; }
+.today-card-value.warmer { color: #9c2626; }
+.today-card-value.colder { color: #167cc0; }
+.today-card-value.normal { color: #409c88; }
+.today-temperature-cards.dark { color: #e2e8f0; }
+.dark .today-temperature-card { background: #1e293b; border-color: #475569; }
+.dark .today-temperature-card:hover { background: #273449; }
+.dark .today-card-support, .dark .today-card-label { color: #94a3b8; }
+.dark .today-card-divider { background: #475569; }
+.dark .today-card-value.warmer { color: #f97316; }
+.dark .today-card-value.colder { color: #3b82f6; }
+.dark .today-card-value.normal { color: #22c55e; }
+.dark .today-card-extrema > :first-child { color: #f87171; }
+.dark .today-card-extrema > :last-child { color: #60a5fa; }
+
+.hourly-modal [role="switch"]:focus-visible { outline: 3px solid #2563eb; outline-offset: 3px; }

@@ -24,7 +24,7 @@
 // export { API_URL };
 
 export const API_URL = import.meta.env.DEV
-  ? (import.meta.env.VITE_API_URL || 'https://weather-api-huq7.onrender.com').replace(/\/$/, '')
+  ? (import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000').replace(/\/$/, '')
   : 'https://weather-api-huq7.onrender.com';
 
 // Debug logging

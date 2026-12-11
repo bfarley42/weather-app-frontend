@@ -663,6 +663,8 @@ export default function StationSummaryCard({
   const [showSnowRecords, setShowSnowRecords] = useState(false);
   const hourlyScrollRef = useRef<HTMLDivElement>(null);
   const [showHourlyChart, setShowHourlyChart] = useState(false);
+  const [todayHero, setTodayHero] = useState(false);
+  const [initialFeelsLike, setInitialFeelsLike] = useState(false);
   const [showConditionHistory, setShowConditionHistory] = useState(false);
   const [showMetarModal, setShowMetarModal] = useState(false);
   const [showPrecipModal, setShowPrecipModal] = useState(false);
@@ -768,6 +770,11 @@ useEffect(() => {
   const displayName = stationName || summary.station_name || stationId;
   const temperatureLabel = temperatureLabels(!!historicalDay, historicalDay?.sources);
   const today = summary.daily_history?.find(day => day.day_label === 'Today');
+  const openTemperatureModal = (feelsLike = false) => {
+    setTodayHero(!historicalDay);
+    setInitialFeelsLike(!historicalDay && feelsLike);
+    setShowHourlyChart(true);
+  };
   
   // ----------------------------------------------------------------
   // Render - Two Cards
@@ -794,7 +801,7 @@ useEffect(() => {
       <div className={`summary-card current-card ${darkMode ? 'dark' : ''}`}>
         {/* Header: Station name + time */}
         <div className="summary-header">
-          <h2 className="station-name" title={locationCalendarView ? displayName : undefined}>{displayName}</h2>
+          <h2 className={`station-name${historicalDay ? '' : ' today-location-name'}`} title={locationCalendarView ? displayName : undefined}>{displayName}</h2>
         </div>
         
         {/* Current conditions: Temp + Icon side by side */}
@@ -803,10 +810,13 @@ useEffect(() => {
           {/* Left: Temp + Feels like */}
         <div className="current-left">
 <div 
-  className="current-temp clickable"
-  onClick={() => {
-    setShowHourlyChart(true);
+  className={`current-temp clickable${historicalDay ? '' : ' today-temperature-entry'}`}
+  role={historicalDay ? undefined : 'button'}
+  tabIndex={historicalDay ? undefined : 0}
+  onKeyDown={historicalDay ? undefined : event => {
+    if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openTemperatureModal(); }
   }}
+  onClick={() => openTemperatureModal()}
   style={{ cursor: 'pointer' }}
   title={historicalDay ? temperatureLabel.title : 'View hourly forecast'}
 >
@@ -819,9 +829,10 @@ useEffect(() => {
           H: {today?.high_f != null ? `${Math.round(today.high_f)}°` : '--'}{'  '}
           L: {today?.low_f != null ? `${Math.round(today.low_f)}°` : '--'}
         </div>}
-        <div className="feels-like">
-            {historicalDay ? temperatureLabel.high : <>Feels like {current.feels_like_f !== null ? `${Math.round(current.feels_like_f)}°` : '--'}</>}
-        </div>
+        {historicalDay ? <div className="feels-like">{temperatureLabel.high}</div> :
+          <button type="button" className="feels-like today-temperature-entry" onClick={() => openTemperatureModal(true)}>
+            Feels like {current.feels_like_f !== null ? `${Math.round(current.feels_like_f)}°` : '--'}
+          </button>}
         {historicalDay && <div className="feels-like" data-observed-extrema
           style={{ marginTop: 0, whiteSpace: 'nowrap' }}>
           L: {historicalDay.low_f !== null ? `${Math.round(historicalDay.low_f)}°` : '--'}
@@ -894,12 +905,18 @@ useEffect(() => {
           CARD 2: Last 24 Hours
           ============================================================ */}
       <div className={`summary-card history-card ${darkMode ? 'dark' : ''}`}>
+        <div className={historicalDay ? undefined : 'today-temperature-entry'}
+          role={historicalDay ? undefined : 'button'} tabIndex={historicalDay ? undefined : 0}
+          onClick={historicalDay ? undefined : () => openTemperatureModal()}
+          onKeyDown={historicalDay ? undefined : event => {
+            if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openTemperatureModal(); }
+          }}>
         <div className="section-label">{temperatureLabel.range} {!historicalDay && <small>— Preliminary</small>}</div>
         
         {/* Temperature band - centered */}
 <div 
   className="temp-band-wrapper clickable"
-  onClick={() => setShowHourlyChart(true)}
+  onClick={historicalDay ? () => { setTodayHero(false); setInitialFeelsLike(false); setShowHourlyChart(true); } : undefined}
   title="View hourly chart"
 >
   <TemperatureBand 
@@ -908,7 +925,7 @@ useEffect(() => {
     current={current.temp_f}
   />
 </div>
-
+        </div>
 
             {/* Apple-style scroll indicator */}
         <div className="scroll-indicator"></div>    
@@ -1585,7 +1602,9 @@ useEffect(() => {
       <HourlyChartModal
         filterDate={historicalDay?.local_date}
         publishedStationId={publishedStationId}
-        timezone={historicalDay?.timezone}
+        timezone={historicalDay?.timezone ?? summary.timezone ?? undefined}
+        todayHero={todayHero && !historicalDay}
+        initialFeelsLike={initialFeelsLike && !historicalDay}
         stationId={stationId}
         stationName={displayName}
         darkMode={darkMode}
