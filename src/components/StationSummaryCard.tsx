@@ -10,6 +10,7 @@ import HourlyChartModal from './HourlyChartModal';
 import ConditionHistoryModal from './ConditionHistoryModal';
 import ConditionSummary24HModal from './ConditionSummary24HModal';
 import { getWeatherIcon, getHistoricalConditionIcon } from '../utils/weatherIcons';
+import { parseDaytimeCondition, daytimeSecondary, daytimeWindowTitle } from '../utils/daytimeCondition';
 import SunshineModal from './SunshineModal';
 import CloudCoverModal from './CloudCoverModal';
 import HourlyPrecipModal from './HourlyPrecipModal';
@@ -138,6 +139,7 @@ interface StationSummary {
   sun_times: SunTimes | null;
   daily_history?: DailyHistoryPoint[];  // Optional with ?
   normal_snow_7day?: number | null;
+  today_daytime?: unknown;   // Today's 8 AM-6 PM condition and window cloud/sunshine so far
 }
 
 interface StationSummaryCardProps {
@@ -169,6 +171,8 @@ interface DailyHistoryPoint {
   precip_in: number | null;
   snow_in: number | null;  // <-- ADD THIS
   sky_code: string | null;
+  wx_code?: string | null;
+  daytime_condition?: unknown;   // 8 AM-6 PM condition (Today: so far)
 }
 
 // ============================================================================
@@ -579,10 +583,20 @@ export default function StationSummaryCard({
   const [showMetarModal, setShowMetarModal] = useState(false);
   const [showPrecipModal, setShowPrecipModal] = useState(false);
   const [showConditionSummary24H, setShowConditionSummary24H] = useState(false);
+  // Clouds and sunshine tiles cover 8 AM-6 PM from total cover (Today: so far). Before
+  // Today's window has any sky reports they fall back to the rolling 24 hours.
+  const pastDaytime = historicalDay ? parseDaytimeCondition(historicalDay.daytime_condition) : null;
+  const todayDaytime = historicalDay ? null : parseDaytimeCondition(summary?.today_daytime);
+  const windowTiles = !!historicalDay || todayDaytime?.cloud_cover_pct != null;
+  const tileDaytime = historicalDay ? pastDaytime : todayDaytime;
   const sunshineStats = historicalDay ? {
     sunshineHours: historicalDay.estimated_sunshine_hours,
     sunshinePct: historicalDay.estimated_sunshine_pct,
     cloudCoverPct: historicalDay.cloud_cover_pct,
+  } : windowTiles && todayDaytime ? {
+    sunshineHours: todayDaytime.sunshine_hours,
+    sunshinePct: todayDaytime.sunshine_pct,
+    cloudCoverPct: todayDaytime.cloud_cover_pct,
   } : summary?.hourly_history && summary?.sun_times
       ? calculateSunshineStats(summary.hourly_history, summary.sun_times)
       : null;
@@ -786,7 +800,8 @@ useEffect(() => {
   {historicalDay.daytime_condition
     ? getWeatherIcon(historicalDay.daytime_condition.sky_code, historicalDay.daytime_condition.wx_code, 56, true, 'weather-icon')
     : getHistoricalConditionIcon(historicalDay.dominant_condition)}
-  <span className="condition-label">{historicalDay.dominant_condition}{historicalDay.daytime_condition?.wind_modifier ? ` · ${historicalDay.daytime_condition.wind_modifier}` : ''}</span>
+  <span className="condition-label">{historicalDay.dominant_condition}</span>
+  {daytimeSecondary(pastDaytime) && <span className="condition-note">{daytimeSecondary(pastDaytime)}</span>}
 </div>}
 {!historicalDay && <>
 <div
@@ -893,7 +908,7 @@ useEffect(() => {
 <div 
   className="stat-item-vertical clickable"
   onClick={() => setShowSunshineModal(true)}
-  title="View sunshine breakdown"
+  title={windowTiles ? `${daytimeWindowTitle(tileDaytime, 'Estimated sunshine')}. Tap for the breakdown.` : 'View sunshine breakdown'}
   data-historical-modal="sunshine"
 >
   <Sun size={18} className="stat-icon sunshine-icon" />
@@ -903,7 +918,7 @@ useEffect(() => {
       : '--'}
   </span>
   <span className="stat-label">
-    {historicalDay ? 'EST. SUNSHINE' : sunshineStats ? `${sunshineStats.sunshinePct}% SUN` : 'SUNSHINE'}
+    {windowTiles ? 'SUN 8–6' : sunshineStats ? `${sunshineStats.sunshinePct}% SUN` : 'SUNSHINE'}
   </span>
 </div>
 
@@ -912,13 +927,13 @@ useEffect(() => {
   className="stat-item-vertical clickable"
   onClick={() => setShowCloudCoverModal(true)}
   data-historical-modal="clouds"
-  title="View cloud cover breakdown"
+  title={windowTiles ? `${daytimeWindowTitle(tileDaytime, 'Average cloud cover')}. Tap for the breakdown.` : 'View cloud cover breakdown'}
 >
   <Cloud size={18} className="stat-icon cloud-icon" />
   <span className="stat-value">
-    {sunshineStats?.cloudCoverPct != null ? `${sunshineStats.cloudCoverPct}%` : '--'}
+    {sunshineStats?.cloudCoverPct != null ? `${Math.round(sunshineStats.cloudCoverPct)}%` : '--'}
   </span>
-  <span className="stat-label">CLOUDS</span>
+  <span className="stat-label">{windowTiles ? 'CLOUDS 8–6' : 'CLOUDS'}</span>
 </div>
 
   {/* 4. Avg Wind */}
@@ -1091,6 +1106,9 @@ useEffect(() => {
                   {/* Column 2: Condition + Precip */}
                   <div className="daily-condition">
                     {(() => {
+                      // Same 8 AM-6 PM condition as the day view (Today: so far).
+                      const daytime = parseDaytimeCondition(day.daytime_condition);
+                      if (daytime?.label) return getWeatherIcon(daytime.sky_code, daytime.wx_code, 20, true, "daily-icon");
                       // Show snow icon if it snowed
                       if (day.snow_in !== null && day.snow_in >= 0.1) {
                         return <Snowflake size={20} className="daily-icon icon-snow" />;

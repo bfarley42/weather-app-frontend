@@ -27,7 +27,7 @@ test('days pair the daytime high with the night that starts that date', () => {
     period(4, '2026-12-14T18:00:00-05:00', false, 18, null, 'Mostly Clear', 'Monday Night'),
   ]);
   assert.deepEqual(days.map(d => [d.date, d.label, d.high, d.low, d.precip]), [
-    ['2026-12-13', 'This Afternoon', 35, 22, 40],
+    ['2026-12-13', 'Today', 35, 22, 40],
     ['2026-12-14', 'Mon', 30, 18, null],
   ]);
   assert.equal(days[0].iconPeriod.is_daytime, true);

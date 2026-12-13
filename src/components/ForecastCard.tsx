@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { getDailyForecast, ForecastUnavailableError } from '../api/forecast';
+import { getDailyForecast, getForecastDaytime, ForecastUnavailableError } from '../api/forecast';
+import type { DaytimeCondition } from '../utils/daytimeCondition';
 import { dailyForecastDays, forecastIconCodes, type Forecast } from '../utils/forecast';
 import { getWeatherIcon } from '../utils/weatherIcons';
 import ForecastHourlyModal from './ForecastHourlyModal';
@@ -17,6 +18,14 @@ export default function ForecastCard({ stationId, darkMode = false }: ForecastCa
   const [result, setResult] = useState<Result | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [showHourly, setShowHourly] = useState(false);
+  const [daytime, setDaytime] = useState<{ stationId: string; days: Record<string, DaytimeCondition> } | null>(null);
+
+  // Optional: without it the strip keeps NWS's own period icons.
+  useEffect(() => {
+    let active = true;
+    getForecastDaytime(stationId).then(days => { if (active) setDaytime({ stationId, days }); }).catch(() => {});
+    return () => { active = false; };
+  }, [stationId]);
 
   useEffect(() => {
     let active = true;
@@ -49,10 +58,14 @@ export default function ForecastCard({ stationId, darkMode = false }: ForecastCa
         <>
           <div className="forecast-strip" role="list">
             {days.map(day => {
-              const codes = forecastIconCodes(day.iconPeriod.short_forecast);
+              // Daytime tiles use the same 8 AM-6 PM rules as observed days; a night-only
+              // first tile ("Tonight") keeps NWS's night icon.
+              const dayCondition = day.iconPeriod.is_daytime && daytime?.stationId === stationId ? daytime.days[day.date] : undefined;
+              const codes = dayCondition ? { sky: dayCondition.sky_code, wx: dayCondition.wx_code } : forecastIconCodes(day.iconPeriod.short_forecast);
+              const dayText = dayCondition?.label ?? day.day?.short_forecast;
               return (
                 <button type="button" role="listitem" key={day.date} className="forecast-day" onClick={() => setShowHourly(true)}
-                  title={[day.day?.short_forecast, day.night && `Night: ${day.night.short_forecast}`].filter(Boolean).join(' · ')}>
+                  title={[dayText, day.night && `Night: ${day.night.short_forecast}`].filter(Boolean).join(' · ')}>
                   <span className="forecast-day-label">{day.label}</span>
                   <span className="forecast-day-icon">{getWeatherIcon(codes.sky, codes.wx, 28, day.iconPeriod.is_daytime, 'forecast-icon')}</span>
                   <span className="forecast-temps">

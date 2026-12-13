@@ -4,6 +4,7 @@ import { fetchForecastDay, ForecastUnavailableError } from '../api/forecast';
 import { forecastIconCodes, type ForecastDayData } from '../utils/forecast';
 import { formatStationClock } from '../utils/metarTime';
 import { getWeatherIcon } from '../utils/weatherIcons';
+import { daytimeSecondary } from '../utils/daytimeCondition';
 import TemperatureBand from './TemperatureBand';
 import ForecastHourlyModal from './ForecastHourlyModal';
 import './StationSummaryCard.css';
@@ -20,7 +21,11 @@ export function ForecastDayCard({ day, stationId, stationName, darkMode = false 
   darkMode?: boolean;
 }) {
   const [showHourly, setShowHourly] = useState(false);
-  const codes = forecastIconCodes(day.condition);
+  const daytime = day.daytime_condition?.label ? day.daytime_condition : null;
+  const codes = daytime ? { sky: daytime.sky_code, wx: daytime.wx_code } : forecastIconCodes(day.condition);
+  const conditionLabel = daytime?.label ?? day.condition;
+  const secondary = daytimeSecondary(daytime);
+  const clouds = daytime?.cloud_cover_pct ?? day.cloud_cover_avg_pct;
   const issued = day.issued_at ? formatStationClock(Date.parse(day.issued_at), day.timezone) : null;
   const partial = day.hours_covered < day.hours_in_day;
   const feelsLike = day.feels_like_low_f != null && day.feels_like_high_f != null
@@ -51,8 +56,9 @@ export function ForecastDayCard({ day, stationId, stationName, darkMode = false 
           </div>
           <div className="current-right">
             <div className="weather-icon-container">
-              {getWeatherIcon(codes.sky, codes.wx, 56, day.condition_is_daytime ?? true, 'weather-icon')}
-              {day.condition && <span className="condition-label">{day.condition}</span>}
+              {getWeatherIcon(codes.sky, codes.wx, 56, daytime ? true : day.condition_is_daytime ?? true, 'weather-icon')}
+              {conditionLabel && <span className="condition-label">{conditionLabel}</span>}
+              {secondary && <span className="condition-note">{secondary}</span>}
             </div>
             <div className="wind-display">
               <Wind size={14} className="wind-icon" />
@@ -86,10 +92,10 @@ export function ForecastDayCard({ day, stationId, stationName, darkMode = false 
                 <span className="stat-label">SNOW</span>
               </div>
             )}
-            <div className="stat-item-vertical" title="Average sky cover">
+            <div className="stat-item-vertical" title={daytime ? 'Average sky cover, 8 AM to 6 PM' : 'Average sky cover'}>
               <Cloud size={18} className="stat-icon cloud-icon" />
-              <span className="stat-value">{day.cloud_cover_avg_pct != null ? `${Math.round(day.cloud_cover_avg_pct)}%` : '--'}</span>
-              <span className="stat-label">CLOUDS</span>
+              <span className="stat-value">{clouds != null ? `${Math.round(clouds)}%` : '--'}</span>
+              <span className="stat-label">{daytime ? 'CLOUDS 8–6' : 'CLOUDS'}</span>
             </div>
             <div className="stat-item-vertical" title="Strongest sustained wind and gust">
               <Wind size={18} className="stat-icon" style={{ color: '#0891b2' }} />

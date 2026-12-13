@@ -242,6 +242,19 @@
   color: #cbd5e1;
 }
 
+/* Wind modifier and partial-day notes under the day's condition. */
+.condition-note {
+  font-size: 0.7rem;
+  color: #64748b;
+  text-align: center;
+  max-width: 150px;
+  line-height: 1.25;
+}
+
+.dark .condition-note {
+  color: #94a3b8;
+}
+
 .wind-display {
   display: flex;
   align-items: center;

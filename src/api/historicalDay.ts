@@ -23,22 +23,8 @@ export interface PublishedObservation {
   };
 }
 
-export interface DaytimeCondition {
-  label: string | null;
-  sky_code: string | null;
-  wx_code: string | null;
-  wind_modifier: 'Breezy' | 'Windy' | null;
-  reason: string;
-  window_local: string;
-  hours_observed: number;
-  precip_in: number;
-  precip_hours: number;
-  precip_trace: boolean;
-  sky_hours: number;
-  cloud_cover_pct: number | null;
-  sunshine_pct: number | null;
-  effective_cloud_pct: number | null;
-}
+export type { DaytimeCondition } from '../utils/daytimeCondition';
+import type { DaytimeCondition } from '../utils/daytimeCondition';
 
 export interface HistoricalDay {
   evidence?: { precipitation: { partial: boolean; accumulation_period_verified: boolean; kind: string }; variable_coverage: Record<string, number> };

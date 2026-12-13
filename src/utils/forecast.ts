@@ -1,3 +1,4 @@
+import { parseDaytimeCondition, type DaytimeCondition } from './daytimeCondition.ts';
 // NWS forecast helpers (pure; no network). Period start/end times carry the
 // forecast location's UTC offset, so their first 16 characters are local clock.
 
@@ -103,7 +104,8 @@ export function dailyForecastDays(periods: ForecastPeriod[], maxDays = 7): Forec
     const first = (day ?? night)!;
     return {
       date,
-      label: index === 0 && first.name ? first.name : weekday(date),
+      // NWS names the first period "This Afternoon", "Overnight", ...: too long for a tile.
+      label: index === 0 ? (first.is_daytime ? 'Today' : 'Tonight') : weekday(date),
       high: day?.temperature ?? null,
       low: night?.temperature ?? null,
       precip: pops.length ? Math.max(...pops) : null,
@@ -198,6 +200,7 @@ export interface ForecastDayData {
   cloud_cover_avg_pct: number | null;
   hours_in_day: number;
   hours_covered: number;
+  daytime_condition: DaytimeCondition | null;
 }
 
 export function parseForecastDay(data: unknown, date: string): ForecastDayData {
@@ -217,5 +220,6 @@ export function parseForecastDay(data: unknown, date: string): ForecastDayData {
     max_gust_mph: n('max_gust_mph'), precip_probability_max: n('precip_probability_max'),
     precip_in: n('precip_in'), snow_in: n('snow_in'), cloud_cover_avg_pct: n('cloud_cover_avg_pct'),
     hours_in_day: hoursInDay, hours_covered: hoursCovered,
+    daytime_condition: parseDaytimeCondition(row.daytime_condition),
   };
 }

@@ -5,13 +5,13 @@
 }
 .dark .forecast-hourly-button, .dark .forecast-retry { border-color: #475569; color: #cbd5e1; }
 .forecast-status { font-size: 13px; color: #64748b; padding: 8px 0; display: flex; gap: 8px; align-items: center; }
+/* Same width as the other cards; the seven days always fit (no hidden scrolling). */
+.summary-card.forecast-card { width: 100%; max-width: 400px; box-sizing: border-box; }
 .forecast-strip {
-  display: grid; grid-template-columns: repeat(7, minmax(56px, 1fr)); gap: 4px;
-  overflow-x: auto; scrollbar-width: none; padding: 4px 0;
+  display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; padding: 4px 0;
 }
-.forecast-strip::-webkit-scrollbar { display: none; }
 .forecast-day {
-  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 2px;
+  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 2px; min-width: 0;
   border: none; background: transparent; border-radius: 10px; cursor: pointer; color: inherit; font: inherit;
 }
 .forecast-day:hover { background: rgba(148, 163, 184, 0.15); }
@@ -24,13 +24,22 @@
 .forecast-icon.icon-rain, .forecast-icon.icon-drizzle { color: #3b82f6; }
 .forecast-icon.icon-snow, .forecast-icon.icon-freezing { color: #38bdf8; }
 .forecast-icon.icon-lightning { color: #8b5cf6; }
-.forecast-temps { display: flex; gap: 6px; font-size: 14px; }
+.forecast-temps { display: flex; flex-direction: column; align-items: center; gap: 0; font-size: 14px; line-height: 1.2; }
 .forecast-high { font-weight: 700; color: #0f172a; }
 .dark .forecast-high { color: #f1f5f9; }
 .forecast-low { color: #64748b; }
 .forecast-precip { font-size: 11px; color: #2563eb; min-height: 14px; }
 .dark .forecast-precip { color: #60a5fa; }
 .forecast-footnote { font-size: 11px; color: #94a3b8; margin-top: 6px; }
+
+@media (max-width: 640px) {
+  .summary-card.forecast-card { max-width: 300px; padding-left: 10px; padding-right: 10px; }
+  .forecast-strip { gap: 1px; }
+  .forecast-day { padding: 4px 0; gap: 2px; }
+  .forecast-day-label { font-size: 10.5px; letter-spacing: -0.01em; }
+  .forecast-temps { font-size: 13px; }
+  .forecast-precip { font-size: 10px; }
+}
 
 .forecast-modal-overlay {
   position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); z-index: 1000;

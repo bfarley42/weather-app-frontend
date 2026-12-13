@@ -1,5 +1,6 @@
 import { API_URL } from '../config';
 import { parseForecast, parseForecastDay, parseLatestObservation, type Forecast, type ForecastDayData, type LatestObservation } from '../utils/forecast';
+import { parseDaytimeCondition, type DaytimeCondition } from '../utils/daytimeCondition';
 
 export class ForecastUnavailableError extends Error {}
 
@@ -36,4 +37,25 @@ export async function fetchForecastDay(stationId: string, date: string, signal?:
   if (response.status === 404) throw new ForecastUnavailableError('No NWS forecast for this date');
   if (!response.ok) throw new Error(`Forecast request failed: ${response.status}`);
   return parseForecastDay(await response.json(), date);
+}
+
+// 8 AM-6 PM condition per forecast date, from the NWS grid (same rules as observed
+// days). Shared and reused for 5 minutes like the daily forecast; failures aren't kept.
+const daytimeCache = new Map<string, { expires: number; promise: Promise<Record<string, DaytimeCondition>> }>();
+export function getForecastDaytime(stationId: string): Promise<Record<string, DaytimeCondition>> {
+  const hit = daytimeCache.get(stationId);
+  if (hit && hit.expires > Date.now()) return hit.promise;
+  const promise = fetch(`${API_URL}/api/stations/${encodeURIComponent(stationId)}/forecast-daytime`).then(async response => {
+    if (!response.ok) throw new Error(`Forecast request failed: ${response.status}`);
+    const body = await response.json() as { days?: Record<string, unknown> };
+    const days: Record<string, DaytimeCondition> = {};
+    for (const [date, value] of Object.entries(body?.days ?? {})) {
+      const condition = parseDaytimeCondition(value);
+      if (condition?.label && /^\d{4}-\d{2}-\d{2}$/.test(date)) days[date] = condition;
+    }
+    return days;
+  });
+  daytimeCache.set(stationId, { expires: Date.now() + DAILY_TTL_MS, promise });
+  promise.catch(() => { if (daytimeCache.get(stationId)?.promise === promise) daytimeCache.delete(stationId); });
+  return promise;
 }
