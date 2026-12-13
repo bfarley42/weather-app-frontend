@@ -70,3 +70,16 @@ test('calendar_day_hours alone gives 23/25 slots and plain days stay 24', async 
   assert.equal(conditionTimeline([], date, {timezone: 'America/Chicago', calendarDayHours: 24}).length, 24);
   assert.equal(conditionTimeline([], '2026-11-01', {timezone: 'America/Phoenix'}).length, 24);
 });
+
+test('repeated fall-back hour is tagged EDT then EST; other hours have no zone tag', async () => {
+  const {conditionTimeline} = await import('../src/utils/historicalConditions.ts');
+  const day = '2026-11-01';
+  const rows = parseConditions([{ts_local: day + 'T01:00:00', ts_utc: '2026-11-01T05:00:00+00:00', skyc1: 'CLR'}], day);
+  const slots = conditionTimeline(rows, day, {timezone: 'America/New_York'});
+  assert.equal(slots[1].clockZone, 'EDT'); assert.equal(slots[1].missing, undefined);
+  assert.equal(slots[2].clockZone, 'EST'); assert.equal(slots[2].missing, true);
+  assert.equal(slots.filter(s => s.clockZone).length, 2);
+  assert.equal(rows[0].clockZone, undefined, 'input rows are not mutated');
+  assert.equal(conditionTimeline([], day, {timezone: 'America/Anchorage'})[2].clockZone, 'AKST');
+  assert.equal(conditionTimeline([], '2026-03-08', {timezone: 'America/New_York'}).some(s => s.clockZone), false);
+});

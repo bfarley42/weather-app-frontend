@@ -63,9 +63,18 @@ function slotObservations(rows: ConditionObservation[], date: string, options: D
   }
   return {slots, buckets};
 }
+// A clock hour that occurs twice (fall-back) is labelled with its zone
+// abbreviation, e.g. "EDT" then "EST"; other slots get no suffix.
 export function conditionTimeline(rows: ConditionObservation[], date: string, options: DayClockOptions = {}) {
   const {slots, buckets} = slotObservations(rows, date, options);
-  return slots.map((slot, i) => buckets[i].length ? buckets[i] : [{ts_local: date + 'T' + slot.clock + ':00:00', missing: true as const, slot: i}]).flat();
+  const repeated = (clock: string) => slots.filter(slot => slot.clock === clock).length > 1;
+  const zoneName = options.timezone ? new Intl.DateTimeFormat('en-US', {timeZone: options.timezone, timeZoneName: 'short'}) : null;
+  const clockZone = (slot: DayHourSlot) => zoneName && slot.start != null && repeated(slot.clock) ? zoneName.formatToParts(slot.start).find(part => part.type === 'timeZoneName')?.value : undefined;
+  return slots.map((slot, i) => {
+    const zone = clockZone(slot);
+    const tag: {clockZone?: string} = zone ? {clockZone: zone} : {};
+    return buckets[i].length ? buckets[i].map(row => ({...row, ...tag})) : [{ts_local: date + 'T' + slot.clock + ':00:00', missing: true as const, slot: i, ...tag}];
+  }).flat();
 }
 export function conditionHourCoverage(rows: ConditionObservation[], date: string, options: DayClockOptions = {}) {
   const {slots, buckets} = slotObservations(rows, date, options);

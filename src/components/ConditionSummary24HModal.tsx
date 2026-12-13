@@ -333,6 +333,8 @@ export default function ConditionHistoryModal({
     if (hour === 12) return '12p';
     return hour < 12 ? `${hour}a` : `${hour - 12}p`;
   };
+  // The repeated fall-back hour reads "1:00 AM EDT" / "1:00 AM EST".
+  const hourLabel = (hour: { ts_local: string; clockZone?: string }) => formatHour(hour.ts_local) + (hour.clockZone ? ` ${hour.clockZone}` : '');
 
   const modalContent = (
     <div 
@@ -381,22 +383,22 @@ export default function ConditionHistoryModal({
                 <div className="section-label">HOURLY CONDITIONS</div>
                 <div className="timeline-strip">
                   {(date ? conditionTimeline(historicalRows, date, dayClock) : hourlyData).map((hour, idx) => {
-                    if ('missing' in hour) return <div key={`missing-${hour.slot}`}className="timeline-hour" aria-disabled="true" title={`${formatHour(hour.ts_local)}: Missing observation`}><div className="timeline-bar" /><span className="timeline-icon">--</span><span className="timeline-label">{formatHour(hour.ts_local)}</span></div>;
+                    if ('missing' in hour) return <div key={`missing-${hour.slot}`} className="timeline-hour" aria-disabled="true" title={`${hourLabel(hour)}: Missing observation`}><div className="timeline-bar" /><span className="timeline-icon">--</span><span className="timeline-label">{hourLabel(hour)}</span></div>;
                     const style = date && historicalCondition(hour.skyc1,hour.wxcodes)==='Unknown' ? conditionStyles.unknown : getConditionStyle(hour.skyc1, hour.wxcodes, darkMode);
                     return (
                       <div
                         key={idx}
                         className="timeline-hour"
                         onClick={() => handleHourClick(hour)}
-                        title={`${formatHour(hour.ts_local)}: ${date ? historicalCondition(hour.skyc1, hour.wxcodes) : getConditionLabel(hour.skyc1, hour.wxcodes)}`}
+                        title={`${hourLabel(hour)}: ${date ? historicalCondition(hour.skyc1, hour.wxcodes) : getConditionLabel(hour.skyc1, hour.wxcodes)}`}
                       >
                         <div 
                           className="timeline-bar"
                           style={{ backgroundColor: date ? timelineConditionColor(historicalCondition(hour.skyc1, hour.wxcodes), darkMode ? style.colorDark : style.color, darkMode, historicalIsDay(hour.ts_local)) : darkMode ? style.colorDark : style.color }}
                         />
                         <span className="timeline-icon">{date ? historicalCondition(hour.skyc1, hour.wxcodes) === 'Unknown' ? '?' : getWeatherIcon(hour.skyc1, hour.wxcodes, 20, historicalIsDay(hour.ts_local) ?? true, "timeline-weather-icon") : style.icon}</span>
-                        {idx % 3 === 0 && (
-                          <span className="timeline-label">{formatHour(hour.ts_local)}</span>
+                        {(idx % 3 === 0 || ('clockZone' in hour && hour.clockZone)) && (
+                          <span className="timeline-label">{hourLabel(hour)}</span>
                         )}
                       </div>
                     );
