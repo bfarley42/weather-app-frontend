@@ -59,7 +59,7 @@ const base = process.argv[3] || 'http://127.0.0.1:5174';
       const resolveCount=requests.filter(u=>u.pathname==='/api/locations/resolve').length;
       for(let i=0;i<2;i++) {
         await page.getByRole('button',{name:'Previous day',exact:true}).click();
-        await page.getByText('HOURLY HIGH',{exact:true}).waitFor();
+        await page.getByText('HOURLY HIGH / LOW',{exact:true}).waitFor();
       }
       assert(requests.some(u=>u.pathname==='/api/stations/KYIP/day-summary'&&u.searchParams.get('date')==='2026-10-11'));
       await page.getByText('HOURLY HIGH / LOW',{exact:true}).waitFor();
@@ -83,7 +83,7 @@ const base = process.argv[3] || 'http://127.0.0.1:5174';
       const dateHeading=await page.locator('.station-day-controls h2').textContent();
       const refreshed=page.waitForResponse(r=>r.url().includes('/KYIP/current-summary'));
       await page.clock.fastForward(300001);await refreshed;
-      await page.getByText('HOURLY HIGH',{exact:true}).waitFor();
+      await page.getByText('HOURLY HIGH / LOW',{exact:true}).waitFor();
       assert.equal(await page.locator('.station-day-controls h2').textContent(),dateHeading);
       await page.screenshot({path:path.join(os.tmpdir(),`phase2b-${width}-${dark?'dark':'light'}.png`),fullPage:true});
       for(let i=0;i<2;i++)await page.getByRole('button',{name:'Next day',exact:true}).click();
@@ -128,7 +128,7 @@ const base = process.argv[3] || 'http://127.0.0.1:5174';
       await page.locator('.station-search-box .search-result-item').first().click();
       await page.locator('.station-name').filter({hasText:separate.location.label}).first().waitFor();
       await page.getByRole('button',{name:'Previous day',exact:true}).click();
-      await page.getByText('HOURLY HIGH',{exact:true}).waitFor();
+      await page.getByText('HOURLY HIGH / LOW',{exact:true}).waitFor();
       assert(requests.some(u=>u.pathname==='/api/stations/KDTW/day-summary'));
       await page.getByRole('button',{name:'Next day',exact:true}).click();reports.pop();
       const limited=structuredClone(reports[0]);limited.location.id='99887767';limited.location.label='Limited Fixture, MI';

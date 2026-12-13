@@ -23,11 +23,30 @@ export interface PublishedObservation {
   };
 }
 
+export interface DaytimeCondition {
+  label: string | null;
+  sky_code: string | null;
+  wx_code: string | null;
+  wind_modifier: 'Breezy' | 'Windy' | null;
+  reason: string;
+  window_local: string;
+  hours_observed: number;
+  precip_in: number;
+  precip_hours: number;
+  precip_trace: boolean;
+  sky_hours: number;
+  cloud_cover_pct: number | null;
+  sunshine_pct: number | null;
+  effective_cloud_pct: number | null;
+}
+
 export interface HistoricalDay {
   evidence?: { precipitation: { partial: boolean; accumulation_period_verified: boolean; kind: string }; variable_coverage: Record<string, number> };
   measurement_period?: 'station_local_calendar_day';
   published_observation?: PublishedObservation | null;
   dominant_condition?: string | null;
+  /** 8 AM-6 PM local classification (backend api/daytime_condition.py). */
+  daytime_condition?: DaytimeCondition | null;
   station_id: string;
   station_name: string | null;
   timezone: string;

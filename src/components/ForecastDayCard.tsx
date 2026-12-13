@@ -66,7 +66,7 @@ export function ForecastDayCard({ day, stationId, stationName, darkMode = false 
       <div className={`summary-card history-card ${darkMode ? 'dark' : ''}`}>
         <div className="section-label">FORECAST HIGH / LOW</div>
         <div className="temp-band-wrapper clickable" onClick={() => setShowHourly(true)} title="View hourly forecast">
-          <TemperatureBand low={day.range_low_f} high={day.range_high_f} current={null} />
+          <TemperatureBand low={day.low_f ?? day.range_low_f} high={day.high_f ?? day.range_high_f} current={null} />
         </div>
         <div className="scroll-indicator"></div>
         <div className="section-label">FORECAST</div>
@@ -98,7 +98,6 @@ export function ForecastDayCard({ day, stationId, stationName, darkMode = false 
             </div>
           </div>
         </div>
-        <div className="forecast-footnote">National Weather Service forecast for {day.date}. Expected amounts are forecast about 3 days ahead. No sunshine estimate: NWS does not forecast sunshine duration.</div>
       </div>
       {showHourly && <ForecastHourlyModal stationId={stationId} darkMode={darkMode} date={day.date} onClose={() => setShowHourly(false)} />}
     </div>

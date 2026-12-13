@@ -130,7 +130,8 @@
   font-weight: 700;
 }
 
-.station-name {
+/* Scoped: an unscoped rule here truncated every day card's station heading. */
+.station-compare .station-name {
   font-weight: 500;
   color: #333;
   max-width: 150px;
@@ -568,7 +569,7 @@
     font-size: 12px;
   }
 
-  .station-name {
+  .station-compare .station-name {
     max-width: 120px;
   }
 

@@ -744,16 +744,10 @@
    1x6 Horizontal Scroll Stats (iPhone-style)
    ============================================================================ */
 
+/* A grid, not a hidden-scrollbar strip: six tiles never fit the 400px card in
+   one row, and the overflow looked like the row was clipped on the right. */
 .stats-scroll-container {
   width: 100%;
-  overflow-x: auto;
-  overflow-y: hidden;
-  -webkit-overflow-scrolling: touch; /* Smooth iOS scrolling */
-  scroll-behavior: smooth;
-  
-  /* Hide scrollbar - all browsers */
-  scrollbar-width: none; /* Firefox */
-  -ms-overflow-style: none; /* IE/Edge */
 }
 
 .stats-scroll-container::-webkit-scrollbar {
@@ -761,11 +755,10 @@
 }
 
 .stats-row-horizontal {
-  display: flex;
-  flex-direction: row;
-  gap: 34px;
-  padding: 4px 8px;
-  min-width: min-content; /* Allow content to overflow */
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px 8px;
+  padding: 4px 0;
 }
 
 .stat-item-vertical {
@@ -774,8 +767,7 @@
   align-items: center;
   text-align: center;
   gap: 2px;
-  min-width: 52px;
-  flex-shrink: 0; /* Prevent items from shrinking */
+  min-width: 0;
 }
 
 .stat-value {
@@ -1016,12 +1008,10 @@
   
   /* Horizontal scroll stats - mobile adjustments */
   .stats-row-horizontal {
-    gap: 32px;
-    padding: 4px 4px;
+    gap: 12px 6px;
   }
   
   .stat-item-vertical {
-    min-width: 48px;
     gap: 1px;
   }
   
@@ -1059,11 +1049,7 @@
   }
   
   .stats-row-horizontal {
-    gap: 12px;
-  }
-  
-  .stat-item-vertical {
-    min-width: 42px;
+    gap: 10px 4px;
   }
   
   .stat-value {
@@ -2325,15 +2311,16 @@
   transform: translateY(1px);
 }
 
-/* Limit these overrides to Today; other station headings keep their styles. */
-.current-card .today-location-name {
+/* Every day view (Today, past, forecast): show the full station name, wrapping. */
+.current-card .station-name {
   min-width: 0;
   max-width: none;
   width: 100%;
   white-space: normal;
   overflow: visible;
   text-overflow: clip;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;  /* break at spaces; split a word only if it alone overflows */
+  text-wrap: balance;
 }
 .today-temperature-entry {
   cursor: pointer;

@@ -28,9 +28,7 @@ function HistoricalObservations({ stationId, date, render }: {
   </div>;
   if (!day) return <div className="station-day-placeholder" role="status">Loading historical observations…</div>;
   return <>
-    <div className="summary-cards-wrapper"><p className="section-label history-card" role="status">{day.has_observations
-      ? `${day.coverage.hourly_observation_count} hourly records. Observation completeness is not guaranteed.`
-      : 'No observations available for this date.'} Historical temperature, wind, precipitation, cloud, humidity, dew point, and estimated sunshine details are available; other detail modals are not connected yet.</p></div>
+    {!day.has_observations && <div className="summary-cards-wrapper"><p className="section-label history-card" role="status">No observations available for this date.</p></div>}
     {render(day)}
   </>;
 }

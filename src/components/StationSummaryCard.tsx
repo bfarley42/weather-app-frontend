@@ -740,7 +740,7 @@ useEffect(() => {
       <div className={`summary-card current-card ${darkMode ? 'dark' : ''}`}>
         {/* Header: Station name + time */}
         <div className="summary-header">
-          <h2 className={`station-name${historicalDay ? '' : ' today-location-name'}`} title={locationCalendarView ? displayName : undefined}>{displayName}</h2>
+          <h2 className="station-name" title={locationCalendarView ? displayName : undefined}>{displayName}</h2>
         </div>
         
         {/* Current conditions: Temp + Icon side by side */}
@@ -768,14 +768,13 @@ useEffect(() => {
           H: {today?.high_f != null ? `${Math.round(today.high_f)}°` : '--'}{'  '}
           L: {today?.low_f != null ? `${Math.round(today.low_f)}°` : '--'}
         </div>}
-        {historicalDay ? <div className="feels-like">{temperatureLabel.high}</div> :
+        {historicalDay ? <div className="feels-like" data-observed-extrema style={{ marginTop: 0, whiteSpace: 'pre' }}>
+          H: {historicalDay.high_f !== null ? `${Math.round(historicalDay.high_f)}°` : '--'}{'  '}
+          L: {historicalDay.low_f !== null ? `${Math.round(historicalDay.low_f)}°` : '--'}
+        </div> :
           <button type="button" className="feels-like today-temperature-entry" onClick={() => openTemperatureModal(true)}>
             Feels like {heroFeelsText}
           </button>}
-        {historicalDay && <div className="feels-like" data-observed-extrema
-          style={{ marginTop: 0, whiteSpace: 'nowrap' }}>
-          L: {historicalDay.low_f !== null ? `${Math.round(historicalDay.low_f)}°` : '--'}
-        </div>}
 
 
         </div>
@@ -783,9 +782,11 @@ useEffect(() => {
           
           {/* Right: Icon + Wind */}
           <div className="current-right">
-{historicalDay?.dominant_condition && <div className="weather-icon-container clickable" data-historical-modal="conditions" onClick={() => setShowConditionSummary24H(true)} title="View this day's weather conditions">
-  {getHistoricalConditionIcon(historicalDay.dominant_condition)}
-  <span className="condition-label">{historicalDay.dominant_condition}</span>
+{historicalDay?.dominant_condition && <div className="weather-icon-container clickable" data-historical-modal="conditions" onClick={() => setShowConditionSummary24H(true)} title="Weather between 8 AM and 6 PM. Tap for this day's conditions.">
+  {historicalDay.daytime_condition
+    ? getWeatherIcon(historicalDay.daytime_condition.sky_code, historicalDay.daytime_condition.wx_code, 56, true, 'weather-icon')
+    : getHistoricalConditionIcon(historicalDay.dominant_condition)}
+  <span className="condition-label">{historicalDay.dominant_condition}{historicalDay.daytime_condition?.wind_modifier ? ` · ${historicalDay.daytime_condition.wind_modifier}` : ''}</span>
 </div>}
 {!historicalDay && <>
 <div
@@ -886,7 +887,6 @@ useEffect(() => {
         ? 'Trace' : last_24h.precip_in !== null ? `${last_24h.precip_in.toFixed(2)}"` : '--'}
     </span>
     <span className="stat-label">PRECIP</span>
-    {historicalDay && <small title="Accumulation intervals are unverified; this is not a confirmed complete daily total.">{historicalDay.sources?.prcp_in === 'daily_obs' ? 'Published observation' : historicalDay.evidence?.precipitation.partial ? 'Observed partial sum' : 'Observed hourly sum'}{historicalDay.precip_has_trace && !historicalDay.precip_is_trace ? ' + Trace' : ''}</small>}
   </div>
 
 {/* 2. Sunshine Hours */}
@@ -1698,7 +1698,7 @@ useEffect(() => {
   if (historicalDay) return dashboard;
   return <StationDayNavigation timezone={summary.timezone} darkMode={darkMode}
     stationId={historicalStationId || stationId}
-    renderForecast={date => <ForecastDayView key={date} stationId={stationId} date={date} stationName={stationName} darkMode={darkMode} />}
+    renderForecast={date => <ForecastDayView key={date} stationId={stationId} date={date} stationName={displayName} darkMode={darkMode} />}
     renderHistorical={day => <StationSummaryCard key={day.local_date} stationId={historicalStationId || stationId}
       stationName={stationName} darkMode={darkMode} historicalDay={day} publishedStationId={publishedStationId} locationCalendarView={locationCalendarView} />}>
     {dashboard}
