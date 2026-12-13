@@ -19,6 +19,12 @@ import HumidityModal from './HumidityModal';
 import DewPointModal from './DewPointModal';
 import DailySummaryModal from './DailySummaryModal';
 import ForecastCard from './ForecastCard';
+import TemperatureBand from './TemperatureBand';
+import ForecastDayView from './ForecastDayCard';
+import { fetchLatestObservation } from '../api/forecast';
+import type { LatestObservation } from '../utils/forecast';
+import { estimateNow, isUsableLiveObservation } from '../utils/currentEstimate';
+import { formatStationClock, metarObservedAt } from '../utils/metarTime';
 import StationDayNavigation from './StationDayNavigation';
 import { temperatureLabels } from '../utils/locationResolution';
 import type { HistoricalDay } from '../api/historicalDay';
@@ -452,103 +458,6 @@ function getWindDirection(degrees: number): string {
 }
 
 // ============================================================================
-// Temperature Gradient Band Component
-// ============================================================================
-
-interface TempBandProps {
-  low: number | null;
-  high: number | null;
-  current: number | null;
-}
-
-function TemperatureBand({ low, high, current }: TempBandProps) {
-  if (low === null || high === null) {
-    return <div className="temp-band temp-band-empty">No data</div>;
-  }
-  
-  // Calculate position of current temp marker (0-100%)
-  const range = high - low;
-  let markerPosition = 50; // default to middle
-  
-  if (current !== null && range > 0) {
-    markerPosition = ((current - low) / range) * 100;
-    // Clamp between 5% and 95% so marker stays visible
-    markerPosition = Math.max(5, Math.min(95, markerPosition));
-  }
-  
-
-const getGradientColors = () => {
- 
-  const getTempColor = (temp: number): string => {
-    // Clamp temp between 10 and 90
-    const t = Math.max(0, Math.min(100, temp));
-    // Convert to 0-1 scale (10° = 0, 90° = 1)
-    const pct = (t - 10) / 90;
-    
-
-        const colors = [
-      { pct: 0.00, r: 49,  g: 34,  b: 221 },  // #2C0658 purple (10°F)
-      { pct: 0.13, r: 59,  g: 130, b: 246 },  // #442698ff blue
-      { pct: 0.26, r: 6,   g: 182, b: 212 },  // #1883C4 cyan
-      { pct: 0.39, r: 34,  g: 197, b: 94  },  // #16CFD8 green (50°F)
-      { pct: 0.52, r: 234, g: 179, b: 8   },  // #86E068 yellow
-      { pct: 0.65, r: 234, g: 179, b: 8   },  // #d8e068ff yellow
-      { pct: 0.78, r: 249, g: 115, b: 22  },  // #f3a71bff orange
-      { pct: 1.00, r: 214, g: 41,  b: 42  },  // #d61e0dff red (90°F)
-    ];
-
-    // Find the two color stops we're between
-    let lower = colors[0];
-    let upper = colors[colors.length - 1];
-    
-    for (let i = 0; i < colors.length - 1; i++) {
-      if (pct >= colors[i].pct && pct <= colors[i + 1].pct) {
-        lower = colors[i];
-        upper = colors[i + 1];
-        break;
-      }
-    }
-    
-    // Interpolate between the two colors
-    const range = upper.pct - lower.pct;
-    const rangePct = range === 0 ? 0 : (pct - lower.pct) / range;
-    
-    const r = Math.round(lower.r + (upper.r - lower.r) * rangePct);
-    const g = Math.round(lower.g + (upper.g - lower.g) * rangePct);
-    const b = Math.round(lower.b + (upper.b - lower.b) * rangePct);
-    
-    return `rgb(${r}, ${g}, ${b})`;
-  };
-  
-  // Get colors for actual low and high temps
-  const lowColor = getTempColor(low);
-  const highColor = getTempColor(high);
-  
-  return `linear-gradient(90deg, ${lowColor} 0%, ${highColor} 100%)`;
-};
-  
-  return (
-    <div className="temp-band-container">
-      <div className="temp-band" style={{ background: getGradientColors() }}>
-        {current !== null && (
-          <div 
-            className="temp-marker"
-            style={{ left: `${markerPosition}%` }}
-            title={`Current: ${Math.round(current)}°`}
-          >
-            <div className="temp-marker-dot"></div>
-          </div>
-        )}
-      </div>
-      <div className="temp-band-labels">
-        <span className="temp-low-label">{Math.round(low)}°</span>
-        <span className="temp-high-label">{Math.round(high)}°</span>
-      </div>
-    </div>
-  );
-}
-
-// ============================================================================
 // Format timestamp to readable time
 // ============================================================================
 
@@ -741,6 +650,21 @@ useEffect(() => {
   return () => clearInterval(interval);
 }, [stationId, historicalDay]);
 
+  // Live NWS observation for the Today hero (H/L and "Last 24 hours" stay on our data).
+  const [liveObs, setLiveObs] = useState<{ stationId: string; obs: LatestObservation } | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    if (historicalDay) return;
+    let active = true;
+    const load = () => fetchLatestObservation(stationId)
+      .then(obs => { if (active) setLiveObs({ stationId, obs }); })
+      .catch(() => { if (active) setLiveObs(null); });
+    load();
+    const refresh = setInterval(load, 5 * 60 * 1000);
+    const tick = setInterval(() => setNowMs(Date.now()), 60 * 1000);
+    return () => { active = false; clearInterval(refresh); clearInterval(tick); };
+  }, [stationId, historicalDay]);
+
   
   // ----------------------------------------------------------------
   // Loading state
@@ -771,6 +695,23 @@ useEffect(() => {
   const displayName = stationName || summary.station_name || stationId;
   const temperatureLabel = temperatureLabels(!!historicalDay, historicalDay?.sources);
   const today = summary.daily_history?.find(day => day.day_label === 'Today');
+  // Hero source: the live NWS observation when it is current, else our latest row.
+  const live = !historicalDay && liveObs?.stationId === stationId && isUsableLiveObservation(liveObs.obs.observed_at, nowMs) ? liveObs.obs : null;
+  const estimate = live ? estimateNow(live, live.hourly_context, nowMs) : null;
+  const estimated = estimate?.mode === 'estimated';
+  const heroTemp = estimate ? estimate.temp_f : current.temp_f;
+  const heroFeels = estimate ? estimate.feels_like_f : current.feels_like_f;
+  const heroTempText = heroTemp != null ? `${estimated ? '~' : ''}${Math.round(heroTemp)}°` : '--';
+  const heroFeelsText = heroFeels != null ? `${estimated && estimate?.feelsLikeAdjusted ? '~' : ''}${Math.round(heroFeels)}°` : '--';
+  const heroSky = live ? live.sky_code : current.sky_code;
+  const heroWx = live ? live.wx_code : current.wx_code;
+  const heroCondition = live ? live.condition : current.condition;
+  const heroWind = live ? live.wind_mph : current.wind_mph;
+  const dbObservedAt = historicalDay ? null : metarObservedAt(current.metar_raw, nowMs);
+  const observedClock = estimate ? formatStationClock(estimate.observedAt, summary.timezone)
+    : dbObservedAt != null ? formatStationClock(dbObservedAt, summary.timezone) : null;
+  const observedLine = estimated ? 'now (estimated from the NWS hourly forecast)'
+    : `as of ${observedClock ?? formatObservedTime(current.observed_at, current.hours_ago)}`;
   const openTemperatureModal = (feelsLike = false) => {
     setTodayHero(!historicalDay);
     setInitialFeelsLike(!historicalDay && feelsLike);
@@ -823,8 +764,11 @@ useEffect(() => {
 >
   {historicalDay
     ? historicalDay.high_f !== null ? `${Math.round(historicalDay.high_f)}°` : '--'
-    : current.temp_f !== null ? `${Math.round(current.temp_f)}°` : '--'}
+    : heroTempText}
 </div>
+        {estimated && estimate && <div className="observed-subline" data-live-observation>
+          Observed {Math.round(estimate.observed_temp_f)}° at {observedClock}
+        </div>}
         {!historicalDay && <div className="feels-like" data-observed-extrema
           style={{ marginTop: 0, whiteSpace: 'pre' }}>
           H: {today?.high_f != null ? `${Math.round(today.high_f)}°` : '--'}{'  '}
@@ -832,7 +776,7 @@ useEffect(() => {
         </div>}
         {historicalDay ? <div className="feels-like">{temperatureLabel.high}</div> :
           <button type="button" className="feels-like today-temperature-entry" onClick={() => openTemperatureModal(true)}>
-            Feels like {current.feels_like_f !== null ? `${Math.round(current.feels_like_f)}°` : '--'}
+            Feels like {heroFeelsText}
           </button>}
         {historicalDay && <div className="feels-like" data-observed-extrema
           style={{ marginTop: 0, whiteSpace: 'nowrap' }}>
@@ -876,9 +820,9 @@ useEffect(() => {
   style={{ cursor: 'pointer' }}
   title="View current observation details"
 >
-              {getWeatherIcon(current.sky_code, current.wx_code, 56, summary.sun_times?.is_day ?? true, "weather-icon")}
-              {current.condition && (
-                <span className="condition-label">{current.condition}</span>
+              {getWeatherIcon(heroSky, heroWx, 56, summary.sun_times?.is_day ?? true, "weather-icon")}
+              {heroCondition && (
+                <span className="condition-label">{heroCondition}</span>
               )}
             </div>
  </>}
@@ -887,7 +831,7 @@ useEffect(() => {
               <span className="wind-speed">
                 {historicalDay
                   ? historicalDay.avg_wind_mph !== null ? `${Math.round(historicalDay.avg_wind_mph)} mph` : '-- mph'
-                  : current.wind_mph !== null ? `${Math.round(current.wind_mph)} mph` : '-- mph'}
+                  : heroWind != null ? `${Math.round(heroWind)} mph` : '-- mph'}
               </span>
               {historicalDay && <span>AVG</span>}
             </div>
@@ -898,7 +842,7 @@ useEffect(() => {
         
         {!historicalDay && <div className="observed-time">
           <Clock size={12} />
-          <span>as of {formatObservedTime(current.observed_at, current.hours_ago)}</span>
+          <span>{observedLine}</span>
         </div>}
       </div>
       
@@ -923,7 +867,7 @@ useEffect(() => {
   <TemperatureBand 
     low={historicalDay ? historicalDay.low_f : today?.low_f ?? null}
     high={historicalDay ? historicalDay.high_f : today?.high_f ?? null}
-    current={current.temp_f}
+    current={heroTemp}
   />
 </div>
         </div>
@@ -1760,6 +1704,7 @@ useEffect(() => {
   if (historicalDay) return dashboard;
   return <StationDayNavigation timezone={summary.timezone} darkMode={darkMode}
     stationId={historicalStationId || stationId}
+    renderForecast={date => <ForecastDayView key={date} stationId={stationId} date={date} stationName={stationName} darkMode={darkMode} />}
     renderHistorical={day => <StationSummaryCard key={day.local_date} stationId={historicalStationId || stationId}
       stationName={stationName} darkMode={darkMode} historicalDay={day} publishedStationId={publishedStationId} locationCalendarView={locationCalendarView} />}>
     {dashboard}

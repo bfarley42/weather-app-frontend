@@ -73,3 +73,19 @@ test('hour and day labels use the forecast location clock, not the browser', () 
   // Both fall-back 1 AM hours keep distinct start times (keys) with different offsets.
   assert.equal(forecastHourLabel('2026-11-01T01:00:00-04:00'), forecastHourLabel('2026-11-01T01:00:00-05:00'));
 });
+
+test('latest observation and forecast-day responses are validated', async () => {
+  const { parseLatestObservation, parseForecastDay } = await import('../src/utils/forecast.ts');
+  const obs = parseLatestObservation({ station_id: 'KDTW', observed_at: '2026-12-13T19:20:00+00:00', temp_f: 50, feels_like_f: 50, wind_mph: 9,
+    condition: 'Clear', sky_code: 'CLR', wx_code: null, hourly_context: [{ time: '2026-12-13T19:00:00+00:00', temp_f: 49.5, apparent_f: null }] });
+  assert.equal(obs.hourly_context[0].temp_f, 49.5);
+  assert.throws(() => parseLatestObservation({ station_id: 'KDTW', observed_at: '2026-12-13T19:20:00+00:00', temp_f: null }));
+  assert.throws(() => parseLatestObservation({ station_id: 'KDTW', observed_at: 'yesterday', temp_f: 50 }));
+  const day = { station_id: 'KDTW', date: '2026-12-14', timezone: 'America/Detroit', issued_at: '2026-12-13T18:24:01+00:00', high_f: 40, low_f: 29,
+    range_low_f: 29, range_high_f: 40, feels_like_low_f: 20, feels_like_high_f: 33, condition: 'Rain And Snow', condition_is_daytime: true,
+    max_wind_mph: 15, max_wind_direction: 'SW', max_gust_mph: 25, precip_probability_max: 97, precip_in: 0.41, snow_in: 1.2,
+    cloud_cover_avg_pct: 95, hours_in_day: 24, hours_covered: 24 };
+  assert.equal(parseForecastDay(day, '2026-12-14').precip_in, 0.41);
+  assert.throws(() => parseForecastDay(day, '2026-12-15'));
+  assert.throws(() => parseForecastDay({ ...day, high_f: '40' }, '2026-12-14'));
+});

@@ -8,12 +8,13 @@ import './Forecast.css';
 interface ForecastHourlyModalProps {
   stationId: string;
   darkMode?: boolean;
+  date?: string; // limit to one station-local date (a forecast day)
   onClose: () => void;
 }
 
 type Result = { stationId: string; forecast?: Forecast; error?: string };
 
-export default function ForecastHourlyModal({ stationId, darkMode = false, onClose }: ForecastHourlyModalProps) {
+export default function ForecastHourlyModal({ stationId, darkMode = false, date, onClose }: ForecastHourlyModalProps) {
   const [result, setResult] = useState<Result | null>(null);
 
   useEffect(() => {
@@ -33,7 +34,7 @@ export default function ForecastHourlyModal({ stationId, darkMode = false, onClo
   }, [onClose]);
 
   const current = result?.stationId === stationId ? result : null;
-  const periods = current?.forecast?.periods ?? [];
+  const periods = (current?.forecast?.periods ?? []).filter(period => !date || period.start_time.slice(0, 10) === date);
 
   return createPortal(
     <div className={`forecast-modal-overlay ${darkMode ? 'dark' : ''}`} onClick={e => { if (e.target === e.currentTarget) onClose(); }}>

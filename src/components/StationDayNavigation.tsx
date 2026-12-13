@@ -1,6 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import './StationDayNavigation.css';
 import { fetchHistoricalDay, type HistoricalDay } from '../api/historicalDay';
+import { getDailyForecast } from '../api/forecast';
+import { dailyForecastDays } from '../utils/forecast';
+import { dayMode, lastForecastDate, nextDate, prevDate, resolveDate, shiftDate } from '../utils/dayNavigation';
 
 function HistoricalObservations({ stationId, date, render }: {
   stationId: string;
@@ -40,25 +43,31 @@ function localDate(now: Date, timezone: string): string {
   return `${part('year')}-${part('month')}-${part('day')}`;
 }
 
-function shiftDate(date: string, days: number): string {
-  const value = new Date(`${date}T12:00:00Z`);
-  value.setUTCDate(value.getUTCDate() + days);
-  return value.toISOString().slice(0, 10);
-}
-
-export default function StationDayNavigation({ timezone, darkMode, children, stationId, renderHistorical }: {
+export default function StationDayNavigation({ timezone, darkMode, children, stationId, renderHistorical, renderForecast }: {
   timezone: string | null;
   darkMode: boolean;
   children: ReactNode;
   stationId: string;
   renderHistorical: (day: HistoricalDay) => ReactNode;
+  renderForecast?: (date: string) => ReactNode;
 }) {
   const [now, setNow] = useState(() => new Date());
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  // Dates on the NWS 7-day strip; "Next day" from Today walks through them.
+  const [forecastDates, setForecastDates] = useState<{ stationId: string; dates: string[] } | null>(null);
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 60_000);
     return () => clearInterval(timer);
   }, []);
+  const forecastEnabled = !!renderForecast;
+  useEffect(() => {
+    if (!forecastEnabled) return;
+    let active = true;
+    getDailyForecast(stationId)
+      .then(forecast => { if (active) setForecastDates({ stationId, dates: dailyForecastDays(forecast.periods).map(day => day.date) }); })
+      .catch(() => { if (active) setForecastDates({ stationId, dates: [] }); });
+    return () => { active = false; };
+  }, [stationId, forecastEnabled]);
 
   // Match the API's fallback when a station has no valid timezone.
   let today: string;
@@ -67,27 +76,29 @@ export default function StationDayNavigation({ timezone, darkMode, children, sta
   } catch {
     today = localDate(now, 'America/New_York');
   }
-  const date = selectedDate && selectedDate < today ? selectedDate : today;
-  const isToday = date === today;
+  const lastForecast = renderForecast && forecastDates?.stationId === stationId ? lastForecastDate(forecastDates.dates, today) : null;
+  const date = resolveDate(selectedDate, today, lastForecast);
+  const mode = dayMode(date, today);
+  const isToday = mode === 'today';
+  const next = nextDate(date, today, lastForecast);
   const formattedDate = new Intl.DateTimeFormat('en-US', {
     timeZone: 'UTC', weekday: 'long', month: 'short', day: 'numeric', year: 'numeric',
   }).format(new Date(`${date}T12:00:00Z`));
-  const heading = isToday ? 'Today' : date === shiftDate(today, -1) ? 'Yesterday' : formattedDate;
+  const heading = isToday ? 'Today' : date === shiftDate(today, -1) ? 'Yesterday' : date === shiftDate(today, 1) ? 'Tomorrow' : formattedDate;
 
   return (
     <section className={`station-day-navigation ${darkMode ? 'dark' : ''}`}>
       <nav className="station-day-controls" aria-label="Dashboard date">
-        <button type="button" onClick={() => setSelectedDate(shiftDate(date, -1))}>Previous day</button>
+        <button type="button" onClick={() => { const previous = prevDate(date); setSelectedDate(previous === today ? null : previous); }}>Previous day</button>
         <div aria-live="polite">
-          <h2>{heading}</h2>
+          <h2>{heading}{mode === 'forecast' && <span className="day-forecast-badge"> · Forecast</span>}</h2>
           {heading !== formattedDate && <time dateTime={date}>{formattedDate}</time>}
         </div>
-        <button type="button" disabled={isToday} onClick={() => {
-          const next = shiftDate(date, 1);
-          setSelectedDate(next >= today ? null : next);
+        <button type="button" disabled={next == null} onClick={() => {
+          if (next) setSelectedDate(next === today ? null : next);
         }}>Next day</button>
       </nav>
-      {isToday ? children : (
+      {isToday ? children : mode === 'forecast' && renderForecast ? renderForecast(date) : (
         <HistoricalObservations key={`${stationId}:${date}`} stationId={stationId} date={date} render={renderHistorical} />
       )}
     </section>

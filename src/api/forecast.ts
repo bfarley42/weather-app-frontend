@@ -1,12 +1,39 @@
 import { API_URL } from '../config';
-import { parseForecast, type Forecast } from '../utils/forecast';
+import { parseForecast, parseForecastDay, parseLatestObservation, type Forecast, type ForecastDayData, type LatestObservation } from '../utils/forecast';
 
 export class ForecastUnavailableError extends Error {}
 
 // The backend caches NWS responses (forecast up to 60 min), so this is cheap to call.
-export async function fetchForecast(stationId: string, kind: 'daily' | 'hourly', signal: AbortSignal): Promise<Forecast> {
+export async function fetchForecast(stationId: string, kind: 'daily' | 'hourly', signal?: AbortSignal): Promise<Forecast> {
   const response = await fetch(`${API_URL}/api/stations/${encodeURIComponent(stationId)}/forecast?kind=${kind}`, { signal });
   if (response.status === 404) throw new ForecastUnavailableError('No NWS forecast for this location');
   if (!response.ok) throw new Error(`Forecast request failed: ${response.status}`);
   return parseForecast(await response.json(), kind);
+}
+
+// One shared request per station for the daily forecast (the 7-day strip and
+// the day navigation both need it), reused for 5 minutes; failures aren't kept.
+const DAILY_TTL_MS = 5 * 60 * 1000;
+const dailyCache = new Map<string, { expires: number; promise: Promise<Forecast> }>();
+export function getDailyForecast(stationId: string): Promise<Forecast> {
+  const hit = dailyCache.get(stationId);
+  if (hit && hit.expires > Date.now()) return hit.promise;
+  const promise = fetchForecast(stationId, 'daily');
+  dailyCache.set(stationId, { expires: Date.now() + DAILY_TTL_MS, promise });
+  promise.catch(() => { if (dailyCache.get(stationId)?.promise === promise) dailyCache.delete(stationId); });
+  return promise;
+}
+
+export async function fetchLatestObservation(stationId: string, signal?: AbortSignal): Promise<LatestObservation> {
+  const response = await fetch(`${API_URL}/api/stations/${encodeURIComponent(stationId)}/observation/latest`, { signal });
+  if (response.status === 404) throw new ForecastUnavailableError('No NWS observation for this station');
+  if (!response.ok) throw new Error(`Observation request failed: ${response.status}`);
+  return parseLatestObservation(await response.json());
+}
+
+export async function fetchForecastDay(stationId: string, date: string, signal?: AbortSignal): Promise<ForecastDayData> {
+  const response = await fetch(`${API_URL}/api/stations/${encodeURIComponent(stationId)}/forecast-day?date=${date}`, { signal });
+  if (response.status === 404) throw new ForecastUnavailableError('No NWS forecast for this date');
+  if (!response.ok) throw new Error(`Forecast request failed: ${response.status}`);
+  return parseForecastDay(await response.json(), date);
 }

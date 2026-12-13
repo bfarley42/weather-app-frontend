@@ -125,3 +125,97 @@ export function forecastDayLabel(start: string): string {
   const [, month, day] = date.split('-').map(Number);
   return `${weekday(date)} ${month}/${day}`;
 }
+
+// --- Live latest observation (NWS) -----------------------------------------
+export interface LatestObservation {
+  station_id: string;
+  observed_at: string;
+  temp_f: number;
+  feels_like_f: number | null;
+  humidity_pct: number | null;
+  wind_mph: number | null;
+  wind_gust_mph: number | null;
+  wind_direction_deg: number | null;
+  condition: string | null;
+  sky_code: string | null;
+  wx_code: string | null;
+  hourly_context: { time: string; temp_f: number | null; apparent_f: number | null }[];
+}
+
+const finiteOrNull = (value: unknown, field: string): number | null => {
+  if (value == null) return null;
+  if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error('Invalid ' + field);
+  return value;
+};
+const textOrNull = (value: unknown, field: string): string | null => {
+  if (value == null) return null;
+  if (typeof value !== 'string') throw new Error('Invalid ' + field);
+  return value;
+};
+
+export function parseLatestObservation(data: unknown): LatestObservation {
+  if (!data || typeof data !== 'object') throw new Error('Invalid observation');
+  const row = data as Record<string, unknown>;
+  const temp = finiteOrNull(row.temp_f, 'temp_f');
+  if (typeof row.station_id !== 'string' || typeof row.observed_at !== 'string' || !OFFSET_TIME.test(row.observed_at.replace(/\.\d+/, '')) || temp == null) {
+    throw new Error('Invalid observation');
+  }
+  const context = Array.isArray(row.hourly_context) ? row.hourly_context : [];
+  return {
+    station_id: row.station_id, observed_at: row.observed_at, temp_f: temp,
+    feels_like_f: finiteOrNull(row.feels_like_f, 'feels_like_f'), humidity_pct: finiteOrNull(row.humidity_pct, 'humidity_pct'),
+    wind_mph: finiteOrNull(row.wind_mph, 'wind_mph'), wind_gust_mph: finiteOrNull(row.wind_gust_mph, 'wind_gust_mph'),
+    wind_direction_deg: finiteOrNull(row.wind_direction_deg, 'wind_direction_deg'),
+    condition: textOrNull(row.condition, 'condition'), sky_code: textOrNull(row.sky_code, 'sky_code'), wx_code: textOrNull(row.wx_code, 'wx_code'),
+    hourly_context: context.map(value => {
+      const point = (value ?? {}) as Record<string, unknown>;
+      if (typeof point.time !== 'string') throw new Error('Invalid hourly_context');
+      return { time: point.time, temp_f: finiteOrNull(point.temp_f, 'temp_f'), apparent_f: finiteOrNull(point.apparent_f, 'apparent_f') };
+    }),
+  };
+}
+
+// --- One forecast calendar day (NWS grid) ----------------------------------
+export interface ForecastDayData {
+  station_id: string;
+  date: string;
+  timezone: string;
+  issued_at: string | null;
+  high_f: number | null;
+  low_f: number | null;
+  range_low_f: number | null;
+  range_high_f: number | null;
+  feels_like_low_f: number | null;
+  feels_like_high_f: number | null;
+  condition: string | null;
+  condition_is_daytime: boolean | null;
+  max_wind_mph: number | null;
+  max_wind_direction: string | null;
+  max_gust_mph: number | null;
+  precip_probability_max: number | null;
+  precip_in: number | null;
+  snow_in: number | null;
+  cloud_cover_avg_pct: number | null;
+  hours_in_day: number;
+  hours_covered: number;
+}
+
+export function parseForecastDay(data: unknown, date: string): ForecastDayData {
+  if (!data || typeof data !== 'object') throw new Error('Invalid forecast day');
+  const row = data as Record<string, unknown>;
+  if (row.date !== date || typeof row.station_id !== 'string' || typeof row.timezone !== 'string') throw new Error('Invalid forecast day');
+  const n = (field: string) => finiteOrNull(row[field], field);
+  const hoursInDay = n('hours_in_day'), hoursCovered = n('hours_covered');
+  if (hoursInDay == null || hoursCovered == null) throw new Error('Invalid forecast day');
+  return {
+    station_id: row.station_id, date, timezone: row.timezone, issued_at: textOrNull(row.issued_at, 'issued_at'),
+    high_f: n('high_f'), low_f: n('low_f'), range_low_f: n('range_low_f'), range_high_f: n('range_high_f'),
+    feels_like_low_f: n('feels_like_low_f'), feels_like_high_f: n('feels_like_high_f'),
+    condition: textOrNull(row.condition, 'condition'),
+    condition_is_daytime: typeof row.condition_is_daytime === 'boolean' ? row.condition_is_daytime : null,
+    max_wind_mph: n('max_wind_mph'), max_wind_direction: textOrNull(row.max_wind_direction, 'max_wind_direction'),
+    max_gust_mph: n('max_gust_mph'), precip_probability_max: n('precip_probability_max'),
+    precip_in: n('precip_in'), snow_in: n('snow_in'), cloud_cover_avg_pct: n('cloud_cover_avg_pct'),
+    hours_in_day: hoursInDay, hours_covered: hoursCovered,
+  };
+}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { fetchForecast, ForecastUnavailableError } from '../api/forecast';
+import { getDailyForecast, ForecastUnavailableError } from '../api/forecast';
 import { dailyForecastDays, forecastIconCodes, type Forecast } from '../utils/forecast';
 import { getWeatherIcon } from '../utils/weatherIcons';
 import ForecastHourlyModal from './ForecastHourlyModal';
@@ -19,14 +19,14 @@ export default function ForecastCard({ stationId, darkMode = false }: ForecastCa
   const [showHourly, setShowHourly] = useState(false);
 
   useEffect(() => {
-    const controller = new AbortController();
-    fetchForecast(stationId, 'daily', controller.signal)
-      .then(forecast => setResult({ stationId, forecast }))
+    let active = true;
+    getDailyForecast(stationId)
+      .then(forecast => { if (active) setResult({ stationId, forecast }); })
       .catch(err => {
-        if (controller.signal.aborted) return;
+        if (!active) return;
         setResult({ stationId, error: err instanceof Error ? err.message : 'Forecast unavailable', unavailable: err instanceof ForecastUnavailableError });
       });
-    return () => controller.abort();
+    return () => { active = false; };
   }, [stationId, attempt]);
 
   const current = result?.stationId === stationId ? result : null;

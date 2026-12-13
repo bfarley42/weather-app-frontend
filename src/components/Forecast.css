@@ -65,3 +65,17 @@
   .forecast-hour-row { grid-template-columns: 48px 24px 36px 36px 1fr; }
   .forecast-hour-wind { display: none; }
 }
+
+.forecast-badge-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: -4px 0 6px; }
+.forecast-badge {
+  font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+  color: #1d4ed8; background: rgba(59, 130, 246, 0.12); border-radius: 999px; padding: 2px 8px;
+}
+.dark .forecast-badge { color: #93c5fd; background: rgba(59, 130, 246, 0.22); }
+.forecast-issued { font-size: 12px; color: #64748b; }
+.dark .forecast-issued { color: #94a3b8; }
+.observed-subline { font-size: 12px; color: #64748b; margin-top: 2px; }
+.dark .observed-subline { color: #94a3b8; }
+
+.day-forecast-badge { font-size: 0.6em; font-weight: 600; color: #2563eb; }
+.dark .day-forecast-badge { color: #93c5fd; }
