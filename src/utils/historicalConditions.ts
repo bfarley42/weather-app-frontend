@@ -1,5 +1,6 @@
+import { stationInstant } from './todayTemperature.ts';
 export interface ConditionObservation {
-  ts_local: string; tmpf: number | null; dwpf: number | null; relh_pct: number | null;
+  ts_local: string; ts_utc?: string; tmpf: number | null; dwpf: number | null; relh_pct: number | null;
   skyc1: string | null; wxcodes: string | null; precip_in: number | null;
   avg_wspd_mph: number | null; max_gust_mph: number | null; drct_deg: number | null; vsby_mi: number | null;
 }
@@ -19,14 +20,57 @@ export function parseConditions(data: unknown, date: string): ConditionObservati
     if (typeof row.ts_local !== 'string' || !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?$/.test(row.ts_local) || row.ts_local.slice(0,10) !== date) throw new Error('Observations do not match selected local date');
     const number = (field: string) => { const v=row[field]; if(v==null)return null; if(typeof v!=='number'||!Number.isFinite(v))throw new Error('Invalid '+field); return v; };
     const text = (field: string) => { const v=row[field];if(v==null)return null;if(typeof v!=='string')throw new Error('Invalid '+field);return v; };
-    const result = {ts_local:row.ts_local,tmpf:number('tmpf'),dwpf:number('dwpf'),relh_pct:number('relh_pct'),skyc1:text('skyc1'),wxcodes:text('wxcodes'),precip_in:number('precip_in'),avg_wspd_mph:number('avg_wspd_mph'),max_gust_mph:number('max_gust_mph'),drct_deg:number('drct_deg'),vsby_mi:number('vsby_mi')};
+    const result = {ts_local:row.ts_local,...(typeof row.ts_utc==='string'?{ts_utc:row.ts_utc}:{}),tmpf:number('tmpf'),dwpf:number('dwpf'),relh_pct:number('relh_pct'),skyc1:text('skyc1'),wxcodes:text('wxcodes'),precip_in:number('precip_in'),avg_wspd_mph:number('avg_wspd_mph'),max_gust_mph:number('max_gust_mph'),drct_deg:number('drct_deg'),vsby_mi:number('vsby_mi')};
     if(result.relh_pct!=null&&(result.relh_pct<0||result.relh_pct>100))throw new Error('Invalid humidity');
     if(result.precip_in!=null&&result.precip_in<0)throw new Error('Invalid precipitation');
     return result;
-  }).sort((a,b)=>a.ts_local.localeCompare(b.ts_local));
+  }).sort((a,b)=>a.ts_local.localeCompare(b.ts_local)||(a.ts_utc&&b.ts_utc?utcInstant(a.ts_utc)-utcInstant(b.ts_utc):0));
 }
-export function conditionTimeline(rows: ConditionObservation[], date: string) {
-  return Array.from({length:24},(_,hour)=>{const prefix=date+'T'+String(hour).padStart(2,'0');const matches=rows.filter(row=>row.ts_local.startsWith(prefix));return matches.length?matches:[{ts_local:prefix+':00:00',missing:true as const}];}).flat();
+export interface DayClockOptions { timezone?: string | null; calendarDayHours?: number | null }
+export interface DayHourSlot { clock: string; start: number | null }
+const nextDate = (date: string) => new Date(Date.parse(date + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10);
+const utcInstant = (value: string) => Date.parse(/(Z|[+-]\d{2}:\d{2})$/.test(value) ? value : value + 'Z');
+// A station-local calendar day has 23, 24 or 25 hourly slots. With the station's
+// zone each slot is a real UTC hour, so a repeated fall-back clock hour gets two
+// slots and a skipped spring-forward hour gets none. Without a zone, the backend's
+// calendar_day_hours picks the US transition shape (02:00 skipped, 01:00 repeated).
+export function dayHourSlots(date: string, {timezone, calendarDayHours}: DayClockOptions = {}): DayHourSlot[] {
+  if (timezone) {
+    const start = stationInstant(date + 'T00:00:00', timezone);
+    const end = stationInstant(nextDate(date) + 'T00:00:00', timezone);
+    if (Number.isFinite(start) && Number.isFinite(end) && end > start) {
+      const clock = new Intl.DateTimeFormat('en-GB', {timeZone: timezone, hour: '2-digit', hourCycle: 'h23'});
+      return Array.from({length: Math.round((end - start) / 3600000)}, (_, i) => ({clock: clock.format(start + i * 3600000).padStart(2, '0'), start: start + i * 3600000}));
+    }
+  }
+  const hours = Array.from({length: 24}, (_, hour) => String(hour).padStart(2, '0'));
+  if (calendarDayHours === 23) hours.splice(2, 1);
+  if (calendarDayHours === 25) hours.splice(1, 0, '01');
+  return hours.map(clock => ({clock, start: null}));
+}
+// Assign each observation to one slot: by UTC hour when ts_utc and the zone are
+// known, otherwise by clock hour (first occurrence). Observations are never dropped.
+function slotObservations(rows: ConditionObservation[], date: string, options: DayClockOptions) {
+  const slots = dayHourSlots(date, options);
+  const buckets = slots.map(() => [] as ConditionObservation[]);
+  for (const row of rows) {
+    const instant = row.ts_utc ? utcInstant(row.ts_utc) : NaN;
+    let index = Number.isFinite(instant) ? slots.findIndex(slot => slot.start != null && instant >= slot.start && instant < slot.start + 3600000) : -1;
+    if (index < 0) index = slots.findIndex(slot => slot.clock === row.ts_local.slice(11, 13));
+    // A clock hour the day skips (02:xx on a spring-forward day) joins the slot before it.
+    if (index < 0) { index = 0; slots.forEach((slot, i) => { if (slot.clock < row.ts_local.slice(11, 13)) index = i; }); }
+    buckets[index].push(row);
+  }
+  return {slots, buckets};
+}
+export function conditionTimeline(rows: ConditionObservation[], date: string, options: DayClockOptions = {}) {
+  const {slots, buckets} = slotObservations(rows, date, options);
+  return slots.map((slot, i) => buckets[i].length ? buckets[i] : [{ts_local: date + 'T' + slot.clock + ':00:00', missing: true as const, slot: i}]).flat();
+}
+export function conditionHourCoverage(rows: ConditionObservation[], date: string, options: DayClockOptions = {}) {
+  const {slots, buckets} = slotObservations(rows, date, options);
+  const observed = buckets.filter(bucket => bucket.length).length;
+  return {observed, total: slots.length, missing: slots.length - observed};
 }
 export function conditionBreakdown(rows: ConditionObservation[]) {
   const counts=new Map<string,number>();

@@ -18,7 +18,7 @@ import type { HistoricalDay } from '../api/historicalDay';
 import { getWeatherIcon } from '../utils/weatherIcons';
 import { conditionStyles, getConditionStyle, timelineConditionColor } from '../utils/conditionPresentation';
 import { observationClock } from '../utils/observationClock';
-import { parseConditions, conditionTimeline, conditionBreakdown, historicalCondition, conditionPrecipitation, historicalNarrative, conditionIsDay } from '../utils/historicalConditions';
+import { parseConditions, conditionTimeline, conditionHourCoverage,conditionBreakdown, historicalCondition, conditionPrecipitation, historicalNarrative, conditionIsDay } from '../utils/historicalConditions';
 
 // ============================================================================
 // Types
@@ -311,7 +311,8 @@ export default function ConditionHistoryModal({
   }) : calculateConditionDurations(hourlyData, darkMode);
   const narrative = date ? historicalNarrative(historicalRows) : generateDayNarrative(hourlyData);
   const historicalPrecip = conditionPrecipitation(historicalRows);
-  const observedHours = new Set(historicalRows.map(row => row.ts_local.slice(11, 13))).size;
+  const dayClock = { timezone: historicalDay?.timezone, calendarDayHours: historicalDay?.coverage.calendar_day_hours };
+  const hourCoverage = conditionHourCoverage(historicalRows, date ?? '', dayClock);
   const unclassifiedObservations = historicalRows.filter(row => historicalCondition(row.skyc1, row.wxcodes) === 'Unknown').length;
   const historicalGusts = historicalRows.map(row=>row.max_gust_mph).filter((v):v is number=>v!=null);
   const historicalIsDay = (timestamp: string) => conditionIsDay(timestamp, historicalDay!.timezone, historicalDay?.sunrise, historicalDay?.sunset);
@@ -379,8 +380,8 @@ export default function ConditionHistoryModal({
               <div className="timeline-section">
                 <div className="section-label">HOURLY CONDITIONS</div>
                 <div className="timeline-strip">
-                  {(date ? conditionTimeline(historicalRows, date) : hourlyData).map((hour, idx) => {
-                    if ('missing' in hour) return <div key={hour.ts_local} className="timeline-hour" aria-disabled="true" title={`${formatHour(hour.ts_local)}: Missing observation`}><div className="timeline-bar" /><span className="timeline-icon">--</span><span className="timeline-label">{formatHour(hour.ts_local)}</span></div>;
+                  {(date ? conditionTimeline(historicalRows, date, dayClock) : hourlyData).map((hour, idx) => {
+                    if ('missing' in hour) return <div key={`missing-${hour.slot}`}className="timeline-hour" aria-disabled="true" title={`${formatHour(hour.ts_local)}: Missing observation`}><div className="timeline-bar" /><span className="timeline-icon">--</span><span className="timeline-label">{formatHour(hour.ts_local)}</span></div>;
                     const style = date && historicalCondition(hour.skyc1,hour.wxcodes)==='Unknown' ? conditionStyles.unknown : getConditionStyle(hour.skyc1, hour.wxcodes, darkMode);
                     return (
                       <div
@@ -407,7 +408,7 @@ export default function ConditionHistoryModal({
               {/* Duration Bars */}
               <div className="duration-section">
                 <div className="section-label">CONDITION BREAKDOWN</div>
-                {date && <p className="condition-subtitle">Percentages use classified observations. {observedHours}/24 clock hours observed; {24 - observedHours} missing. {unclassifiedObservations} unclassified observations excluded.</p>}
+                {date && <p className="condition-subtitle">Percentages use classified observations. {hourCoverage.observed}/{hourCoverage.total} hours observed; {hourCoverage.missing} missing. {unclassifiedObservations} unclassified observations excluded.</p>}
                 <div className="duration-bars">
                   {conditionDurations.map((cd, idx) => (
                     <div key={idx} className="duration-row">
