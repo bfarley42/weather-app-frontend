@@ -18,6 +18,7 @@ import WindModal from './WindModal';
 import HumidityModal from './HumidityModal';
 import DewPointModal from './DewPointModal';
 import DailySummaryModal from './DailySummaryModal';
+import ForecastCard from './ForecastCard';
 import StationDayNavigation from './StationDayNavigation';
 import { temperatureLabels } from '../utils/locationResolution';
 import type { HistoricalDay } from '../api/historicalDay';
@@ -1039,6 +1040,8 @@ useEffect(() => {
       )}
       
     </div>
+      {/* NWS 7-day forecast (Today only) */}
+      {!historicalDay && <ForecastCard stationId={stationId} darkMode={darkMode} />}
       {/* ============================================================
           CARD 3: Hourly History
           ============================================================ */}

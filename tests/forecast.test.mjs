@@ -1,0 +1,75 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parseForecast, forecastIconCodes, dailyForecastDays, forecastHourLabel, forecastDayLabel } from '../src/utils/forecast.ts';
+
+const period = (number, start, isDay, temperature, pop = null, short = 'Sunny', name = null) => ({
+  number, name, start_time: start, end_time: start, is_daytime: isDay, temperature, temperature_unit: 'F',
+  precip_probability: pop, wind_speed: '5 mph', wind_direction: 'SW', short_forecast: short, detailed_forecast: null,
+});
+const body = (periods, kind = 'daily') => ({ station_id: 'KDTW', kind, timezone: 'America/Detroit', office: 'DTX', updated_at: null, fetched_at: '2026-12-13T20:00:00+00:00', stale: false, periods });
+
+test('parseForecast accepts the backend shape and rejects malformed data', () => {
+  const ok = parseForecast(body([period(1, '2026-12-13T13:00:00-05:00', true, 35, 20)]), 'daily');
+  assert.equal(ok.periods[0].temperature, 35);
+  assert.equal(ok.office, 'DTX');
+  assert.throws(() => parseForecast(body([]), 'hourly'), /Invalid forecast/);
+  assert.throws(() => parseForecast({ periods: 'x' }, 'daily'));
+  assert.throws(() => parseForecast(body([{ ...period(1, '2026-12-13T13:00:00', true, 35) }]), 'daily'), /time/);
+  assert.throws(() => parseForecast(body([period(1, '2026-12-13T13:00:00-05:00', true, '35')]), 'daily'), /temperature/);
+  assert.throws(() => parseForecast(body([period(1, '2026-12-13T13:00:00-05:00', true, 35, 140)]), 'daily'), /precip/);
+});
+
+test('days pair the daytime high with the night that starts that date', () => {
+  const days = dailyForecastDays([
+    period(1, '2026-12-13T13:00:00-05:00', true, 35, 10, 'Mostly Sunny', 'This Afternoon'),
+    period(2, '2026-12-13T18:00:00-05:00', false, 22, 40, 'Chance Snow Showers', 'Tonight'),
+    period(3, '2026-12-14T06:00:00-05:00', true, 30, null, 'Cloudy', 'Monday'),
+    period(4, '2026-12-14T18:00:00-05:00', false, 18, null, 'Mostly Clear', 'Monday Night'),
+  ]);
+  assert.deepEqual(days.map(d => [d.date, d.label, d.high, d.low, d.precip]), [
+    ['2026-12-13', 'This Afternoon', 35, 22, 40],
+    ['2026-12-14', 'Mon', 30, 18, null],
+  ]);
+  assert.equal(days[0].iconPeriod.is_daytime, true);
+});
+
+test('a forecast that starts at night has no high for the first day', () => {
+  const days = dailyForecastDays([
+    period(1, '2026-12-13T18:00:00-05:00', false, 22, 30, 'Light Snow', 'Tonight'),
+    period(2, '2026-12-14T06:00:00-05:00', true, 30, 0, 'Sunny', 'Monday'),
+  ]);
+  assert.deepEqual(days.map(d => [d.label, d.high, d.low]), [['Tonight', null, 22], ['Mon', 30, null]]);
+  assert.equal(days[0].iconPeriod.is_daytime, false);
+});
+
+test('at most seven days are shown', () => {
+  const periods = [];
+  for (let d = 0; d < 9; d++) {
+    const date = `2026-12-${String(13 + d).padStart(2, '0')}`;
+    periods.push(period(d * 2 + 1, `${date}T06:00:00-05:00`, true, 30), period(d * 2 + 2, `${date}T18:00:00-05:00`, false, 20));
+  }
+  assert.equal(dailyForecastDays(periods).length, 7);
+});
+
+test('short forecasts map to icon codes, precipitation first', () => {
+  assert.deepEqual(forecastIconCodes('Chance Rain Showers then Mostly Sunny'), { sky: null, wx: 'RA' });
+  assert.deepEqual(forecastIconCodes('Slight Chance Thunderstorms'), { sky: null, wx: 'TS' });
+  assert.deepEqual(forecastIconCodes('Freezing Rain'), { sky: null, wx: 'FZRA' });
+  assert.deepEqual(forecastIconCodes('Snow Showers Likely'), { sky: null, wx: 'SN' });
+  assert.deepEqual(forecastIconCodes('Patchy Fog'), { sky: null, wx: 'FG' });
+  assert.deepEqual(forecastIconCodes('Mostly Cloudy'), { sky: 'BKN', wx: null });
+  assert.deepEqual(forecastIconCodes('Partly Sunny'), { sky: 'SCT', wx: null });
+  assert.deepEqual(forecastIconCodes('Mostly Clear'), { sky: 'FEW', wx: null });
+  assert.deepEqual(forecastIconCodes('Cloudy'), { sky: 'OVC', wx: null });
+  assert.deepEqual(forecastIconCodes('Sunny'), { sky: 'CLR', wx: null });
+  assert.deepEqual(forecastIconCodes(null), { sky: null, wx: null });
+});
+
+test('hour and day labels use the forecast location clock, not the browser', () => {
+  assert.equal(forecastHourLabel('2026-12-13T00:00:00-10:00'), '12 AM');
+  assert.equal(forecastHourLabel('2026-12-13T12:00:00-05:00'), '12 PM');
+  assert.equal(forecastHourLabel('2026-12-13T15:00:00-05:00'), '3 PM');
+  assert.equal(forecastDayLabel('2026-12-13T23:00:00-09:00'), 'Sun 12/13');
+  // Both fall-back 1 AM hours keep distinct start times (keys) with different offsets.
+  assert.equal(forecastHourLabel('2026-11-01T01:00:00-04:00'), forecastHourLabel('2026-11-01T01:00:00-05:00'));
+});
