@@ -23,7 +23,7 @@ import TemperatureBand from './TemperatureBand';
 import ForecastDayView from './ForecastDayCard';
 import { fetchLatestObservation } from '../api/forecast';
 import type { LatestObservation } from '../utils/forecast';
-import { estimateNow, isUsableLiveObservation } from '../utils/currentEstimate';
+import { estimateNow, heroFooter, isUsableLiveObservation } from '../utils/currentEstimate';
 import { formatStationClock, metarObservedAt } from '../utils/metarTime';
 import StationDayNavigation from './StationDayNavigation';
 import { temperatureLabels } from '../utils/locationResolution';
@@ -698,20 +698,17 @@ useEffect(() => {
   // Hero source: the live NWS observation when it is current, else our latest row.
   const live = !historicalDay && liveObs?.stationId === stationId && isUsableLiveObservation(liveObs.obs.observed_at, nowMs) ? liveObs.obs : null;
   const estimate = live ? estimateNow(live, live.hourly_context, nowMs) : null;
-  const estimated = estimate?.mode === 'estimated';
   const heroTemp = estimate ? estimate.temp_f : current.temp_f;
   const heroFeels = estimate ? estimate.feels_like_f : current.feels_like_f;
-  const heroTempText = heroTemp != null ? `${estimated ? '~' : ''}${Math.round(heroTemp)}°` : '--';
-  const heroFeelsText = heroFeels != null ? `${estimated && estimate?.feelsLikeAdjusted ? '~' : ''}${Math.round(heroFeels)}°` : '--';
+  const heroTempText = heroTemp != null ? `${Math.round(heroTemp)}°` : '--';
+  const heroFeelsText = heroFeels != null ? `${Math.round(heroFeels)}°` : '--';
   const heroSky = live ? live.sky_code : current.sky_code;
   const heroWx = live ? live.wx_code : current.wx_code;
   const heroCondition = live ? live.condition : current.condition;
   const heroWind = live ? live.wind_mph : current.wind_mph;
   const dbObservedAt = historicalDay ? null : metarObservedAt(current.metar_raw, nowMs);
-  const observedClock = estimate ? formatStationClock(estimate.observedAt, summary.timezone)
-    : dbObservedAt != null ? formatStationClock(dbObservedAt, summary.timezone) : null;
-  const observedLine = estimated ? 'now (estimated from the NWS hourly forecast)'
-    : `as of ${observedClock ?? formatObservedTime(current.observed_at, current.hours_ago)}`;
+  const observedLine = heroFooter(estimate, nowMs, dbObservedAt, instant => formatStationClock(instant, summary.timezone))
+    ?? `as of ${formatObservedTime(current.observed_at, current.hours_ago)}`;
   const openTemperatureModal = (feelsLike = false) => {
     setTodayHero(!historicalDay);
     setInitialFeelsLike(!historicalDay && feelsLike);
@@ -766,9 +763,6 @@ useEffect(() => {
     ? historicalDay.high_f !== null ? `${Math.round(historicalDay.high_f)}°` : '--'
     : heroTempText}
 </div>
-        {estimated && estimate && <div className="observed-subline" data-live-observation>
-          Observed {Math.round(estimate.observed_temp_f)}° at {observedClock}
-        </div>}
         {!historicalDay && <div className="feels-like" data-observed-extrema
           style={{ marginTop: 0, whiteSpace: 'pre' }}>
           H: {today?.high_f != null ? `${Math.round(today.high_f)}°` : '--'}{'  '}

@@ -81,3 +81,24 @@ test('live observation is used only while reasonably current', () => {
   assert.equal(isUsableLiveObservation('2026-12-14T18:59:00+00:00', now), false);
   assert.equal(isUsableLiveObservation('not a time', now), false);
 });
+
+test('hero footer: estimated shows update time and source observation; fresh shows "as of"', async () => {
+  const { heroFooter } = await import('../src/utils/currentEstimate.ts');
+  const { formatStationClock } = await import('../src/utils/metarTime.ts');
+  const clock = instant => formatStationClock(instant, 'America/Detroit');
+  const o = { observed_at: '2026-12-14T20:00:00+00:00', temp_f: 43, feels_like_f: 37 };
+  const s = [{ time: '2026-12-14T20:00:00+00:00', temp_f: 43, apparent_f: 37 }, { time: '2026-12-14T21:00:00+00:00', temp_f: 45, apparent_f: 39 }];
+  const now = T('2026-12-14T20:27:00Z');
+  assert.equal(heroFooter(estimateNow(o, s, now), now, null, clock), 'Updated 3:27 PM · from 3:00 PM observation');
+  const fresh = T('2026-12-14T20:10:00Z');
+  assert.equal(heroFooter(estimateNow(o, s, fresh), fresh, null, clock), 'as of 3:00 PM');
+  // No live observation: our row's real METAR time; nothing known -> null (caller falls back).
+  assert.equal(heroFooter(null, now, T('2026-12-14T18:53:00Z'), clock), 'as of 1:53 PM');
+  assert.equal(heroFooter(null, now, null, clock), null);
+});
+
+test('estimated hero numbers carry no "~" decoration (plain rounded values)', () => {
+  const e = estimateNow(obs, series, T('2026-12-14T19:45:00Z'));
+  assert.equal(`${Math.round(e.temp_f)}°`, '45°');
+  assert.equal(`${Math.round(e.feels_like_f)}°`, '40°');
+});

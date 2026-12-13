@@ -70,3 +70,16 @@ export function isUsableLiveObservation(observedAt: string, now: number): boolea
   const t = Date.parse(observedAt);
   return Number.isFinite(t) && (now - t) / 60000 <= LIVE_OBSERVATION_MAX_AGE_MIN && t - now < 10 * 60000;
 }
+
+// Footer under the Today hero. Estimated: "Updated 3:27 PM · from 3:00 PM observation";
+// otherwise "as of 3:00 PM". Null when no observation time is known.
+export function heroFooter(
+  estimate: NowEstimate | null,
+  now: number,
+  observedAt: number | null,
+  formatClock: (instant: number) => string,
+): string | null {
+  if (estimate?.mode === 'estimated') return `Updated ${formatClock(now)} · from ${formatClock(estimate.observedAt)} observation`;
+  const at = estimate ? estimate.observedAt : observedAt;
+  return at != null && Number.isFinite(at) ? `as of ${formatClock(at)}` : null;
+}
