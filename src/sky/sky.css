@@ -139,6 +139,32 @@
 }
 .sky-scrubber .sky-scrub-hour:disabled { cursor: default; opacity: 1; }
 .sky-scrub-icon { flex: none; }
+
+/* Track coloring: Conditions | Feels like (remembered in localStorage). */
+.sky-ribbon-mode {
+  grid-column: 1 / -1;
+  justify-self: center;
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.sky-scrubber .sky-ribbon-mode button {
+  min-width: 0;
+  height: 22px;
+  min-height: 22px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: rgba(248, 250, 252, 0.75);
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+.sky-scrubber .sky-ribbon-mode button[aria-pressed='true'] {
+  background: rgba(255, 255, 255, 0.9);
+  color: #0f172a;
+}
 .sky-scrub-time { font-size: 0.78rem; opacity: 0.85; margin-top: -4px; }
 
 /* Match the cards' width on phones; the track gets its own full-width row so the
@@ -147,6 +173,7 @@
   .sky-scrubber { max-width: 300px; grid-template-columns: auto 1fr; }
   .sky-track { grid-column: 1 / -1; grid-row: 2; }
   .sky-scrubber-time { grid-column: 2; grid-row: 1; }
+  .sky-scrubber .sky-ribbon-mode button { height: 32px; min-height: 32px; padding: 0 16px; font-size: 0.75rem; }
   .sky-scrubber-buttons button,
   .sky-scrubber .sky-scrubber-buttons .sky-motion { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
 }

@@ -11,6 +11,7 @@ import './StationSummaryCard.css';
 import './Forecast.css';
 import { afterPaint, skyFlag } from '../sky/flag';
 import type { ScrubSample } from '../sky/SkyLayer';
+import { FeelsLikeMeter } from './FeelsLike';
 
 const SkyLayer = lazy(() => import('../sky/SkyLayer'));
 
@@ -63,7 +64,6 @@ export function ForecastDayCard({ day, stationId, stationName, darkMode = false 
             </div>
             {scrub && <div className="sky-scrub-time">{scrub.caption}</div>}
             <div className="feels-like" style={{ marginTop: 0, whiteSpace: 'pre' }}>H: {deg(day.high_f)}{'  '}L: {deg(day.low_f)}</div>
-            <div className="feels-like">Feels like {scrub ? deg(scrub.feelsLikeF) : feelsLike}</div>
           </div>
           <div className="current-right">
             <div className="weather-icon-container">
@@ -82,6 +82,10 @@ export function ForecastDayCard({ day, stationId, stationName, darkMode = false 
             </div>
           </div>
         </div>
+        {/* Feels-like line with the comfort pill (no thermometer on forecast days): the scrubbed
+            hour, else the day's range with the pill for its warmest feels-like (as on the 7-day strip). */}
+        <FeelsLikeMeter thermometer={false} feelsLikeF={scrub ? scrub.feelsLikeF : day.feels_like_high_f}
+          valueText={scrub ? deg(scrub.feelsLikeF) : feelsLike} />
       </div>
 
       {sky.on && skyReady && <Suspense fallback={null}>

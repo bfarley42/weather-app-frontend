@@ -42,6 +42,7 @@ import { Sun, Cloud, /* ...other icons you already have */ } from 'lucide-react'
 import { API_URL } from '../config';
 import { afterPaint, skyFlag } from '../sky/flag';
 import type { ScrubSample } from '../sky/SkyLayer';
+import { FeelsLikeMeter } from './FeelsLike';
 import type { HourKind } from '../sky/scene';
 // ?sky=1 only: the animated sky loads after the cards have painted.
 const SkyLayer = lazy(() => import('../sky/SkyLayer'));
@@ -775,7 +776,6 @@ useEffect(() => {
   const heroTemp = estimate ? estimate.temp_f : current.temp_f;
   const heroFeels = estimate ? estimate.feels_like_f : current.feels_like_f;
   const heroTempText = heroTemp != null ? `${Math.round(heroTemp)}°` : '--';
-  const heroFeelsText = heroFeels != null ? `${Math.round(heroFeels)}°` : '--';
   const heroSky = live ? live.sky_code : current.sky_code;
   const heroWx = live ? live.wx_code : current.wx_code;
   const heroCondition = live ? live.condition : current.condition;
@@ -880,11 +880,7 @@ useEffect(() => {
             H: {historicalDay.high_f !== null ? `${Math.round(historicalDay.high_f)}°` : '--'}{'  '}
             L: {historicalDay.low_f !== null ? `${Math.round(historicalDay.low_f)}°` : '--'}
           </div>
-          {hourHero && <div className="feels-like">Feels like {deg(hourHero.feelsLikeF)}</div>}
-        </> :
-          <button type="button" className="feels-like today-temperature-entry" onClick={() => openTemperatureModal(true)}>
-            Feels like {hourHero ? deg(hourHero.feelsLikeF) : heroFeelsText}
-          </button>}
+        </> : null}
 
 
         </div>
@@ -932,6 +928,10 @@ useEffect(() => {
         
         </div>
         
+        {/* Feels-like thermometer: Today always (follows the scrubber), past days for a scrubbed hour. */}
+        {(!historicalDay || hourHero) && <FeelsLikeMeter feelsLikeF={hourHero ? hourHero.feelsLikeF : heroFeels}
+          onOpen={historicalDay ? undefined : () => openTemperatureModal(true)} openTitle="View feels-like through the day" />}
+
         {/* Hidden, not removed, while another hour is scrubbed so the card keeps its height. */}
         {!historicalDay && <div className="observed-time" style={hourHero ? { visibility: 'hidden' } : undefined}
           aria-hidden={hourHero ? true : undefined}>

@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { getDailyForecast, getForecastDaytime, ForecastUnavailableError } from '../api/forecast';
-import type { DaytimeCondition } from '../utils/daytimeCondition';
+import { getDailyForecast, getForecastDaytime, ForecastUnavailableError, type ForecastDaytimeDay } from '../api/forecast';
 import { dailyForecastDays, forecastIconCodes, type Forecast } from '../utils/forecast';
 import { getWeatherIcon } from '../utils/weatherIcons';
 import ForecastHourlyModal from './ForecastHourlyModal';
+import { ComfortChip } from './FeelsLike';
 import './Forecast.css';
 
 interface ForecastCardProps {
@@ -18,7 +18,7 @@ export default function ForecastCard({ stationId, darkMode = false }: ForecastCa
   const [result, setResult] = useState<Result | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [showHourly, setShowHourly] = useState(false);
-  const [daytime, setDaytime] = useState<{ stationId: string; days: Record<string, DaytimeCondition> } | null>(null);
+  const [daytime, setDaytime] = useState<{ stationId: string; days: Record<string, ForecastDaytimeDay> } | null>(null);
 
   // Optional: without it the strip keeps NWS's own period icons.
   useEffect(() => {
@@ -72,6 +72,8 @@ export default function ForecastCard({ stationId, darkMode = false }: ForecastCa
                     <span className="forecast-high">{day.high != null ? `${Math.round(day.high)}°` : '—'}</span>
                     <span className="forecast-low">{day.low != null ? `${Math.round(day.low)}°` : '—'}</span>
                   </span>
+                  {/* Comfort at the day's warmest feels-like; daytime tiles only (not a night-only "Tonight"). */}
+                  <ComfortChip feelsLikeF={dayCondition?.feels_like_high_f} prefix="Feels" />
                   <span className="forecast-precip">{day.precip != null && day.precip > 0 ? `${Math.round(day.precip)}%` : ' '}</span>
                 </button>
               );

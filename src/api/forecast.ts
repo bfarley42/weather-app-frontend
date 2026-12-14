@@ -41,17 +41,23 @@ export async function fetchForecastDay(stationId: string, date: string, signal?:
 
 // 8 AM-6 PM condition per forecast date, from the NWS grid (same rules as observed
 // days). Shared and reused for 5 minutes like the daily forecast; failures aren't kept.
-const daytimeCache = new Map<string, { expires: number; promise: Promise<Record<string, DaytimeCondition>> }>();
-export function getForecastDaytime(stationId: string): Promise<Record<string, DaytimeCondition>> {
+// Each day also carries its warmest feels-like (null from older backends) for the
+// strip's comfort chip.
+export type ForecastDaytimeDay = DaytimeCondition & { feels_like_high_f: number | null };
+const daytimeCache = new Map<string, { expires: number; promise: Promise<Record<string, ForecastDaytimeDay>> }>();
+export function getForecastDaytime(stationId: string): Promise<Record<string, ForecastDaytimeDay>> {
   const hit = daytimeCache.get(stationId);
   if (hit && hit.expires > Date.now()) return hit.promise;
   const promise = fetch(`${API_URL}/api/stations/${encodeURIComponent(stationId)}/forecast-daytime`).then(async response => {
     if (!response.ok) throw new Error(`Forecast request failed: ${response.status}`);
     const body = await response.json() as { days?: Record<string, unknown> };
-    const days: Record<string, DaytimeCondition> = {};
+    const days: Record<string, ForecastDaytimeDay> = {};
     for (const [date, value] of Object.entries(body?.days ?? {})) {
       const condition = parseDaytimeCondition(value);
-      if (condition?.label && /^\d{4}-\d{2}-\d{2}$/.test(date)) days[date] = condition;
+      const feels = (value as { feels_like_high_f?: unknown } | null)?.feels_like_high_f;
+      if (condition?.label && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        days[date] = { ...condition, feels_like_high_f: typeof feels === 'number' && Number.isFinite(feels) ? feels : null };
+      }
     }
     return days;
   });

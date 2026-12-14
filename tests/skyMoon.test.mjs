@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 
 import {
   displayLabel, hourAt, hourLine, hourSummaries, isDaytime, moonPhase, moonPosition, moonState, moonTrack, phaseName,
-  ribbonColor, ribbonGradient, RIBBON_UNKNOWN, feelsLike, todayTimeline, hourCaption, compass, trackPos, DAY_END, PLAY_START, CARD_GLASS, contrast, VEIL_FLOOR, veilBackground, conditionWeather,
+  ribbonColor, ribbonGradient, RIBBON_UNKNOWN, feelsLike, todayTimeline, hourCaption, compass, trackPos, DAY_END, PLAY_START, feelsColor, CARD_GLASS, contrast, VEIL_FLOOR, veilBackground, conditionWeather,
 } from '../src/sky/scene.ts';
+import { comfortLevel } from '../src/utils/comfort.ts';
 
 const at = iso => Date.parse(iso);
 
@@ -149,7 +150,7 @@ test('Today: observations before now, the live value for now, the forecast after
   assert.equal(hourCaption(summaries[3]), 'Forecast for 3 PM');
   assert.equal(hourCaption(summaries[0]), 'Observed at 7 AM');
   assert.equal(hourCaption({ hour: 0, kind: 'observed' }), 'Observed at 12 AM');
-  assert.equal(hourLine(summaries[2], true), 'Now · Partly Cloudy · 48° · 9 mph');
+  assert.equal(hourLine(summaries[2], true), 'Now · Partly Cloudy · 48° · Cool', 'comfort from the live feels-like (44°)');
 });
 
 test('hourAt picks the bucket the scrubbed time falls in', () => {
@@ -164,10 +165,15 @@ test('hourAt picks the bucket the scrubbed time falls in', () => {
 
 test('the hour line reads in plain language, with night wording after sunset', () => {
   const hours = hourSummaries(observed, 'past');
-  assert.equal(hourLine(hours[2], true), '2 PM · Light rain · 46° · 12 mph');
-  assert.equal(hourLine(hours[1], true), '8 AM · Sunny · 32° · 4 mph');
-  assert.equal(hourLine(hours[3], false), '5 PM · Mostly clear · 40°');
-  assert.equal(hourLine(hours[4], true), '6 PM · No report · 38° · 5 mph');
+  // The comfort word follows the hour's feels-like (wind chill here), not the air temperature.
+  assert.equal(Math.round(hours[2].feelsLikeF), 41);
+  assert.equal(hourLine(hours[2], true), '2 PM · Light rain · 46° · Cool');
+  assert.equal(Math.round(hours[1].feelsLikeF), 27);
+  assert.equal(hourLine(hours[1], true), '8 AM · Sunny · 32° · Chilly');
+  assert.equal(hourLine(hours[3], false), '5 PM · Mostly clear · 40° · Cool', 'no wind: feels like the temperature');
+  assert.equal(hourLine(hours[4], true), '6 PM · No report · 38° · Chilly');
+  assert.equal(hourLine({ hour: 9, kind: 'forecast', label: 'Cloudy', tempF: null, feelsLikeF: null }, true), '9 AM · Cloudy',
+    'unknown temperature and feels-like: no comfort word');
   assert.equal(displayLabel('Sunny', false), 'Clear');
   assert.equal(displayLabel('Light rain', false), 'Light rain');
   assert.equal(isDaytime(17 * 60 + 30, 7 * 60 + 50, 17 * 60 + 2), false);
@@ -190,6 +196,18 @@ test('ribbon spans midnight to midnight, colors each hour at its middle, dims ou
   assert.equal(ribbonColor('Mostly Clear'), ribbonColor('Mostly clear'), 'case-insensitive');
   assert.ok(ribbonGradient([], null, null).endsWith(`, ${RIBBON_UNKNOWN}`));
   assert.ok(ribbonGradient(hours.slice(2, 3), null, null).endsWith(`, ${ribbonColor('Light rain')}`));
+});
+
+test('the "Feels like" ribbon colors each hour by its comfort level', () => {
+  const s = (hour, kind, feelsLikeF) => ({ hour, kind, label: 'Cloudy', feelsLikeF });
+  const ribbon = ribbonGradient([s(8, 'observed', 30), s(14, 'observed', 70), s(20, 'observed', null)], null, null, 'feels');
+  const stop = h => `calc(9px + (100% - 18px) * ${((h * 60 + 30) / 1440).toFixed(4)})`;
+  assert.ok(ribbon.endsWith(`linear-gradient(90deg, ${comfortLevel(30).color} ${stop(8)}, ${comfortLevel(70).color} ${stop(14)}, ${RIBBON_UNKNOWN} ${stop(20)})`));
+  assert.equal(feelsColor(30), '#38bdf8', 'Chilly');
+  assert.equal(feelsColor(null), RIBBON_UNKNOWN);
+  assert.ok(ribbonGradient([s(8, 'observed', 30)], null, null).endsWith(ribbonColor('Cloudy')), 'conditions is the default');
+  const today = ribbonGradient([s(9, 'observed', 90), s(10, 'now', 90), s(11, 'forecast', 90)], null, null, 'feels');
+  assert.equal((today.match(/rgba\(249,115,22,0\.5\)/g) || []).length, 1, 'forecast hours faded in this mode too');
 });
 
 test('on Today the forecast part of the ribbon is faded, the observed part solid', () => {

@@ -2,6 +2,8 @@
 // interpolation between hours, the default replay hour, colors and contrast.
 // No DOM here, so it is unit-tested directly (tests/skyScene.test.mjs).
 
+import { comfortLevel } from '../utils/comfort.ts';
+
 export type SkyStyle = 'soft' | 'papercut';
 
 // Weather part of a scene; every field interpolates linearly between hours.
@@ -531,13 +533,20 @@ const withAlpha = (hex: string, alpha: number) => {
   return alpha >= 1 ? hex : `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
 };
 
-// CSS background for the track, midnight to midnight: each hour's color at the middle of
-// its hour (blending into its neighbours), hours outside 8 AM-6 PM dimmed (the day icon
-// summarizes 8-6), and forecast hours faded on Today.
-export function ribbonGradient(hours: HourSummary[], sunrise: number | null, sunset: number | null): string {
+export type RibbonMode = 'conditions' | 'feels';
+
+// The comfort color for an hour's feels-like ("Feels like" ribbon).
+export const feelsColor = (feelsLikeF: number | null) => comfortLevel(feelsLikeF)?.color ?? RIBBON_UNKNOWN;
+
+// CSS background for the track, midnight to midnight: each hour's color (its condition,
+// or its feels-like comfort level) at the middle of its hour, blending into its
+// neighbours; hours outside 8 AM-6 PM dimmed (the day icon summarizes 8-6), and
+// forecast hours faded on Today.
+export function ribbonGradient(hours: HourSummary[], sunrise: number | null, sunset: number | null,
+  mode: RibbonMode = 'conditions'): string {
   const colors = hours.map(h => {
     const mid = h.hour * 60 + 30;
-    const color = ribbonColor(displayLabel(h.label, isDaytime(mid, sunrise, sunset)));
+    const color = mode === 'feels' ? feelsColor(h.feelsLikeF) : ribbonColor(displayLabel(h.label, isDaytime(mid, sunrise, sunset)));
     return `${withAlpha(color, h.kind === 'forecast' && hours.some(x => x.kind === 'now') ? 0.5 : 1)} ${trackPos(mid)}`;
   });
   const shade = 'rgba(15,23,42,0.45)';
@@ -551,11 +560,13 @@ export function ribbonGradient(hours: HourSummary[], sunrise: number | null, sun
 
 const hourName = (hour: number) => `${hour % 12 || 12} ${hour < 12 ? 'AM' : 'PM'}`;
 
-// "2 PM · Light rain · 46° · 12 mph"; the current hour on Today reads "Now".
+// "2 PM · Cloudy · 38° · Chilly" (comfort from the hour's feels-like; the hero shows the
+// wind); the current hour on Today reads "Now".
 export function hourLine(h: HourSummary, isDay: boolean): string {
   const parts = [h.kind === 'now' ? 'Now' : hourName(h.hour), displayLabel(h.label, isDay) ?? 'No report'];
   if (h.tempF != null) parts.push(`${Math.round(h.tempF)}°`);
-  if (h.windMph != null) parts.push(`${Math.round(h.windMph)} mph`);
+  const comfort = comfortLevel(h.feelsLikeF);
+  if (comfort) parts.push(comfort.label);
   return parts.join(' · ');
 }
 

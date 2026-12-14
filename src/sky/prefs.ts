@@ -1,10 +1,11 @@
 // Sky preferences remembered in localStorage (wrapped: private mode and blocked
 // storage must not break the page), plus the reduced-motion media query.
 import { useEffect, useState } from 'react';
-import type { SkyStyle } from './scene';
+import type { RibbonMode, SkyStyle } from './scene';
 
 const MOTION_KEY = 'weather.sky.motion';
 const STYLE_KEY = 'weather.sky.style';
+const RIBBON_KEY = 'weather.sky.ribbon';
 
 function read(key: string): string | null {
   try { return window.localStorage.getItem(key); } catch { return null; }
@@ -20,14 +21,17 @@ export function getMotionPref(): boolean { return read(MOTION_KEY) !== 'off'; }
 export function setMotionPref(on: boolean) { write(MOTION_KEY, on ? 'on' : 'off'); notify(); }
 export function getStylePref(): SkyStyle { return read(STYLE_KEY) === 'papercut' ? 'papercut' : 'soft'; }
 export function setStylePref(style: SkyStyle) { write(STYLE_KEY, style); notify(); }
+// Scrubber track colors: the hour's conditions (default) or its feels-like comfort level.
+export function getRibbonPref(): RibbonMode { return read(RIBBON_KEY) === 'feels' ? 'feels' : 'conditions'; }
+export function setRibbonPref(mode: RibbonMode) { write(RIBBON_KEY, mode); notify(); }
 
 function reducedMotion() {
   return typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 }
 
-// { motion: user toggle, reduced: OS setting, animate: both allow it, style }
+// { motion: user toggle, reduced: OS setting, animate: both allow it, style, ribbon }
 export function useSkyPrefs() {
-  const snapshot = () => ({ motion: getMotionPref(), reduced: reducedMotion(), style: getStylePref() });
+  const snapshot = () => ({ motion: getMotionPref(), reduced: reducedMotion(), style: getStylePref(), ribbon: getRibbonPref() });
   const [state, setState] = useState(snapshot);
   useEffect(() => {
     const update = () => setState(snapshot());

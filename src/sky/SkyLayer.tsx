@@ -12,11 +12,11 @@ import { API_URL } from '../config';
 import {
   buildTimeline, clockLabel, compass, conditionWeather, DAY_END, defaultMinutes, displayLabel, forecastSkyHours,
   hourAt, hourCaption, hourLine, hourSummaries, isDaytime, moonState, moonTrack, observedHours, parseClock,
-  parseWxCodes, PLAY_START, ribbonGradient, SKY_CODE_COVER, todayTimeline, trackPos, weatherAt,
+  parseWxCodes, PLAY_START, ribbonGradient, type RibbonMode, SKY_CODE_COVER, todayTimeline, trackPos, weatherAt,
   type HourKind, type HourSummary, type MoonTrack, type Row, type SkyHour, type SkyStyle,
 } from './scene';
 import { getWeatherIcon } from '../utils/weatherIcons';
-import { setMotionPref, useSkyPrefs } from './prefs';
+import { setMotionPref, setRibbonPref, useSkyPrefs } from './prefs';
 
 // What the hero shows for the scrubbed hour.
 export interface ScrubSample {
@@ -117,6 +117,15 @@ function MotionButton() {
   </button>;
 }
 
+// What the track is colored by; remembered across visits.
+const RIBBON_MODES: [RibbonMode, string][] = [['conditions', 'Conditions'], ['feels', 'Feels like']];
+function RibbonToggle({ mode }: { mode: RibbonMode }) {
+  return <div className="sky-ribbon-mode" role="group" aria-label="Color the track by">
+    {RIBBON_MODES.map(([value, text]) => <button key={value} type="button" aria-pressed={mode === value}
+      onClick={() => setRibbonPref(value)}>{text}</button>)}
+  </div>;
+}
+
 const TICKS: [number, string][] = [[0, '12 AM'], [360, '6 AM'], [720, '12 PM'], [1080, '6 PM'], [1440, '12 AM']];
 
 function DaySky(props: TodayProps | DayProps) {
@@ -164,7 +173,7 @@ function DaySky(props: TodayProps | DayProps) {
   const sunset = parseClock(props.sunset ?? data?.sunset ?? skyDay?.sunset ?? null);
   const weather = frames.length ? weatherAt(frames, at) : conditionWeather(condition);
   const scene = { ...weather, minutes: at, sunrise, sunset, moon: moonState(skyDay?.track, at) };
-  const ribbon = useMemo(() => ribbonGradient(summaries, sunrise, sunset), [summaries, sunrise, sunset]);
+  const ribbon = useMemo(() => ribbonGradient(summaries, sunrise, sunset, prefs.ribbon), [summaries, sunrise, sunset, prefs.ribbon]);
 
   // The scrubbed hour for the hero; changes once per hour, not every frame.
   const hour = Math.min(23, Math.floor(at / 60));
@@ -237,6 +246,7 @@ function DaySky(props: TodayProps | DayProps) {
         {getWeatherIcon(current.skyCode, current.wxCode, 18, hourIsDay, 'sky-scrub-icon')}
         <span>{hourLine(current, hourIsDay)}</span>
       </button>}
+      <RibbonToggle mode={prefs.ribbon} />
     </div> : <div className="sky-motion-only"><MotionButton /></div>}
   </>;
 }
