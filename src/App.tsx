@@ -1,24 +1,40 @@
 // src/App.tsx
-import { useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import type { SelectedLocation } from './utils/locationSelection';
 import StationSearch from './components/StationSearch';
-import EnhancedWeatherChart from './components/EnhancedWeatherChart';
-import PrecipitationChart from './components/PrecipitationChart';
-import WeatherSummary from './components/WeatherSummary';
 import { API_URL } from './config';
 import './App.css';
-import HourlyWeatherChart from './components/HourlyWeatherChart';
-import Top10Chart from './components/Top10Chart';
-import InteractiveStationMap from './components/InteractiveStationMap';
+// Views load on demand: the landing page needs none of them, and the charts and map
+// (ECharts, Leaflet) are only for the search view. The Today card is prefetched
+// while the landing page is idle so selecting a station doesn't wait on it.
+// Once prefetched it renders directly: going through lazy() would still suspend, and
+// React holds a suspended reveal for up to ~300 ms, delaying the card's requests.
+let PrefetchedLocationWeatherCard: typeof import('./components/LocationWeatherCard').default | null = null;
+const loadLocationWeatherCard = () => import('./components/LocationWeatherCard').then(module => {
+  PrefetchedLocationWeatherCard = module.default;
+  return module;
+});
+const LazyLocationWeatherCard = lazy(loadLocationWeatherCard);
+const EnhancedWeatherChart = lazy(() => import('./components/EnhancedWeatherChart'));
+const PrecipitationChart = lazy(() => import('./components/PrecipitationChart'));
+const WeatherSummary = lazy(() => import('./components/WeatherSummary'));
+const HourlyWeatherChart = lazy(() => import('./components/HourlyWeatherChart'));
+const Top10Chart = lazy(() => import('./components/Top10Chart'));
+const InteractiveStationMap = lazy(() => import('./components/InteractiveStationMap'));
+const StationCompare = lazy(() => import('./components/StationCompare'));
+const StationScatterChart = lazy(() => import('./components/StationScatterChart'));
+const StationRankChart = lazy(() => import('./components/StationRankChart'));
+const WeatherChatbot = lazy(() => import('./components/WeatherChatbot'));
+const StationSummaryCard = lazy(() => import('./components/StationSummaryCard'));
+
+const cardFallback = (
+  <div className="summary-card summary-card-loading">
+    <div className="loading-pulse"><div className="pulse-circle"></div><span>Loading conditions...</span></div>
+  </div>
+);
 import WeatherLandingPage from './components/WeatherLandingPage';
 import { Thermometer, CloudRain, Clock, Trophy, Map, Moon, GitCompare, Snowflake, TrendingUp, BarChart3 } from 'lucide-react';
-import StationCompare from './components/StationCompare';
-import StationScatterChart from './components/StationScatterChart';
-import StationRankChart from './components/StationRankChart';
-import WeatherChatbot from './components/WeatherChatbot';
 import { MessageCircle } from 'lucide-react';  // Add MessageCircle to your lucide imports
-import StationSummaryCard from './components/StationSummaryCard';
-import LocationWeatherCard from './components/LocationWeatherCard';
 
 interface Station {
   selected_location?: SelectedLocation | null;
@@ -48,6 +64,12 @@ interface HourlyWeather {
 }
 
 function App() {
+  const LocationWeatherCard = PrefetchedLocationWeatherCard ?? LazyLocationWeatherCard;
+  useEffect(() => {
+    const idle = (window as Window & { requestIdleCallback?: (cb: () => void) => number }).requestIdleCallback;
+    const prefetch = () => { loadLocationWeatherCard().catch(() => {}); };
+    if (idle) idle(prefetch); else setTimeout(prefetch, 1000);
+  }, []);
   const [selectedStation, setSelectedStation] = useState<Station | null>(null);
   const [weatherData, setWeatherData] = useState<DailyWeather[]>([]);
   const [hourlyData, setHourlyData] = useState<HourlyWeather[]>([]);
@@ -336,11 +358,13 @@ const handleDateRangeChange = (range: string) => {
               <label>Change <br/> Station</label>
               <StationSearch onSelectStation={handleStationSelect} />
             </div>
-            <LocationWeatherCard
-              key={selectedStation.station_id}
-              station={selectedStation}
-              darkMode={darkMode}
-            />
+            <Suspense fallback={cardFallback}>
+              <LocationWeatherCard
+                key={selectedStation.station_id}
+                station={selectedStation}
+                darkMode={darkMode}
+              />
+            </Suspense>
             <div className="dark-mode-footer">
               <button
                 className={`dark-mode-button ${darkMode ? 'active' : ''}`}
@@ -537,6 +561,7 @@ const handleDateRangeChange = (range: string) => {
 
             {!isLoading && !error && weatherData.length > 0 && selectedStation && (
               <>
+              <Suspense fallback={<div className="loading-message">Loading charts...</div>}>
               {/* ADD THIS - temporary preview */}
               <StationSummaryCard
                 stationId={selectedStation.station_id}
@@ -643,6 +668,7 @@ const handleDateRangeChange = (range: string) => {
                   endDate={endDate}
                   darkMode={darkMode}
                 />
+              </Suspense>
                 {/* Dark Mode Toggle - Bottom */}
                 <div className="dark-mode-footer">
                   <button
