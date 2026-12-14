@@ -6,8 +6,8 @@
  * - Grayish-blue color scheme
  */
 import { useEffect, useRef, useState } from 'react';
-import ReactECharts from 'echarts-for-react';
-import * as echarts from 'echarts';
+import ReactECharts from '../utils/ReactECharts';
+import * as echarts from '../utils/echarts';
 import { estimatedCloudCover } from '../utils/historicalCloudCover';
 import { observationClock } from '../utils/observationClock';
 import { windowIndexRange, WINDOW_END_HOUR } from '../utils/skyWindow';

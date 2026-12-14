@@ -6,8 +6,8 @@
  * - Comfort zone shading
  */
 import { useEffect, useRef, useState } from 'react';
-import ReactECharts from 'echarts-for-react';
-import * as echarts from 'echarts';
+import ReactECharts from '../utils/ReactECharts';
+import * as echarts from '../utils/echarts';
 import { observationClock } from '../utils/observationClock';
 
 interface HourlyData {

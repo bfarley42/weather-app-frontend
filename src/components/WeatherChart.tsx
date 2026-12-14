@@ -1,5 +1,5 @@
 // src/components/WeatherChart.tsx
-import ReactECharts from 'echarts-for-react';
+import ReactECharts from '../utils/ReactECharts';
 
 interface DailyWeather {
   obs_date: string;

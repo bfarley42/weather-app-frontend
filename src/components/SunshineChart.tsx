@@ -6,8 +6,8 @@
  * - Vertical divider between yesterday and today
  */
 import { useEffect, useRef, useState } from 'react';
-import ReactECharts from 'echarts-for-react';
-import * as echarts from 'echarts';
+import ReactECharts from '../utils/ReactECharts';
+import * as echarts from '../utils/echarts';
 import type { HistoricalSunshine } from '../utils/historicalSunshine';
 import { observationClock } from '../utils/observationClock';
 import { windowIndexRange, WINDOW_END_HOUR } from '../utils/skyWindow';

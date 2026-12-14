@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useCallback, useRef} from 'react';
-import ReactECharts from 'echarts-for-react';
+import ReactECharts from '../utils/ReactECharts';
 import { TrendingUp, TrendingDown, Minus } from 'lucide-react';
 import { API_URL } from '../config';
 import './StationRankChart.css';

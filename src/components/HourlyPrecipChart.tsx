@@ -7,8 +7,8 @@
  * - Apple Weather-inspired styling
  */
 import { useState, useEffect, useRef } from 'react';
-import ReactECharts from 'echarts-for-react';
-import * as echarts from 'echarts';
+import ReactECharts from '../utils/ReactECharts';
+import * as echarts from '../utils/echarts';
 import { Droplets } from 'lucide-react';
 import type { HistoricalDay } from '../api/historicalDay';
 import { observationClock } from '../utils/observationClock';
