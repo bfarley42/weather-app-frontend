@@ -274,11 +274,11 @@ export type Row = Record<string, unknown>;
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const str = (v: unknown) => (typeof v === 'string' ? v : null);
 
-// hourly-day rows (observed). Older APIs lack the scene fields: fall back to codes.
+// hourly-day rows (observed), the whole local day. Older APIs lack the scene fields: fall back to codes.
 export function observedHours(rows: Row[]): SkyHour[] {
   return rows.flatMap(row => {
     const hour = Number(str(row.ts_local)?.slice(11, 13));
-    if (!(hour >= 7 && hour <= 18)) return [];
+    if (!(hour >= 0 && hour <= 23)) return [];
     const codes = str(row.wxcodes);
     const parsed = row.wx_flags ? null : parseWxCodes(codes);
     const sky = (str(row.sky_total) ?? str(row.skyc1) ?? '').toUpperCase();
@@ -418,36 +418,85 @@ export function moonState(track: MoonTrack | null | undefined, minutes: number):
 // The scrubbed hour in plain language, and the condition ribbon
 // ---------------------------------------------------------------------------
 
+export const DAY_END = 24 * 60;
+export const PLAY_START = WINDOW_START;     // play runs 8 AM -> midnight
+
+export type HourKind = 'observed' | 'now' | 'forecast';
+
 export interface HourSummary {
-  hour: number;                 // local clock hour 8..18
+  hour: number;                 // local clock hour 0..23
+  kind: HourKind;
   label: string | null;         // backend hour_condition label
   skyCode: string | null;
   wxCode: string | null;
   tempF: number | null;
+  feelsLikeF: number | null;
   windMph: number | null;
+  windDirDeg: number | null;
   row: Row;                     // the source row (METAR modal for observed hours)
 }
 
+// NWS feels-like: wind chill at or below 50F with wind of 3 mph or more, heat index
+// at 80F and above (Rothfusz with the NWS adjustments), otherwise the temperature.
+export function feelsLike(tempF: number | null, rh: number | null, windMph: number | null): number | null {
+  if (tempF == null) return null;
+  const T = tempF;
+  if (T <= 50 && windMph != null && windMph >= 3) {
+    const v = windMph ** 0.16;
+    return 35.74 + 0.6215 * T - 35.75 * v + 0.4275 * T * v;
+  }
+  if (T >= 80 && rh != null) {
+    const R = rh;
+    let hi = -42.379 + 2.04901523 * T + 10.14333127 * R - 0.22475541 * T * R - 0.00683783 * T * T
+      - 0.05481717 * R * R + 0.00122874 * T * T * R + 0.00085282 * T * R * R - 0.00000199 * T * T * R * R;
+    if (R < 13 && T <= 112) hi -= ((13 - R) / 4) * Math.sqrt((17 - Math.abs(T - 95)) / 17);
+    else if (R > 85 && T <= 87) hi += ((R - 85) / 10) * ((87 - T) / 5);
+    const simple = 0.5 * (T + 61 + (T - 68) * 1.2 + R * 0.094);
+    return (simple + T) / 2 < 80 ? simple : hi;
+  }
+  return T;
+}
+
 export function hourSummaries(rows: Row[], mode: 'past' | 'forecast'): HourSummary[] {
+  const seen = new Set<number>();
   return rows.flatMap(row => {
     const hour = mode === 'past' ? Number(str(row.ts_local)?.slice(11, 13)) : num(row.local_hour);
-    if (hour == null || !(hour >= 8 && hour <= 18)) return [];
+    if (hour == null || !(hour >= 0 && hour <= 23) || seen.has(hour)) return [];   // DST repeat: first wins
+    seen.add(hour);
     const c = (row.condition ?? null) as { label?: unknown; sky_code?: unknown; wx_code?: unknown } | null;
+    const tempF = mode === 'past' ? num(row.tmpf) : num(row.temp_f);
+    const windMph = mode === 'past' ? num(row.avg_wspd_mph) : num(row.wind_mph);
     return [{
-      hour, label: str(c?.label), skyCode: str(c?.sky_code), wxCode: str(c?.wx_code),
-      tempF: mode === 'past' ? num(row.tmpf) : num(row.temp_f),
-      windMph: mode === 'past' ? num(row.avg_wspd_mph) : num(row.wind_mph), row,
+      hour, kind: mode === 'past' ? 'observed' as const : 'forecast' as const,
+      label: str(c?.label), skyCode: str(c?.sky_code), wxCode: str(c?.wx_code),
+      tempF, windMph,
+      feelsLikeF: mode === 'past' ? feelsLike(tempF, num(row.relh_pct), windMph) : num(row.feels_like_f) ?? feelsLike(tempF, null, windMph),
+      windDirDeg: mode === 'past' ? num(row.drct_deg) : num(row.wind_dir_deg), row,
     }];
   }).sort((a, b) => a.hour - b.hour);
 }
 
-// The hour bucket a clock time falls in (6:00 PM exactly is the 6 PM hour).
+// Today: observed hours before the current hour, the live value for the current hour,
+// and the NWS forecast after it.
+export function todayTimeline(observed: Row[], forecast: Row[], nowMinutes: number, now: SkyHour, nowSummary: Omit<HourSummary, 'hour' | 'kind'>) {
+  const nowHour = Math.floor(nowMinutes / 60);
+  const obsHours = observedHours(observed).filter(h => Math.floor(h.minutes / 60) < nowHour);
+  const fcHours = forecastSkyHours(forecast).filter(h => Math.floor(h.minutes / 60) > nowHour);
+  const summaries = [
+    ...hourSummaries(observed, 'past').filter(h => h.hour < nowHour),
+    { ...nowSummary, hour: nowHour, kind: 'now' as const },
+    ...hourSummaries(forecast, 'forecast').filter(h => h.hour > nowHour),
+  ];
+  return { hours: [...obsHours, { ...now, minutes: nowMinutes }, ...fcHours], summaries };
+}
+
+// The hour bucket a clock time falls in (midnight at the end is the 11 PM hour).
 export function hourAt(hours: HourSummary[], minutes: number): HourSummary | null {
-  const hour = Math.floor(minutes / 60);
+  const hour = Math.min(23, Math.floor(minutes / 60));
   return hours.find(h => h.hour === hour) ?? null;
 }
 
-// Night wording for sky-only labels (the window can run past sunset in winter).
+// Night wording for sky-only labels.
 export function displayLabel(label: string | null, isDay: boolean): string | null {
   if (!label || isDay) return label;
   return label === 'Sunny' ? 'Clear' : label === 'Mostly sunny' ? 'Mostly clear' : label;
@@ -467,30 +516,56 @@ const RIBBON: Record<string, string> = {
   'Freezing rain': '#22d3ee', 'Thunderstorms': '#a78bfa',
 };
 export const RIBBON_UNKNOWN = '#475569';
-export const ribbonColor = (label: string | null) => (label && RIBBON[label]) || RIBBON_UNKNOWN;
+const RIBBON_LOWER = Object.fromEntries(Object.entries(RIBBON).map(([k, v]) => [k.toLowerCase(), v]));
+// Case-insensitive: live NWS text ("Mostly Clear") uses title case.
+export const ribbonColor = (label: string | null) => (label && RIBBON_LOWER[label.toLowerCase()]) || RIBBON_UNKNOWN;
 
-// CSS gradient across 8 AM-6 PM: each hour's color sits at the middle of its hour,
-// blending into its neighbours, so the day's shape shows before pressing play.
+// Where a clock time sits on the range input's track: the thumb (18 px) travels
+// between its half-widths, so stops line up with the thumb at that time.
+export const THUMB_PX = 18;
+export const trackPos = (minutes: number) =>
+  `calc(${THUMB_PX / 2}px + (100% - ${THUMB_PX}px) * ${(clamp(minutes / DAY_END)).toFixed(4)})`;
+
+const withAlpha = (hex: string, alpha: number) => {
+  const n = parseInt(hex.slice(1), 16);
+  return alpha >= 1 ? hex : `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
+};
+
+// CSS background for the track, midnight to midnight: each hour's color at the middle of
+// its hour (blending into its neighbours), hours outside 8 AM-6 PM dimmed (the day icon
+// summarizes 8-6), and forecast hours faded on Today.
 export function ribbonGradient(hours: HourSummary[], sunrise: number | null, sunset: number | null): string {
-  const span = WINDOW_END - WINDOW_START;
-  const stops = hours.filter(h => h.hour < 18).map(h => {
+  const colors = hours.map(h => {
     const mid = h.hour * 60 + 30;
     const color = ribbonColor(displayLabel(h.label, isDaytime(mid, sunrise, sunset)));
-    return `${color} ${(((mid - WINDOW_START) / span) * 100).toFixed(1)}%`;
+    return `${withAlpha(color, h.kind === 'forecast' && hours.some(x => x.kind === 'now') ? 0.5 : 1)} ${trackPos(mid)}`;
   });
-  if (!stops.length) return RIBBON_UNKNOWN;
-  if (stops.length === 1) return stops[0].split(' ')[0];
-  return `linear-gradient(90deg, ${stops.join(', ')})`;
+  const shade = 'rgba(15,23,42,0.45)';
+  const dim = `linear-gradient(90deg, ${shade} 0, ${shade} ${trackPos(WINDOW_START)}, transparent ${trackPos(WINDOW_START)}, `
+    + `transparent ${trackPos(WINDOW_END)}, ${shade} ${trackPos(WINDOW_END)}, ${shade} 100%)`;
+  const ribbon = !colors.length ? RIBBON_UNKNOWN
+    : colors.length === 1 ? colors[0].split(' ')[0]
+    : `linear-gradient(90deg, ${colors.join(', ')})`;
+  return `${dim}, ${ribbon}`;
 }
 
-// "2 PM · Light rain · 46° · 12 mph"
+const hourName = (hour: number) => `${hour % 12 || 12} ${hour < 12 ? 'AM' : 'PM'}`;
+
+// "2 PM · Light rain · 46° · 12 mph"; the current hour on Today reads "Now".
 export function hourLine(h: HourSummary, isDay: boolean): string {
-  const hour = `${h.hour % 12 || 12} ${h.hour < 12 ? 'AM' : 'PM'}`;
-  const parts = [hour, displayLabel(h.label, isDay) ?? 'No report'];
+  const parts = [h.kind === 'now' ? 'Now' : hourName(h.hour), displayLabel(h.label, isDay) ?? 'No report'];
   if (h.tempF != null) parts.push(`${Math.round(h.tempF)}°`);
   if (h.windMph != null) parts.push(`${Math.round(h.windMph)} mph`);
   return parts.join(' · ');
 }
+
+// Hero caption for the scrubbed hour.
+export function hourCaption(h: Pick<HourSummary, 'hour' | 'kind'>): string {
+  return h.kind === 'now' ? 'Now' : h.kind === 'forecast' ? `Forecast for ${hourName(h.hour)}` : `Observed at ${hourName(h.hour)}`;
+}
+
+const COMPASS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+export const compass = (deg: number | null) => (deg == null ? null : COMPASS[Math.round((((deg % 360) + 360) % 360) / 22.5) % 16]);
 
 // ---------------------------------------------------------------------------
 // Where the sun and moon sit (fractions of the sky box), shared by the canvas

@@ -355,10 +355,10 @@ const handleDateRangeChange = (range: string) => {
       <main className="app-main">
         {currentView === 'chart' && selectedStation ? (
           <>
-            <div className="chart-top-controls">
+            <div className="chart-top-controls glass-header">
               <button onClick={handleBackToSearch} className="back-button">← Home</button>
             </div>
-            <div className="station-search-box">
+            <div className="station-search-box glass-header">
               <label>Change <br/> Station</label>
               <StationSearch onSelectStation={handleStationSelect} />
             </div>

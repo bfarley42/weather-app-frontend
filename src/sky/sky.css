@@ -10,7 +10,7 @@
 .sky-canvas, .sky-veil { position: absolute; inset: 0; width: 100%; height: 100%; }
 .sky-faded { filter: saturate(0.7) contrast(0.9); opacity: 0.82; }
 
-/* Scrubber under the hero card */
+/* Scrubber under the hero card: [play][motion] [midnight-to-midnight track] [time] */
 .sky-scrubber {
   width: 100%;
   max-width: 400px;
@@ -18,8 +18,9 @@
   display: grid;
   grid-template-columns: auto 1fr auto;
   align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
+  column-gap: 10px;
+  row-gap: 6px;
+  padding: 10px 14px 10px;
   border-radius: 14px;
   background: rgba(15, 23, 42, 0.58);
   backdrop-filter: blur(14px);
@@ -28,8 +29,43 @@
   color: #f8fafc;
   font-size: 0.8rem;
 }
-/* The track is the day's condition ribbon (--sky-ribbon, set per day). */
-.sky-scrubber input[type='range'] {
+.sky-scrubber-buttons { display: flex; gap: 6px; align-items: center; }
+.sky-scrubber button, .sky-motion {
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.12);
+  color: #f8fafc;
+  border-radius: 999px;
+  min-width: 34px;
+  height: 34px;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.sky-motion, .sky-scrubber .sky-motion {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  min-width: 30px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+}
+.sky-motion[aria-pressed='false'] { opacity: 0.6; }
+.sky-motion[aria-pressed='false']::after {          /* slash when motion is off */
+  content: '';
+  position: absolute;
+  width: 18px;
+  height: 2px;
+  background: currentColor;
+  transform: rotate(-45deg);
+  border-radius: 1px;
+}
+.sky-motion-only { display: flex; justify-content: center; }
+.sky-scrubber button:focus-visible, .sky-motion:focus-visible { outline: 2px solid #fbbf24; outline-offset: 2px; }
+
+/* The track is the day's condition ribbon (--sky-ribbon: 8 AM-6 PM window plus hourly colors). */
+.sky-track { position: relative; padding: 12px 0 16px; }
+.sky-track input[type='range'] {
+  display: block;
   width: 100%;
   margin: 0;
   height: 22px;
@@ -38,24 +74,56 @@
   appearance: none;
   cursor: pointer;
 }
-.sky-scrubber input[type='range']::-webkit-slider-runnable-track {
+.sky-track input[type='range']::-webkit-slider-runnable-track {
   height: 8px; border-radius: 999px; background: var(--sky-ribbon, #475569);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
 }
-.sky-scrubber input[type='range']::-moz-range-track {
+.sky-track input[type='range']::-moz-range-track {
   height: 8px; border-radius: 999px; background: var(--sky-ribbon, #475569);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
 }
-.sky-scrubber input[type='range']::-webkit-slider-thumb {
+.sky-track input[type='range']::-webkit-slider-thumb {
   -webkit-appearance: none; appearance: none; margin-top: -5px;
   width: 18px; height: 18px; border-radius: 50%;
   background: #f8fafc; border: 2px solid #0f172a; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
 }
-.sky-scrubber input[type='range']::-moz-range-thumb {
+.sky-track input[type='range']::-moz-range-thumb {
   width: 14px; height: 14px; border-radius: 50%;
   background: #f8fafc; border: 2px solid #0f172a; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
 }
-.sky-scrubber input[type='range']:focus-visible { outline: 2px solid #fbbf24; outline-offset: 3px; border-radius: 999px; }
+.sky-track input[type='range']:focus-visible { outline: 2px solid #fbbf24; outline-offset: 3px; border-radius: 999px; }
+.sky-now {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: #fde68a;
+  pointer-events: none;
+}
+.sky-now::after {                                   /* tick down onto the track */
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 11px;
+  width: 2px;
+  height: 14px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: #fde68a;
+}
+.sky-ticks { position: absolute; left: 0; right: 0; bottom: 0; height: 12px; pointer-events: none; }
+.sky-ticks span {
+  position: absolute;
+  transform: translateX(-50%);
+  font-size: 0.62rem;
+  opacity: 0.7;
+  white-space: nowrap;
+}
+.sky-ticks span:first-child { transform: none; margin-left: -9px; }
+.sky-ticks span:last-child { transform: translateX(-100%); margin-left: 9px; }
+.sky-scrubber-time { font-variant-numeric: tabular-nums; min-width: 4.6em; text-align: right; }
 .sky-scrubber .sky-scrub-hour {
   grid-column: 1 / -1;
   justify-self: center;
@@ -71,31 +139,14 @@
 }
 .sky-scrubber .sky-scrub-hour:disabled { cursor: default; opacity: 1; }
 .sky-scrub-icon { flex: none; }
-.sky-scrubber button {
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  background: rgba(255, 255, 255, 0.12);
-  color: #f8fafc;
-  border-radius: 999px;
-  min-width: 34px;
-  height: 34px;
-  font-size: 0.85rem;
-  cursor: pointer;
-}
-.sky-scrubber button:focus-visible, .sky-motion:focus-visible { outline: 2px solid #fbbf24; outline-offset: 2px; }
-.sky-scrubber-time { font-variant-numeric: tabular-nums; min-width: 4.6em; text-align: right; }
-.sky-scrubber-ends { grid-column: 2; display: flex; justify-content: space-between; opacity: 0.7; font-size: 0.7rem; margin-top: -6px; }
-.sky-motion {
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  background: rgba(15, 23, 42, 0.45);
-  color: #f8fafc;
-  border-radius: 999px;
-  padding: 4px 12px;
-  font-size: 0.72rem;
-  cursor: pointer;
-}
 .sky-scrub-time { font-size: 0.78rem; opacity: 0.85; margin-top: -4px; }
 
-/* Match the cards' width on phones. */
+/* Match the cards' width on phones; the track gets its own full-width row so the
+   midnight-to-midnight ticks have room, and both buttons keep 44 px touch targets. */
 @media (max-width: 640px) {
-  .sky-scrubber { max-width: 300px; }
+  .sky-scrubber { max-width: 300px; grid-template-columns: auto 1fr; }
+  .sky-track { grid-column: 1 / -1; grid-row: 2; }
+  .sky-scrubber-time { grid-column: 2; grid-row: 1; }
+  .sky-scrubber-buttons button,
+  .sky-scrubber .sky-scrubber-buttons .sky-motion { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
 }

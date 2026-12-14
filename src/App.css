@@ -1143,3 +1143,60 @@ body:has(.app.sky-on) { background: #1e293b; }
   -webkit-backdrop-filter: blur(14px) saturate(1.15);
   border-color: rgba(255, 255, 255, 0.14);
 }
+
+/* Station view header: Home and Change Station share one glass recipe (20% fill, so
+   ~80% see-through; blur; 1px border; 12px radius) and no divider line under Home.
+   The tint follows the cards of each mode: light glass with dark ink on the white
+   panel, dark glass with white ink over ?sky=1 (CARD_GLASS family). */
+.chart-top-controls.glass-header {
+  border-bottom: none;
+  padding-bottom: 0;
+  margin-bottom: 12px;
+}
+.glass-header .back-button,
+.station-search-box.glass-header {
+  --glass-fill: rgba(255, 255, 255, 0.2);
+  --glass-hover: rgba(255, 255, 255, 0.45);
+  --glass-edge: rgba(15, 23, 42, 0.1);
+  --glass-ink: #1e293b;
+  --glass-ink-soft: #475569;
+  --glass-field: rgba(255, 255, 255, 0.35);
+  background: var(--glass-fill);
+  backdrop-filter: blur(14px) saturate(1.15);
+  -webkit-backdrop-filter: blur(14px) saturate(1.15);
+  border: 1px solid var(--glass-edge);
+  border-radius: 12px;
+  color: var(--glass-ink);
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+.app.sky-on .glass-header .back-button,
+.app.sky-on .station-search-box.glass-header {
+  --glass-fill: rgba(15, 23, 42, 0.2);
+  --glass-hover: rgba(15, 23, 42, 0.32);
+  --glass-edge: rgba(255, 255, 255, 0.18);
+  --glass-ink: #fff;
+  --glass-ink-soft: rgba(255, 255, 255, 0.85);
+  --glass-field: rgba(255, 255, 255, 0.12);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.12);
+}
+.glass-header .back-button:hover {
+  background: var(--glass-hover);
+  border-color: var(--glass-edge);
+}
+.station-search-box.glass-header label {
+  color: var(--glass-ink-soft);
+  border-right-color: var(--glass-edge);
+}
+.station-search-box.glass-header .station-search input {
+  background: var(--glass-field);
+  border: 1px solid var(--glass-edge);
+  color: var(--glass-ink);
+}
+.station-search-box.glass-header .station-search input::placeholder {
+  color: var(--glass-ink-soft);
+  opacity: 0.85;
+}
+.station-search-box.glass-header .station-search input:focus {
+  border-color: var(--glass-ink-soft);
+  box-shadow: 0 0 0 3px var(--glass-edge);
+}

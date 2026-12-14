@@ -59,22 +59,26 @@ export function ForecastDayCard({ day, stationId, stationName, darkMode = false 
             <div className="current-temp clickable" role="button" tabIndex={0} title="View hourly forecast"
               onClick={() => setShowHourly(true)}
               onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setShowHourly(true); } }}>
-              {scrub?.tempF != null ? deg(scrub.tempF) : deg(day.high_f)}
+              {scrub ? deg(scrub.tempF) : deg(day.high_f)}
             </div>
-            {scrub?.tempF != null && <div className="sky-scrub-time">at {scrub.label}</div>}
+            {scrub && <div className="sky-scrub-time">{scrub.caption}</div>}
             <div className="feels-like" style={{ marginTop: 0, whiteSpace: 'pre' }}>H: {deg(day.high_f)}{'  '}L: {deg(day.low_f)}</div>
-            <div className="feels-like">Feels like {feelsLike}</div>
+            <div className="feels-like">Feels like {scrub ? deg(scrub.feelsLikeF) : feelsLike}</div>
           </div>
           <div className="current-right">
             <div className="weather-icon-container">
-              {getWeatherIcon(codes.sky, codes.wx, 56, daytime ? true : day.condition_is_daytime ?? true, 'weather-icon')}
-              {conditionLabel && <span className="condition-label">{conditionLabel}</span>}
-              {secondary && <span className="condition-note">{secondary}</span>}
+              {scrub
+                ? getWeatherIcon(scrub.skyCode, scrub.wxCode, 56, scrub.isDay, 'weather-icon')
+                : getWeatherIcon(codes.sky, codes.wx, 56, daytime ? true : day.condition_is_daytime ?? true, 'weather-icon')}
+              {(scrub ? scrub.label : conditionLabel) && <span className="condition-label">{scrub ? scrub.label : conditionLabel}</span>}
+              {!scrub && secondary && <span className="condition-note">{secondary}</span>}
             </div>
             <div className="wind-display">
               <Wind size={14} className="wind-icon" />
-              <span className="wind-speed">{day.max_wind_mph != null ? `${Math.round(day.max_wind_mph)} mph` : '-- mph'}</span>
-              <span>{day.max_wind_direction ? `MAX ${day.max_wind_direction}` : 'MAX'}</span>
+              {scrub ? <span className="wind-speed">{scrub.windMph != null ? Math.round(scrub.windMph) : '--'} mph{scrub.windDir ? ` ${scrub.windDir}` : ''}</span> : <>
+                <span className="wind-speed">{day.max_wind_mph != null ? `${Math.round(day.max_wind_mph)} mph` : '-- mph'}</span>
+                <span>{day.max_wind_direction ? `MAX ${day.max_wind_direction}` : 'MAX'}</span>
+              </>}
             </div>
           </div>
         </div>

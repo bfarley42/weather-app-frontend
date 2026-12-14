@@ -42,6 +42,7 @@ import { Sun, Cloud, /* ...other icons you already have */ } from 'lucide-react'
 import { API_URL } from '../config';
 import { afterPaint, skyFlag } from '../sky/flag';
 import type { ScrubSample } from '../sky/SkyLayer';
+import type { HourKind } from '../sky/scene';
 // ?sky=1 only: the animated sky loads after the cards have painted.
 const SkyLayer = lazy(() => import('../sky/SkyLayer'));
 // Detail modals (and their charts) load on first open, keeping them out of the Today bundle.
@@ -779,9 +780,40 @@ useEffect(() => {
   const heroWx = live ? live.wx_code : current.wx_code;
   const heroCondition = live ? live.condition : current.condition;
   const heroWind = live ? live.wind_mph : current.wind_mph;
+  const heroWindDir = live ? live.wind_direction_deg : current.wind_direction_deg ?? null;
+  // ?sky=1: the hero follows the scrubbed hour (Today's "Now" keeps the live values).
+  const hourHero = sky.on && scrub && scrub.kind !== 'now' ? scrub : null;
+  const deg = (v: number | null | undefined) => (v != null ? `${Math.round(v)}°` : '--');
   const dbObservedAt = historicalDay ? null : metarObservedAt(current.metar_raw, nowMs);
   const observedLine = heroFooter(estimate, nowMs, dbObservedAt, instant => formatStationClock(instant, summary.timezone))
     ?? `as of ${formatObservedTime(current.observed_at, current.hours_ago)}`;
+  const openCurrentMetar = () => {
+    setMetarModalData({
+      station_id: stationId,
+      observed_at: current.observed_at,
+      metar_raw: current.metar_raw ?? null,
+      temp_f: current.temp_f,
+      dewpoint_f: current.dewpoint_f ?? null,
+      humidity_pct: current.humidity_pct,
+      pressure_in: current.pressure_in ?? null,
+      pressure_trend: current.pressure_trend ?? null,
+      wind_speed_mph: current.wind_mph,
+      wind_gust_mph: current.wind_gust_mph,
+      wind_direction_deg: current.wind_direction_deg ?? null,
+      sky_code: current.sky_code,
+      wx_code: current.wx_code,
+      visibility_mi: current.visibility_mi ?? null,
+      precip_in: null,
+    });
+    setMetarModalIsDay(summary.sun_times?.is_day ?? true);
+    setShowMetarModal(true);
+  };
+  // Scrubber hour line: observed hour -> its METAR, now -> the current one, forecast -> hourly forecast.
+  const openScrubHour = (row: Record<string, unknown>, isDay: boolean, kind: HourKind) => {
+    if (kind === 'observed') openSkyHour(row, isDay);
+    else if (kind === 'now') openCurrentMetar();
+    else openTemperatureModal();
+  };
   const openTemperatureModal = (feelsLike = false) => {
     setTodayHero(!historicalDay);
     setInitialFeelsLike(!historicalDay && feelsLike);
@@ -832,23 +864,26 @@ useEffect(() => {
   style={{ cursor: 'pointer' }}
   title={historicalDay ? temperatureLabel.title : 'View hourly forecast'}
 >
-  {historicalDay
-    ? scrub?.tempF != null ? `${Math.round(scrub.tempF)}°`
-      : historicalDay.high_f !== null ? `${Math.round(historicalDay.high_f)}°` : '--'
-    : heroTempText}
+  {hourHero ? deg(hourHero.tempF)
+    : historicalDay
+      ? historicalDay.high_f !== null ? `${Math.round(historicalDay.high_f)}°` : '--'
+      : heroTempText}
 </div>
-        {historicalDay && scrub?.tempF != null && <div className="sky-scrub-time">at {scrub.label}</div>}
+        {sky.on && scrub && <div className="sky-scrub-time">{scrub.caption}</div>}
         {!historicalDay && <div className="feels-like" data-observed-extrema
           style={{ marginTop: 0, whiteSpace: 'pre' }}>
           H: {today?.high_f != null ? `${Math.round(today.high_f)}°` : '--'}{'  '}
           L: {today?.low_f != null ? `${Math.round(today.low_f)}°` : '--'}
         </div>}
-        {historicalDay ? <div className="feels-like" data-observed-extrema style={{ marginTop: 0, whiteSpace: 'pre' }}>
-          H: {historicalDay.high_f !== null ? `${Math.round(historicalDay.high_f)}°` : '--'}{'  '}
-          L: {historicalDay.low_f !== null ? `${Math.round(historicalDay.low_f)}°` : '--'}
-        </div> :
+        {historicalDay ? <>
+          <div className="feels-like" data-observed-extrema style={{ marginTop: 0, whiteSpace: 'pre' }}>
+            H: {historicalDay.high_f !== null ? `${Math.round(historicalDay.high_f)}°` : '--'}{'  '}
+            L: {historicalDay.low_f !== null ? `${Math.round(historicalDay.low_f)}°` : '--'}
+          </div>
+          {hourHero && <div className="feels-like">Feels like {deg(hourHero.feelsLikeF)}</div>}
+        </> :
           <button type="button" className="feels-like today-temperature-entry" onClick={() => openTemperatureModal(true)}>
-            Feels like {heroFeelsText}
+            Feels like {hourHero ? deg(hourHero.feelsLikeF) : heroFeelsText}
           </button>}
 
 
@@ -858,60 +893,48 @@ useEffect(() => {
           {/* Right: Icon + Wind */}
           <div className="current-right">
 {historicalDay?.dominant_condition && <div className="weather-icon-container clickable" data-historical-modal="conditions" onClick={() => setShowConditionSummary24H(true)} title="Weather between 8 AM and 6 PM. Tap for this day's conditions.">
-  {historicalDay.daytime_condition
-    ? getWeatherIcon(historicalDay.daytime_condition.sky_code, historicalDay.daytime_condition.wx_code, 56, true, 'weather-icon')
-    : getHistoricalConditionIcon(historicalDay.dominant_condition)}
-  <span className="condition-label">{historicalDay.dominant_condition}</span>
-  {daytimeSecondary(pastDaytime) && <span className="condition-note">{daytimeSecondary(pastDaytime)}</span>}
+  {hourHero
+    ? getWeatherIcon(hourHero.skyCode, hourHero.wxCode, 56, hourHero.isDay, 'weather-icon')
+    : historicalDay.daytime_condition
+      ? getWeatherIcon(historicalDay.daytime_condition.sky_code, historicalDay.daytime_condition.wx_code, 56, true, 'weather-icon')
+      : getHistoricalConditionIcon(historicalDay.dominant_condition)}
+  <span className="condition-label">{hourHero ? hourHero.label ?? 'No report' : historicalDay.dominant_condition}</span>
+  {!hourHero && daytimeSecondary(pastDaytime) && <span className="condition-note">{daytimeSecondary(pastDaytime)}</span>}
 </div>}
 {!historicalDay && <>
 <div
   className="weather-icon-container clickable"
-  onClick={() => {
-    setMetarModalData({
-      station_id: stationId,
-      observed_at: current.observed_at,
-      metar_raw: current.metar_raw ?? null,
-      temp_f: current.temp_f,
-      dewpoint_f: current.dewpoint_f ?? null,
-      humidity_pct: current.humidity_pct,
-      pressure_in: current.pressure_in ?? null,
-      pressure_trend: current.pressure_trend ?? null,
-      wind_speed_mph: current.wind_mph,
-      wind_gust_mph: current.wind_gust_mph,
-      wind_direction_deg: current.wind_direction_deg ?? null,
-      sky_code: current.sky_code,
-      wx_code: current.wx_code,
-      visibility_mi: current.visibility_mi ?? null,
-      precip_in: null,
-    });
-    setMetarModalIsDay(summary.sun_times?.is_day ?? true);
-    setShowMetarModal(true);
-  }}
+  onClick={() => openCurrentMetar()}
   style={{ cursor: 'pointer' }}
   title="View current observation details"
 >
-              {getWeatherIcon(heroSky, heroWx, 56, summary.sun_times?.is_day ?? true, "weather-icon")}
-              {heroCondition && (
-                <span className="condition-label">{heroCondition}</span>
+              {hourHero
+                ? getWeatherIcon(hourHero.skyCode, hourHero.wxCode, 56, hourHero.isDay, "weather-icon")
+                : getWeatherIcon(heroSky, heroWx, 56, summary.sun_times?.is_day ?? true, "weather-icon")}
+              {(hourHero ? hourHero.label : heroCondition) && (
+                <span className="condition-label">{hourHero ? hourHero.label : heroCondition}</span>
               )}
             </div>
  </>}
             <div className="wind-display">
               <Wind size={14} className="wind-icon" />
               <span className="wind-speed">
-                {historicalDay
-                  ? historicalDay.avg_wind_mph !== null ? `${Math.round(historicalDay.avg_wind_mph)} mph` : '-- mph'
-                  : heroWind != null ? `${Math.round(heroWind)} mph` : '-- mph'}
+                {hourHero
+                  ? `${hourHero.windMph != null ? Math.round(hourHero.windMph) : '--'} mph${hourHero.windDir ? ` ${hourHero.windDir}` : ''}`
+                  : historicalDay
+                    ? historicalDay.avg_wind_mph !== null ? `${Math.round(historicalDay.avg_wind_mph)} mph` : '-- mph'
+                    : heroWind != null ? `${Math.round(heroWind)} mph` : '-- mph'}
               </span>
-              {historicalDay && <span>AVG</span>}
+              {historicalDay && !hourHero && <span>AVG</span>}
             </div>
           </div>
                   {/* Centered timestamp */}
         
         </div>
         
-        {!historicalDay && <div className="observed-time">
+        {/* Hidden, not removed, while another hour is scrubbed so the card keeps its height. */}
+        {!historicalDay && <div className="observed-time" style={hourHero ? { visibility: 'hidden' } : undefined}
+          aria-hidden={hourHero ? true : undefined}>
           <Clock size={12} />
           <span>{observedLine}</span>
         </div>}
@@ -921,10 +944,12 @@ useEffect(() => {
         {historicalDay
           ? <SkyLayer mode="past" stationId={stationId} date={historicalDay.local_date} sunrise={historicalDay.sunrise}
               sunset={historicalDay.sunset} condition={historicalDay.dominant_condition} style={sky.style} onScrub={setScrub}
-              onOpenHour={openSkyHour} />
-          : <SkyLayer mode="today" stationId={stationId} skyCode={heroSky} wxCode={heroWx} windMph={heroWind} tempF={heroTemp}
-              timezone={summary.timezone} nowMs={nowMs} sunrise={summary.sun_times?.sunrise ?? null}
-              sunset={summary.sun_times?.sunset ?? null} style={sky.style} />}
+              onOpenHour={openScrubHour} />
+          : <SkyLayer mode="today" stationId={stationId} timezone={summary.timezone} nowMs={nowMs}
+              live={{ skyCode: heroSky, wxCode: heroWx, condition: heroCondition ?? null, tempF: heroTemp, feelsLikeF: heroFeels,
+                windMph: heroWind, windDirDeg: heroWindDir }}
+              sunrise={summary.sun_times?.sunrise ?? null} sunset={summary.sun_times?.sunset ?? null}
+              style={sky.style} onScrub={setScrub} onOpenHour={openScrubHour} />}
       </Suspense>}
       
       {/* ============================================================

@@ -168,13 +168,15 @@ test('observationWeather: latest METAR codes to a full scene', () => {
 
 test('observedHours maps hourly-day rows and falls back to codes on older APIs', () => {
   const hours = observedHours([
-    { ts_local: '2026-07-15 06:00:00', tmpf: 60 },                      // outside 7-18
+    { ts_local: '2026-07-15 06:00:00', tmpf: 60 },                      // the whole day is kept
     { ts_local: '2026-07-15 09:00:00', tmpf: 70, avg_wspd_mph: 8, cloud_cover_pct: 40,
       precip_in: 0.02, wx_flags: { rain: true }, wx_intensity: 'light', wxcodes: '-RA' },
     { ts_local: '2026-07-15 10:00:00', tmpf: 72, skyc1: 'FEW', sky_total: 'OVC', wxcodes: '+TSRA' },
     { ts_local: '2026-07-15 11:00:00', tmpf: 74, skyc1: 'SCT' },
   ]);
-  assert.equal(hours.length, 3);
+  assert.equal(hours.length, 4);
+  assert.equal(hours[0].minutes, 390, '6 AM sits at the middle of its hour');
+  hours.shift();
   assert.deepEqual(hours[0], {
     minutes: 570, cloud_cover_pct: 40, precip_in: 0.02, wx_flags: { rain: true }, wx_intensity: 'light',
     wxcodes: '-RA', wind_mph: 8, temp_f: 70,

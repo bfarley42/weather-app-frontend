@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   displayLabel, hourAt, hourLine, hourSummaries, isDaytime, moonPhase, moonPosition, moonState, moonTrack, phaseName,
-  ribbonColor, ribbonGradient, RIBBON_UNKNOWN, CARD_GLASS, contrast, VEIL_FLOOR, veilBackground, conditionWeather,
+  ribbonColor, ribbonGradient, RIBBON_UNKNOWN, feelsLike, todayTimeline, hourCaption, compass, trackPos, DAY_END, PLAY_START, CARD_GLASS, contrast, VEIL_FLOOR, veilBackground, conditionWeather,
 } from '../src/sky/scene.ts';
 
 const at = iso => Date.parse(iso);
@@ -102,43 +102,103 @@ const observed = [
   { ts_local: '2026-12-12T18:00:00', tmpf: 38, avg_wspd_mph: 5, condition: null },
 ];
 
-test('hourSummaries keeps 8 AM-6 PM and reads the backend hour condition', () => {
+test('hourSummaries keeps the whole day and reads the backend hour condition', () => {
   const hours = hourSummaries(observed, 'past');
-  assert.deepEqual(hours.map(h => h.hour), [8, 14, 17, 18]);
-  assert.deepEqual([hours[1].label, hours[1].skyCode, hours[1].wxCode, hours[1].tempF, hours[1].windMph],
+  assert.deepEqual(hours.map(h => h.hour), [7, 8, 14, 17, 18]);
+  assert.ok(hours.every(h => h.kind === 'observed'));
+  const rain = hours[2];
+  assert.deepEqual([rain.label, rain.skyCode, rain.wxCode, rain.tempF, rain.windMph],
     ['Light rain', 'OVC', '-RA', 46.2, 12.4]);
-  assert.equal(hours[1].row, observed[2], 'keeps the row for the METAR modal');
-  assert.equal(hours[3].label, null);
-  const forecast = hourSummaries([{ local_hour: 9, temp_f: 36, wind_mph: 8.1, condition: { label: 'Rain and snow', sky_code: 'OVC', wx_code: 'RASN' } }], 'forecast');
-  assert.deepEqual([forecast[0].hour, forecast[0].label, forecast[0].tempF, forecast[0].windMph], [9, 'Rain and snow', 36, 8.1]);
+  assert.equal(rain.row, observed[2], 'keeps the row for the METAR modal');
+  assert.equal(hours[4].label, null);
+  const forecast = hourSummaries([
+    { local_hour: 9, temp_f: 36, feels_like_f: 29, wind_mph: 8.1, wind_dir_deg: 270, condition: { label: 'Rain and snow', sky_code: 'OVC', wx_code: 'RASN' } },
+    { local_hour: 0, temp_f: 30, wind_mph: 2, condition: null },
+  ], 'forecast');
+  assert.deepEqual(forecast.map(h => h.hour), [0, 9], 'sorted, midnight included');
+  assert.deepEqual([forecast[1].kind, forecast[1].label, forecast[1].tempF, forecast[1].feelsLikeF, forecast[1].windMph, forecast[1].windDirDeg],
+    ['forecast', 'Rain and snow', 36, 29, 8.1, 270]);
+  assert.equal(forecast[0].feelsLikeF, 30, 'no NWS apparent temperature: computed (calm, so the temperature)');
+});
+
+test('feels-like follows the NWS wind chill and heat index rules', () => {
+  assert.equal(Math.round(feelsLike(20, 50, 15)), 6);       // NWS wind chill table: 20F, 15 mph -> 6F
+  assert.equal(Math.round(feelsLike(0, 50, 30)), -26);      // 0F, 30 mph -> -26F
+  assert.equal(feelsLike(40, 50, 2), 40, 'calm: no wind chill');
+  assert.equal(feelsLike(65, 90, 20), 65, 'between the rules: the temperature');
+  assert.equal(Math.round(feelsLike(90, 60, 5)), 100);      // NWS heat index table: 90F, 60% -> 100F
+  assert.equal(Math.round(feelsLike(96, 40, 5)), 101);      // 96F, 40% -> 101F
+  assert.equal(feelsLike(null, 50, 10), null);
+  const past = hourSummaries([{ ts_local: '2026-12-12T09:00:00', tmpf: 20, relh_pct: 50, avg_wspd_mph: 15, drct_deg: 315 }], 'past');
+  assert.equal(Math.round(past[0].feelsLikeF), 6);
+  assert.equal(past[0].windDirDeg, 315);
+});
+
+test('Today: observations before now, the live value for now, the forecast after', () => {
+  const fc = [9, 14, 15, 20].map(h => ({ local_hour: h, temp_f: 40 + h, wind_mph: 5, cloud_cover_pct: 50, condition: { label: 'Cloudy', sky_code: 'OVC', wx_code: null } }));
+  const live = { label: 'Partly Cloudy', skyCode: 'SCT', wxCode: null, tempF: 47.5, feelsLikeF: 44, windMph: 9, windDirDeg: 200, row: {} };
+  const nowSky = { minutes: 0, cloudCover: 40, precip: null, wind: 9 };
+  const { hours, summaries } = todayTimeline(observed, fc, 14 * 60 + 25, nowSky, live);
+  assert.deepEqual(summaries.map(h => `${h.hour}${h.kind[0]}`), ['7o', '8o', '14n', '15f', '20f'],
+    'observed 14:00 and forecast 9/14 are dropped: the current hour is the live value');
+  assert.equal(summaries[2].tempF, 47.5);
+  assert.ok(hours.some(h => h.minutes === 14 * 60 + 25), 'the live keyframe sits at the current minute');
+  assert.ok(hours.every(h => h.minutes < 14 * 60 || h.minutes >= 15 * 60 || h.minutes === 14 * 60 + 25));
+  assert.equal(hourAt(summaries, 14 * 60 + 50).kind, 'now');
+  assert.equal(hourCaption(summaries[2]), 'Now');
+  assert.equal(hourCaption(summaries[3]), 'Forecast for 3 PM');
+  assert.equal(hourCaption(summaries[0]), 'Observed at 7 AM');
+  assert.equal(hourCaption({ hour: 0, kind: 'observed' }), 'Observed at 12 AM');
+  assert.equal(hourLine(summaries[2], true), 'Now · Partly Cloudy · 48° · 9 mph');
 });
 
 test('hourAt picks the bucket the scrubbed time falls in', () => {
   const hours = hourSummaries(observed, 'past');
   assert.equal(hourAt(hours, 14 * 60 + 55).hour, 14);
   assert.equal(hourAt(hours, 18 * 60).hour, 18);
+  assert.equal(hourAt(hours, 7 * 60 + 10).hour, 7, 'before 8 AM is scrubbable');
   assert.equal(hourAt(hours, 10 * 60), null, 'a missing hour');
+  assert.equal(hourAt([{ hour: 23 }], DAY_END).hour, 23, 'midnight at the end is the 11 PM hour');
+  assert.equal(PLAY_START, 8 * 60);
 });
 
 test('the hour line reads in plain language, with night wording after sunset', () => {
   const hours = hourSummaries(observed, 'past');
-  assert.equal(hourLine(hours[1], true), '2 PM · Light rain · 46° · 12 mph');
-  assert.equal(hourLine(hours[0], true), '8 AM · Sunny · 32° · 4 mph');
-  assert.equal(hourLine(hours[2], false), '5 PM · Mostly clear · 40°');
-  assert.equal(hourLine(hours[3], true), '6 PM · No report · 38° · 5 mph');
+  assert.equal(hourLine(hours[2], true), '2 PM · Light rain · 46° · 12 mph');
+  assert.equal(hourLine(hours[1], true), '8 AM · Sunny · 32° · 4 mph');
+  assert.equal(hourLine(hours[3], false), '5 PM · Mostly clear · 40°');
+  assert.equal(hourLine(hours[4], true), '6 PM · No report · 38° · 5 mph');
   assert.equal(displayLabel('Sunny', false), 'Clear');
   assert.equal(displayLabel('Light rain', false), 'Light rain');
   assert.equal(isDaytime(17 * 60 + 30, 7 * 60 + 50, 17 * 60 + 2), false);
   assert.equal(isDaytime(12 * 60, null, null), true);
+  assert.deepEqual([compass(0), compass(200), compass(359), compass(-90), compass(null)], ['N', 'SSW', 'N', 'W', null]);
 });
 
-test('ribbon colors each hour at its middle and marks unknown hours', () => {
+test('ribbon spans midnight to midnight, colors each hour at its middle, dims outside 8-6', () => {
   const hours = hourSummaries(observed, 'past');
   const ribbon = ribbonGradient(hours, 7 * 60 + 50, 17 * 60 + 2);
-  assert.equal(ribbon, `linear-gradient(90deg, ${ribbonColor('Sunny')} 5.0%, ${ribbonColor('Light rain')} 65.0%, ${ribbonColor('Mostly clear')} 95.0%)`);
+  const [dim, colors] = ribbon.split(/, (?=linear-gradient)/);
+  assert.match(dim, /^linear-gradient\(90deg, rgba\(15,23,42,0\.45\) 0, rgba\(15,23,42,0\.45\) calc\(9px \+ \(100% - 18px\) \* 0\.3333\), transparent calc\(9px \+ \(100% - 18px\) \* 0\.3333\)/);
+  assert.match(dim, /transparent calc\(9px \+ \(100% - 18px\) \* 0\.7500\), rgba\(15,23,42,0\.45\) calc\(9px \+ \(100% - 18px\) \* 0\.7500\)/);
+  const stop = h => `calc(9px + (100% - 18px) * ${((h * 60 + 30) / 1440).toFixed(4)})`;
+  assert.equal(colors, `linear-gradient(90deg, ${ribbonColor('Clear')} ${stop(7)}, ${ribbonColor('Sunny')} ${stop(8)}, `
+    + `${ribbonColor('Light rain')} ${stop(14)}, ${ribbonColor('Mostly clear')} ${stop(17)}, ${RIBBON_UNKNOWN} ${stop(18)})`);
+  assert.equal(trackPos(0), 'calc(9px + (100% - 18px) * 0.0000)');
+  assert.equal(trackPos(DAY_END), 'calc(9px + (100% - 18px) * 1.0000)');
   assert.equal(ribbonColor('Nonsense'), RIBBON_UNKNOWN);
-  assert.equal(ribbonGradient([], null, null), RIBBON_UNKNOWN);
-  assert.equal(ribbonGradient(hours.slice(1, 2), null, null), ribbonColor('Light rain'));
+  assert.equal(ribbonColor('Mostly Clear'), ribbonColor('Mostly clear'), 'case-insensitive');
+  assert.ok(ribbonGradient([], null, null).endsWith(`, ${RIBBON_UNKNOWN}`));
+  assert.ok(ribbonGradient(hours.slice(2, 3), null, null).endsWith(`, ${ribbonColor('Light rain')}`));
+});
+
+test('on Today the forecast part of the ribbon is faded, the observed part solid', () => {
+  const s = (hour, kind, label) => ({ hour, kind, label });
+  const ribbon = ribbonGradient([s(9, 'observed', 'Rain'), s(10, 'now', 'Rain'), s(11, 'forecast', 'Rain')], null, null);
+  assert.ok(ribbon.includes(`${ribbonColor('Rain')} calc`), 'observed and now solid');
+  assert.equal((ribbon.match(/rgba\(59,130,246,0\.5\)/g) || []).length, 1, 'one faded forecast stop');
+  const fcDay = ribbonGradient([s(9, 'forecast', 'Rain'), s(10, 'forecast', 'Rain')], null, null);
+  assert.ok(!fcDay.includes('0.5)'), 'forecast days (no "now") stay solid');
 });
 
 // --- veil around the sun/moon --------------------------------------------------------
