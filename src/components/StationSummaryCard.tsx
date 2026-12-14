@@ -690,6 +690,37 @@ useEffect(() => {
   const sky = skyFlag();
   const [skyReady, setSkyReady] = useState(false);
   const [scrub, setScrub] = useState<ScrubSample | null>(null);
+  // Scrubber hour line -> the METAR modal for that observed hour (hourly-day row).
+  const openSkyHour = useCallback((row: Record<string, unknown>, isDay: boolean) => {
+    const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+    const str = (v: unknown) => (typeof v === 'string' ? v : null);
+    const metar = str(row.metar);
+    // The hour bucket's local time with the METAR's own minutes (13:00 bucket, 1853Z -> 1:53 PM).
+    const issued = metar?.match(/\b\d{2}(\d{2})(\d{2})Z\b/);
+    const local = str(row.ts_local);
+    const observedAt = local && issued && str(row.ts_utc)?.slice(11, 13) === issued[1]
+      ? `${local.slice(0, 14)}${issued[2]}:00` : local;
+    const altimeter = metar?.split(' RMK')[0].match(/\bA(\d{4})\b/);
+    setMetarModalData({
+      station_id: stationId,
+      observed_at: observedAt,
+      metar_raw: metar,
+      temp_f: num(row.tmpf),
+      dewpoint_f: num(row.dwpf),
+      humidity_pct: num(row.relh_pct),
+      pressure_in: altimeter ? Number(altimeter[1]) / 100 : null,
+      pressure_trend: null,
+      wind_speed_mph: num(row.avg_wspd_mph),
+      wind_gust_mph: num(row.max_gust_mph),
+      wind_direction_deg: num(row.drct_deg),
+      sky_code: str(row.sky_total) ?? str(row.skyc1),
+      wx_code: str(row.wxcodes),
+      visibility_mi: num(row.vsby_mi),
+      precip_in: num(row.precip_in),
+    });
+    setMetarModalIsDay(isDay);
+    setShowMetarModal(true);
+  }, [stationId]);
   useEffect(() => (sky.on && !loading ? afterPaint(() => setSkyReady(true)) : undefined), [sky.on, loading]);
 
   // Live NWS observation for the Today hero (H/L and "Last 24 hours" stay on our data).
@@ -889,8 +920,9 @@ useEffect(() => {
       {sky.on && skyReady && <Suspense fallback={null}>
         {historicalDay
           ? <SkyLayer mode="past" stationId={stationId} date={historicalDay.local_date} sunrise={historicalDay.sunrise}
-              sunset={historicalDay.sunset} condition={historicalDay.dominant_condition} style={sky.style} onScrub={setScrub} />
-          : <SkyLayer mode="today" skyCode={heroSky} wxCode={heroWx} windMph={heroWind} tempF={heroTemp}
+              sunset={historicalDay.sunset} condition={historicalDay.dominant_condition} style={sky.style} onScrub={setScrub}
+              onOpenHour={openSkyHour} />
+          : <SkyLayer mode="today" stationId={stationId} skyCode={heroSky} wxCode={heroWx} windMph={heroWind} tempF={heroTemp}
               timezone={summary.timezone} nowMs={nowMs} sunrise={summary.sun_times?.sunrise ?? null}
               sunset={summary.sun_times?.sunset ?? null} style={sky.style} />}
       </Suspense>}

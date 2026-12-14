@@ -21,14 +21,56 @@
   gap: 10px;
   padding: 10px 14px;
   border-radius: 14px;
-  background: rgba(15, 23, 42, 0.5);
+  background: rgba(15, 23, 42, 0.58);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border: 1px solid rgba(255, 255, 255, 0.14);
   color: #f8fafc;
   font-size: 0.8rem;
 }
-.sky-scrubber input[type='range'] { width: 100%; accent-color: #fbbf24; }
+/* The track is the day's condition ribbon (--sky-ribbon, set per day). */
+.sky-scrubber input[type='range'] {
+  width: 100%;
+  margin: 0;
+  height: 22px;
+  background: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+}
+.sky-scrubber input[type='range']::-webkit-slider-runnable-track {
+  height: 8px; border-radius: 999px; background: var(--sky-ribbon, #475569);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+.sky-scrubber input[type='range']::-moz-range-track {
+  height: 8px; border-radius: 999px; background: var(--sky-ribbon, #475569);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+.sky-scrubber input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; margin-top: -5px;
+  width: 18px; height: 18px; border-radius: 50%;
+  background: #f8fafc; border: 2px solid #0f172a; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+}
+.sky-scrubber input[type='range']::-moz-range-thumb {
+  width: 14px; height: 14px; border-radius: 50%;
+  background: #f8fafc; border: 2px solid #0f172a; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+}
+.sky-scrubber input[type='range']:focus-visible { outline: 2px solid #fbbf24; outline-offset: 3px; border-radius: 999px; }
+.sky-scrubber .sky-scrub-hour {
+  grid-column: 1 / -1;
+  justify-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: auto;
+  min-height: 32px;
+  padding: 4px 12px;
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+  background: rgba(255, 255, 255, 0.08);
+}
+.sky-scrubber .sky-scrub-hour:disabled { cursor: default; opacity: 1; }
+.sky-scrub-icon { flex: none; }
 .sky-scrubber button {
   border: 1px solid rgba(255, 255, 255, 0.3);
   background: rgba(255, 255, 255, 0.12);

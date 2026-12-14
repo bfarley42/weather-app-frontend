@@ -2,26 +2,53 @@
 //   today:    the latest observation at the station's current time
 //   past:     the day replays itself from hourly observations, 8 AM-6 PM, with a scrubber
 //   forecast: the same from NWS grid hours, faded to read as a forecast
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import SkyBackground from './SkyBackground';
 import { API_URL } from '../config';
 import {
-  buildTimeline, clockLabel, conditionWeather, defaultMinutes, forecastSkyHours, observationWeather, observedHours,
-  parseClock, weatherAt, WINDOW_END, WINDOW_START, type Keyframe, type Row, type SkyStyle,
+  buildTimeline, clockLabel, conditionWeather, defaultMinutes, forecastSkyHours, hourAt, hourLine, hourSummaries,
+  isDaytime, moonState, moonTrack, observationWeather, observedHours, parseClock, ribbonGradient, weatherAt,
+  WINDOW_END, WINDOW_START, type HourSummary, type Keyframe, type MoonTrack, type Row, type SkyStyle,
 } from './scene';
+import { getWeatherIcon } from '../utils/weatherIcons';
 import { setMotionPref, useSkyPrefs } from './prefs';
 
 export interface ScrubSample { minutes: number; tempF: number | null; label: string }
 
 type TodayProps = {
-  mode: 'today'; skyCode: string | null; wxCode: string | null; windMph: number | null; tempF: number | null;
+  mode: 'today'; stationId: string; skyCode: string | null; wxCode: string | null; windMph: number | null; tempF: number | null;
   timezone: string | null; nowMs: number; sunrise: string | null; sunset: string | null; style?: SkyStyle | null;
 };
 type DayProps = {
   mode: 'past' | 'forecast'; stationId: string; date: string; sunrise?: string | null; sunset?: string | null;
   condition?: string | null; style?: SkyStyle | null; onScrub: (sample: ScrubSample | null) => void;
+  onOpenHour?: (row: Row, isDay: boolean) => void;   // tap on the scrubbed hour's condition line
 };
+
+function stationDate(ms: number, timezone: string | null) {
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: timezone || undefined, year: 'numeric', month: '2-digit', day: '2-digit' }).format(ms);
+  } catch {
+    return new Date(ms).toISOString().slice(0, 10);
+  }
+}
+
+// Sun and moon for a station-day (/sky): the moon's track; sun times as a fallback.
+function useSkyDay(stationId: string, date: string) {
+  const key = `${stationId}:${date}`;
+  const [day, setDay] = useState<{ key: string; track: MoonTrack | null; sunrise: string | null; sunset: string | null } | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(`${API_URL}/api/stations/${encodeURIComponent(stationId)}/sky?date=${date}`, { signal: controller.signal })
+      .then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((body: { sunrise?: string | null; sunset?: string | null }) =>
+        setDay({ key, track: moonTrack(body), sunrise: body.sunrise ?? null, sunset: body.sunset ?? null }))
+      .catch(() => { if (!controller.signal.aborted) setDay({ key, track: null, sunrise: null, sunset: null }); });
+    return () => controller.abort();
+  }, [key, stationId, date]);
+  return day?.key === key ? day : null;
+}
 
 function stationMinutes(ms: number, timezone: string | null) {
   try {
@@ -44,10 +71,13 @@ function MotionToggle() {
 
 function TodaySky(props: TodayProps) {
   const prefs = useSkyPrefs();
+  const skyDay = useSkyDay(props.stationId, stationDate(props.nowMs, props.timezone));
+  const minutes = stationMinutes(props.nowMs, props.timezone);
   const scene = {
     ...observationWeather(props.skyCode, props.wxCode, props.windMph, props.tempF),
-    minutes: stationMinutes(props.nowMs, props.timezone),
-    sunrise: parseClock(props.sunrise), sunset: parseClock(props.sunset),
+    minutes,
+    sunrise: parseClock(props.sunrise ?? skyDay?.sunrise), sunset: parseClock(props.sunset ?? skyDay?.sunset),
+    moon: moonState(skyDay?.track, minutes),
   };
   return <>
     {createPortal(<SkyBackground scene={scene} style={props.style ?? prefs.style} animate={prefs.animate} />, document.body)}
@@ -58,7 +88,8 @@ function TodaySky(props: TodayProps) {
 function DaySky(props: DayProps) {
   const prefs = useSkyPrefs();
   const { stationId, date, mode, condition, onScrub } = props;
-  const [data, setData] = useState<{ key: string; frames: Keyframe[]; sunrise: string | null; sunset: string | null } | null>(null);
+  const [data, setData] = useState<{ key: string; frames: Keyframe[]; hours: HourSummary[]; sunrise: string | null; sunset: string | null } | null>(null);
+  const skyDay = useSkyDay(stationId, date);
   const [minutes, setMinutes] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
   const key = `${mode}:${stationId}:${date}`;
@@ -75,10 +106,10 @@ function DaySky(props: DayProps) {
         if (!Array.isArray(rows)) throw new Error('bad rows');
         const frames = buildTimeline(mode === 'past' ? observedHours(rows) : forecastSkyHours(rows));
         const extra = mode === 'forecast' ? body as { sunrise?: string | null; sunset?: string | null } : {};
-        setData({ key, frames, sunrise: extra.sunrise ?? null, sunset: extra.sunset ?? null });
+        setData({ key, frames, hours: hourSummaries(rows, mode), sunrise: extra.sunrise ?? null, sunset: extra.sunset ?? null });
         setMinutes(defaultMinutes(frames, condition));
       })
-      .catch(() => { if (!controller.signal.aborted) { setData({ key, frames: [], sunrise: null, sunset: null }); setMinutes(12 * 60); } });
+      .catch(() => { if (!controller.signal.aborted) { setData({ key, frames: [], hours: [], sunrise: null, sunset: null }); setMinutes(12 * 60); } });
     return () => controller.abort();
   }, [key, mode, stationId, date, condition]);
 
@@ -111,10 +142,14 @@ function DaySky(props: DayProps) {
     return () => cancelAnimationFrame(frame);
   }, [playing]);
 
-  const scene = {
-    ...weather, minutes: at,
-    sunrise: parseClock(props.sunrise ?? ready?.sunrise ?? null), sunset: parseClock(props.sunset ?? ready?.sunset ?? null),
-  };
+  const sunrise = parseClock(props.sunrise ?? ready?.sunrise ?? skyDay?.sunrise ?? null);
+  const sunset = parseClock(props.sunset ?? ready?.sunset ?? skyDay?.sunset ?? null);
+  const scene = { ...weather, minutes: at, sunrise, sunset, moon: moonState(skyDay?.track, at) };
+  const hours = useMemo(() => ready?.hours ?? [], [ready]);
+  const ribbon = useMemo(() => ribbonGradient(hours, sunrise, sunset), [hours, sunrise, sunset]);
+  const current = hourAt(hours, at);
+  const currentIsDay = current ? isDaytime(current.hour * 60 + 30, sunrise, sunset) : true;
+  const openHour = props.onOpenHour;
   const style = props.style ?? prefs.style;
   return <>
     {createPortal(<SkyBackground scene={scene} style={style} animate={prefs.animate} faded={mode === 'forecast'} />, document.body)}
@@ -124,10 +159,17 @@ function DaySky(props: DayProps) {
         setPlaying(!playing);
       }}>{playing ? '❚❚' : '▶'}</button>
       <input type="range" min={WINDOW_START} max={WINDOW_END} step={5} value={Math.round(at)}
+        style={{ '--sky-ribbon': ribbon } as CSSProperties}
         aria-label="Time of day" aria-valuetext={clockLabel(at)}
         onChange={event => { setPlaying(false); setMinutes(Number(event.target.value)); }} />
       <span className="sky-scrubber-time">{clockLabel(at)}</span>
       <div className="sky-scrubber-ends"><span>8 AM</span><span>{mode === 'forecast' ? 'Forecast' : 'Observed'}</span><span>6 PM</span></div>
+      {current && <button type="button" className="sky-scrub-hour" disabled={!openHour}
+        onClick={() => openHour?.(current.row, currentIsDay)}
+        title={mode === 'past' ? 'Open this hour\'s observation' : 'Open the hourly forecast'}>
+        {getWeatherIcon(current.skyCode, current.wxCode, 18, currentIsDay, 'sky-scrub-icon')}
+        <span>{hourLine(current, currentIsDay)}</span>
+      </button>}
     </div>}
     <MotionToggle />
   </>;

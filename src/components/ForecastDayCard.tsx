@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { Cloud, Droplets, Snowflake, Wind } from 'lucide-react';
 import { fetchForecastDay, ForecastUnavailableError } from '../api/forecast';
 import { forecastIconCodes, type ForecastDayData } from '../utils/forecast';
@@ -29,6 +29,7 @@ export function ForecastDayCard({ day, stationId, stationName, darkMode = false 
   const sky = skyFlag();
   const [skyReady, setSkyReady] = useState(false);
   const [scrub, setScrub] = useState<ScrubSample | null>(null);
+  const openHourly = useCallback(() => setShowHourly(true), []);
   useEffect(() => (sky.on ? afterPaint(() => setSkyReady(true)) : undefined), [sky.on]);
   const daytime = day.daytime_condition?.label ? day.daytime_condition : null;
   const codes = daytime ? { sky: daytime.sky_code, wx: daytime.wx_code } : forecastIconCodes(day.condition);
@@ -80,7 +81,8 @@ export function ForecastDayCard({ day, stationId, stationName, darkMode = false 
       </div>
 
       {sky.on && skyReady && <Suspense fallback={null}>
-        <SkyLayer mode="forecast" stationId={stationId} date={day.date} condition={conditionLabel} style={sky.style} onScrub={setScrub} />
+        <SkyLayer mode="forecast" stationId={stationId} date={day.date} condition={conditionLabel} style={sky.style} onScrub={setScrub}
+          onOpenHour={openHourly} />
       </Suspense>}
 
       <div className={`summary-card history-card ${darkMode ? 'dark' : ''}`}>

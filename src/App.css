@@ -1138,7 +1138,7 @@ body:has(.app.sky-on) { background: #1e293b; }
   border-color: transparent;
 }
 .app.sky-on .summary-card.dark {
-  background: rgba(15, 23, 42, 0.5);
+  background: rgba(15, 23, 42, 0.58);
   backdrop-filter: blur(14px) saturate(1.15);
   -webkit-backdrop-filter: blur(14px) saturate(1.15);
   border-color: rgba(255, 255, 255, 0.14);

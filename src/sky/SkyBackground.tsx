@@ -2,7 +2,7 @@
 // dark veil for readability. Drive it with a full `scene` (day replay) or with
 // plain props (condition label, cover, precipitation, wind, time, sun times).
 import { useEffect, useMemo, useRef } from 'react';
-import { css, overlayAlpha, sceneFromProps, skyColors, type SceneProps, type SkyStyle } from './scene';
+import { css, overlayAlpha, sceneFromProps, skyColors, veilBackground, type SceneProps, type SkyStyle } from './scene';
 import { SkyRenderer } from './renderer';
 import './sky.css';
 
@@ -92,7 +92,7 @@ export default function SkyBackground(props: SkyBackgroundProps) {
     <div ref={box} className={`sky-background ${fixed ? 'sky-fixed' : ''} sky-${style} ${faded ? 'sky-faded' : ''}`}
       style={{ background: `linear-gradient(180deg, ${css(colors.top)} 0%, ${css(colors.bottom)} 100%)` }} aria-hidden="true">
       <canvas ref={canvas} className="sky-canvas" />
-      <div className="sky-veil" style={{ background: `rgba(0,0,0,${veil.toFixed(3)})` }} />
+      <div className="sky-veil" style={{ background: veilBackground(stable, veil) }} />
     </div>
   );
 }

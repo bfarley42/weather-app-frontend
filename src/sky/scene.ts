@@ -20,6 +20,15 @@ export interface SkyScene extends SkyWeather {
   sunrise: number | null;     // minutes; both null with polar set = polar day/night
   sunset: number | null;
   polar?: 'day' | 'night' | null;
+  moon?: MoonState | null;    // null/absent: not up, or no data (then no moon is drawn)
+}
+
+export interface MoonState {
+  fraction: number;           // illuminated fraction 0-1
+  waxing: boolean;
+  angle: number;              // phase angle, degrees: 0 full ... 180 new
+  elevation: number;          // degrees above the horizon
+  azimuth: number;            // degrees from north
 }
 
 export const WINDOW_START = 8 * 60;
@@ -311,6 +320,7 @@ export interface SceneProps {
   localTime?: number | string | null;   // minutes after midnight or "14:30"
   sunrise?: number | string | null;     // minutes, "7:50 AM" or ISO with the station's offset
   sunset?: number | string | null;
+  moon?: MoonState | null;              // only when up; see moonState()
 }
 
 export function sceneFromProps(p: SceneProps): SkyScene {
@@ -332,7 +342,207 @@ export function sceneFromProps(p: SceneProps): SkyScene {
     minutes: parseClock(p.localTime ?? null) ?? now.getHours() * 60 + now.getMinutes(),
     sunrise: parseClock(p.sunrise ?? null),
     sunset: parseClock(p.sunset ?? null),
+    moon: p.moon ?? null,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Moon: phase from the date/time, position from the backend's track (/sky)
+// ---------------------------------------------------------------------------
+
+const DEG = Math.PI / 180;
+const SYNODIC = 29.530588853;
+const norm360 = (v: number) => ((v % 360) + 360) % 360;
+
+export interface MoonPhase { fraction: number; waxing: boolean; angle: number; age: number }
+
+// Meeus, Astronomical Algorithms ch. 48 (low precision): phase angle from the mean
+// elongation and the main perturbations. Good to about 1% of illumination.
+export function moonPhase(ms: number): MoonPhase {
+  const T = (ms / 86400000 + 2440587.5 - 2451545) / 36525;
+  const D = norm360(297.8501921 + 445267.1114034 * T - 0.0018819 * T * T);
+  const M = norm360(357.5291092 + 35999.0502909 * T - 0.0001536 * T * T);
+  const Mp = norm360(134.9633964 + 477198.8675055 * T + 0.0087414 * T * T);
+  const i = 180 - D - 6.289 * Math.sin(Mp * DEG) + 2.1 * Math.sin(M * DEG) - 1.274 * Math.sin((2 * D - Mp) * DEG)
+    - 0.658 * Math.sin(2 * D * DEG) - 0.214 * Math.sin(2 * Mp * DEG) - 0.11 * Math.sin(D * DEG);
+  const fraction = (1 + Math.cos(i * DEG)) / 2;
+  return { fraction, waxing: D < 180, angle: Math.acos(clamp(2 * fraction - 1, -1, 1)) / DEG, age: D / 360 * SYNODIC };
+}
+
+export function phaseName(p: { fraction: number; waxing: boolean }): string {
+  if (p.fraction < 0.03) return 'New moon';
+  if (p.fraction > 0.97) return 'Full moon';
+  if (Math.abs(p.fraction - 0.5) < 0.03) return p.waxing ? 'First quarter' : 'Last quarter';
+  return `${p.waxing ? 'Waxing' : 'Waning'} ${p.fraction < 0.5 ? 'crescent' : 'gibbous'}`;
+}
+
+export interface MoonSample { minutes: number; elevation: number; azimuth: number }
+export interface MoonTrack { midnightMs: number; samples: MoonSample[] }
+
+// /api/stations/{id}/sky -> track; null when the response is unusable.
+export function moonTrack(body: unknown): MoonTrack | null {
+  const b = body as { midnight_utc?: unknown; moon?: unknown } | null;
+  const midnightMs = typeof b?.midnight_utc === 'string' ? Date.parse(b.midnight_utc) : NaN;
+  if (!Number.isFinite(midnightMs) || !Array.isArray(b?.moon)) return null;
+  const samples = (b.moon as Row[]).flatMap(s => {
+    const minutes = num(s.minutes), elevation = num(s.elevation), azimuth = num(s.azimuth);
+    return minutes == null || elevation == null || azimuth == null ? [] : [{ minutes, elevation, azimuth }];
+  }).sort((a, c) => a.minutes - c.minutes);
+  return samples.length >= 2 ? { midnightMs, samples } : null;
+}
+
+// Position at a local clock time; azimuth interpolates the short way round north.
+export function moonPosition(track: MoonTrack, minutes: number): { elevation: number; azimuth: number } | null {
+  const s = track.samples;
+  if (minutes < s[0].minutes || minutes > s[s.length - 1].minutes) return null;
+  let i = 1;
+  while (i < s.length - 1 && s[i].minutes < minutes) i++;
+  const a = s[i - 1], b = s[i];
+  const t = b.minutes === a.minutes ? 0 : (minutes - a.minutes) / (b.minutes - a.minutes);
+  let delta = b.azimuth - a.azimuth;
+  if (delta > 180) delta -= 360; else if (delta < -180) delta += 360;
+  return { elevation: lerp(a.elevation, b.elevation, t), azimuth: norm360(a.azimuth + delta * t) };
+}
+
+// The moon for the scene, only while it is above the horizon.
+export function moonState(track: MoonTrack | null | undefined, minutes: number): MoonState | null {
+  if (!track) return null;
+  const position = moonPosition(track, minutes);
+  if (!position || position.elevation <= 0) return null;
+  const phase = moonPhase(track.midnightMs + minutes * 60000);
+  if (phase.fraction < 0.015) return null;     // new moon: nothing to see
+  return { fraction: phase.fraction, waxing: phase.waxing, angle: phase.angle, ...position };
+}
+
+// ---------------------------------------------------------------------------
+// The scrubbed hour in plain language, and the condition ribbon
+// ---------------------------------------------------------------------------
+
+export interface HourSummary {
+  hour: number;                 // local clock hour 8..18
+  label: string | null;         // backend hour_condition label
+  skyCode: string | null;
+  wxCode: string | null;
+  tempF: number | null;
+  windMph: number | null;
+  row: Row;                     // the source row (METAR modal for observed hours)
+}
+
+export function hourSummaries(rows: Row[], mode: 'past' | 'forecast'): HourSummary[] {
+  return rows.flatMap(row => {
+    const hour = mode === 'past' ? Number(str(row.ts_local)?.slice(11, 13)) : num(row.local_hour);
+    if (hour == null || !(hour >= 8 && hour <= 18)) return [];
+    const c = (row.condition ?? null) as { label?: unknown; sky_code?: unknown; wx_code?: unknown } | null;
+    return [{
+      hour, label: str(c?.label), skyCode: str(c?.sky_code), wxCode: str(c?.wx_code),
+      tempF: mode === 'past' ? num(row.tmpf) : num(row.temp_f),
+      windMph: mode === 'past' ? num(row.avg_wspd_mph) : num(row.wind_mph), row,
+    }];
+  }).sort((a, b) => a.hour - b.hour);
+}
+
+// The hour bucket a clock time falls in (6:00 PM exactly is the 6 PM hour).
+export function hourAt(hours: HourSummary[], minutes: number): HourSummary | null {
+  const hour = Math.floor(minutes / 60);
+  return hours.find(h => h.hour === hour) ?? null;
+}
+
+// Night wording for sky-only labels (the window can run past sunset in winter).
+export function displayLabel(label: string | null, isDay: boolean): string | null {
+  if (!label || isDay) return label;
+  return label === 'Sunny' ? 'Clear' : label === 'Mostly sunny' ? 'Mostly clear' : label;
+}
+
+export function isDaytime(minutes: number, sunrise: number | null, sunset: number | null): boolean {
+  const [rise, set] = sunrise != null && sunset != null ? [sunrise, sunset] : DEFAULT_SUN;
+  return minutes >= rise && minutes < set;
+}
+
+// Ribbon colors, chosen to read on the dark glass scrubber.
+const RIBBON: Record<string, string> = {
+  'Sunny': '#fbbf24', 'Mostly sunny': '#fcd34d', 'Clear': '#818cf8', 'Mostly clear': '#a5b4fc',
+  'Partly cloudy': '#a8b6c9', 'Mostly cloudy': '#7d8aa1', 'Cloudy': '#5d687c', 'Fog': '#b4bac4',
+  'Drizzle': '#93c5fd', 'Light rain': '#60a5fa', 'Rain': '#3b82f6', 'Heavy rain': '#1d4ed8',
+  'Light snow': '#dbeafe', 'Snow': '#eff6ff', 'Heavy snow': '#ffffff', 'Rain and snow': '#a5f3fc',
+  'Freezing rain': '#22d3ee', 'Thunderstorms': '#a78bfa',
+};
+export const RIBBON_UNKNOWN = '#475569';
+export const ribbonColor = (label: string | null) => (label && RIBBON[label]) || RIBBON_UNKNOWN;
+
+// CSS gradient across 8 AM-6 PM: each hour's color sits at the middle of its hour,
+// blending into its neighbours, so the day's shape shows before pressing play.
+export function ribbonGradient(hours: HourSummary[], sunrise: number | null, sunset: number | null): string {
+  const span = WINDOW_END - WINDOW_START;
+  const stops = hours.filter(h => h.hour < 18).map(h => {
+    const mid = h.hour * 60 + 30;
+    const color = ribbonColor(displayLabel(h.label, isDaytime(mid, sunrise, sunset)));
+    return `${color} ${(((mid - WINDOW_START) / span) * 100).toFixed(1)}%`;
+  });
+  if (!stops.length) return RIBBON_UNKNOWN;
+  if (stops.length === 1) return stops[0].split(' ')[0];
+  return `linear-gradient(90deg, ${stops.join(', ')})`;
+}
+
+// "2 PM · Light rain · 46° · 12 mph"
+export function hourLine(h: HourSummary, isDay: boolean): string {
+  const hour = `${h.hour % 12 || 12} ${h.hour < 12 ? 'AM' : 'PM'}`;
+  const parts = [hour, displayLabel(h.label, isDay) ?? 'No report'];
+  if (h.tempF != null) parts.push(`${Math.round(h.tempF)}°`);
+  if (h.windMph != null) parts.push(`${Math.round(h.windMph)} mph`);
+  return parts.join(' · ');
+}
+
+// ---------------------------------------------------------------------------
+// Where the sun and moon sit (fractions of the sky box), shared by the canvas
+// and the readability veil, which thins around them so they stay luminous.
+// ---------------------------------------------------------------------------
+
+export interface SunPlacement { x: number; y: number; low: number; up: number; disc: number; glow: number; thin: number }
+
+export function sunPlacement(scene: SkyScene): SunPlacement | null {
+  const day = daylight(scene.minutes, scene.sunrise, scene.sunset, scene.polar);
+  if (day.sun == null) return null;
+  const arc = Math.sin(Math.PI * day.sun);
+  const cover = scene.cloudCover / 100;
+  const up = clamp(day.light + day.twilight);
+  const clear = (1 - cover) ** 1.5 * (1 - scene.fog * 0.6);
+  return {
+    x: 0.14 + 0.72 * day.sun, y: 0.56 - 0.42 * arc,
+    low: clamp(Math.max(day.twilight, 1 - arc * 3.2)),          // near the horizon: warmer, larger
+    up,
+    disc: up * clamp((0.85 - cover) * 2.2) * (1 - Math.min(1, scene.rain * 1.5))
+      * (1 - Math.min(1, scene.snow * 1.5)) * (1 - scene.fog),
+    glow: up * Math.max(clear, 0.12 * (1 - scene.rain) * (1 - scene.fog)),
+    thin: clamp(cover / 0.6),                                   // thin cover diffuses the disc
+  };
+}
+
+export function moonPlacement(moon: MoonState): { x: number; y: number } {
+  return {
+    x: 0.08 + 0.84 * clamp((moon.azimuth - 60) / 240),
+    y: 0.56 - 0.48 * Math.sin(Math.min(90, moon.elevation) * DEG),
+  };
+}
+
+// Thinnest veil allowed over the sun/moon: white text on card glass over pure white
+// behind this veil still reads at 4.5:1 (tests/skyMoon.test.mjs).
+export const VEIL_FLOOR = 0.05;
+
+// CSS for the veil: uniform, or thinned in a soft circle around a visible sun/moon.
+export function veilBackground(scene: SkyScene, alpha: number): string {
+  const solid = `rgba(0,0,0,${alpha.toFixed(3)})`;
+  const sun = sunPlacement(scene);
+  let spot: { x: number; y: number; k: number } | null = null;
+  if (sun && sun.disc > 0.05) spot = { x: sun.x, y: sun.y, k: 0.85 * sun.disc };
+  else if (scene.moon) {
+    const light = daylight(scene.minutes, scene.sunrise, scene.sunset, scene.polar).light;
+    const clear = clamp(1 - scene.cloudCover / 90) * (1 - scene.fog);
+    const k = 0.6 * clear * (1 - light * 0.5);
+    if (k > 0.05) spot = { ...moonPlacement(scene.moon), k };
+  }
+  if (!spot) return solid;
+  const inner = `rgba(0,0,0,${Math.max(Math.min(alpha, VEIL_FLOOR), alpha * (1 - spot.k)).toFixed(3)})`;
+  return `radial-gradient(circle at ${(spot.x * 100).toFixed(2)}% ${(spot.y * 100).toFixed(2)}%, ${inner} 0, ${inner} 4.5vmin, ${solid} 16vmin)`;
 }
 
 // ---------------------------------------------------------------------------
@@ -383,7 +593,7 @@ export function overlayAlpha(scene: SkyScene, style: SkyStyle): number {
 }
 
 // Card glass in sky mode (keep in sync with .sky-on .summary-card in App.css).
-export const CARD_GLASS: { color: RGB; alpha: number } = { color: [15, 23, 42], alpha: 0.5 };
+export const CARD_GLASS: { color: RGB; alpha: number } = { color: [15, 23, 42], alpha: 0.58 };   // App.css .sky-on cards, sky.css scrubber
 
 const channel = (v: number) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
 export const luminance = (c: RGB) => 0.2126 * channel(c[0]) + 0.7152 * channel(c[1]) + 0.0722 * channel(c[2]);

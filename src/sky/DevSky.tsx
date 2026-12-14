@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import SkyBackground from './SkyBackground';
 import type { SkyRenderer } from './renderer';
-import { clockLabel, sceneFromProps, textContrast, type SkyStyle } from './scene';
+import { clockLabel, moonPhase, phaseName, sceneFromProps, textContrast, type SkyStyle } from './scene';
 import { setMotionPref, setStylePref, useSkyPrefs } from './prefs';
 import './DevSky.css';
 
@@ -20,6 +20,9 @@ export default function DevSky() {
   const [wind, setWind] = useState(8);
   const [cover, setCover] = useState<number | null>(null);
   const [faded, setFaded] = useState(false);
+  const [moonDate, setMoonDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [moonEl, setMoonEl] = useState(35);          // degrees; below 0 = not up
+  const [moonAz, setMoonAz] = useState(210);
   const [frameMs, setFrameMs] = useState<number | null>(null);
   const stats = useRef<SkyRenderer | null>(null);
   const style = prefs.style;
@@ -33,7 +36,10 @@ export default function DevSky() {
     return () => clearInterval(timer);
   }, []);
 
-  const props = { condition, cloudCover: cover, windMph: wind, localTime: minutes, sunrise: SUNRISE, sunset: SUNSET };
+  // Phase for the chosen date at the chosen clock time (the demo assumes US Eastern, UTC-5).
+  const phase = moonPhase(Date.parse(`${moonDate}T00:00:00Z`) + (minutes + 300) * 60000);
+  const moon = moonEl > 0 && phase.fraction >= 0.015 ? { ...phase, elevation: moonEl, azimuth: moonAz } : null;
+  const props = { condition, cloudCover: cover, windMph: wind, localTime: minutes, sunrise: SUNRISE, sunset: SUNSET, moon };
   const ratio = textContrast(sceneFromProps(props), style);
 
   return (
@@ -64,6 +70,13 @@ export default function DevSky() {
           </label>
           <label>Cloud cover {cover == null ? '(from condition)' : `${cover}%`}
             <input type="range" min={-1} max={100} value={cover ?? -1} onChange={e => setCover(Number(e.target.value) < 0 ? null : Number(e.target.value))} />
+          </label>
+          <label>Moon {phaseName(phase)} · {Math.round(phase.fraction * 100)}% lit
+            <input type="date" value={moonDate} onChange={e => e.target.value && setMoonDate(e.target.value)} />
+          </label>
+          <label>Moon elevation {moonEl <= 0 ? '(below the horizon)' : `${moonEl}°`} · azimuth {moonAz}°
+            <input type="range" min={-5} max={80} value={moonEl} onChange={e => setMoonEl(Number(e.target.value))} />
+            <input type="range" min={60} max={300} value={moonAz} onChange={e => setMoonAz(Number(e.target.value))} />
           </label>
           <div className="dev-sky-row">
             {(['soft', 'papercut'] as SkyStyle[]).map(s => (

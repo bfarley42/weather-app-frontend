@@ -1,7 +1,7 @@
 // Draws one sky scene on a canvas: sun or moon, stars, clouds, papercut hills,
 // fog, rain, snow and lightning. The sky gradient itself is CSS (SkyBackground).
 // Two looks: "soft" (blurred gradients) and "papercut" (flat layered shapes).
-import { css, daylight, gloom, lerp, skyColors, type RGB, type SkyScene, type SkyStyle } from './scene';
+import { css, daylight, gloom, lerp, moonPlacement, skyColors, sunPlacement, type MoonState, type RGB, type SkyScene, type SkyStyle } from './scene';
 
 type Puff = { dx: number; dy: number; r: number };
 type Cloud = { x: number; y: number; size: number; depth: number; puffs: Puff[] };
@@ -69,6 +69,7 @@ export class SkyRenderer {
     this.canvas.width = Math.round(this.w * dpr);
     this.canvas.height = Math.round(this.h * dpr);
     this.sprites.clear();
+    this.moonCache = null;
   }
 
   // dt in seconds; animate=false draws a still frame (reduced motion / motion off).
@@ -84,7 +85,8 @@ export class SkyRenderer {
     const soft = style === 'soft';
 
     this.stars_(scene, day.light, soft);
-    this.sunOrMoon(scene, day, sky.top, soft);
+    this.moon(scene, day.light, soft);
+    this.sun(scene, soft);
     const cloudLit = this.cloudColor(scene, day.light, day.twilight, g);
     this.deck(scene, cloudLit, soft);
     this.cloudsLayer(scene, cloudLit, soft, dt, animate);
@@ -119,52 +121,166 @@ export class SkyRenderer {
     }
   }
 
-  private sunOrMoon(scene: SkyScene, day: ReturnType<typeof daylight>, skyTop: RGB, soft: boolean) {
+  // Sun: wide faint glow, slow ray shimmer, warm halo and a bright core; warmer and
+  // larger near the horizon. Drawn before the clouds, so passing clouds cover it.
+  private sun(scene: SkyScene, soft: boolean) {
+    const p = sunPlacement(scene);
+    if (!p) return;
     const { ctx, w, h } = this;
     const m = Math.min(w, h);
-    const clear = (1 - scene.cloudCover / 100) ** 1.5 * (1 - scene.fog * 0.6);
-    if (day.sun != null) {
-      const x = w * (0.14 + 0.72 * day.sun), y = h * (0.56 - 0.42 * Math.sin(Math.PI * day.sun));
-      const warm = day.twilight;
-      const core: RGB = mixRGB([255, 244, 214], [255, 176, 110], warm);
-      const up = clamp01(day.light + warm);
-      // Glow dims gradually with cover; the disc is gone by ~85% cover and in rain, snow or fog.
-      const a = up * clear;
-      const disc = up * clamp01((0.85 - scene.cloudCover / 100) * 2.2)
-        * (1 - Math.min(1, scene.rain * 1.5)) * (1 - Math.min(1, scene.snow * 1.5)) * (1 - scene.fog);
-      if (a < 0.01 && disc < 0.01) return;
-      if (soft) {
-        const glow = ctx.createRadialGradient(x, y, 0, x, y, m * 0.42);
-        glow.addColorStop(0, css(core, 0.75 * a));
-        glow.addColorStop(0.12, css(core, 0.35 * a));
-        glow.addColorStop(1, css(core, 0));
-        ctx.fillStyle = glow;
-        ctx.fillRect(0, 0, w, h);
-        ctx.fillStyle = css([255, 252, 240], disc);
-        ctx.beginPath(); ctx.arc(x, y, m * 0.035, 0, Math.PI * 2); ctx.fill();
-      } else {
-        [[0.16, 0.12 * a], [0.1, 0.2 * a], [0.05, disc]].forEach(([r, alpha]) => {
-          ctx.fillStyle = css(core, alpha);
-          ctx.beginPath(); ctx.arc(x, y, m * r, 0, Math.PI * 2); ctx.fill();
-        });
+    const x = w * p.x, y = h * p.y;
+    const { low, thin, disc } = p;
+    const glowA = p.glow;
+    if (glowA < 0.01 && disc < 0.01) return;
+    const core = mixRGB([255, 247, 222], [255, 216, 160], low);
+    const halo = mixRGB([255, 228, 166], [255, 156, 84], low);
+    const glow = mixRGB([255, 238, 200], [255, 128, 70], low);
+    const R = m * 0.034 * (1 + 0.35 * low);
+    const t = this.t;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    if (soft) {
+      // Wide faint glow.
+      const wide = ctx.createRadialGradient(x, y, 0, x, y, m * (0.55 + 0.15 * low));
+      wide.addColorStop(0, css(glow, 0.3 * glowA));
+      wide.addColorStop(0.35, css(glow, 0.1 * glowA));
+      wide.addColorStop(1, css(glow, 0));
+      ctx.fillStyle = wide; ctx.fillRect(0, 0, w, h);
+      // Ray shimmer: thin tapered rays turning very slowly, each breathing on its own.
+      const rays = 16;
+      ctx.translate(x, y); ctx.rotate(t * 0.015);
+      for (let k = 0; k < rays; k++) {
+        const a = (k / rays) * Math.PI * 2 + (k % 2) * 0.09;
+        const breathe = 0.5 + 0.5 * Math.sin(t * 0.55 + k * 2.1);
+        const len = R * (5 + (k % 3) * 1.6) * (0.85 + 0.25 * breathe);
+        const alpha = 0.07 * disc * (1 - thin * 0.6) * (0.4 + 0.6 * breathe);
+        if (alpha < 0.004) continue;
+        const ray = ctx.createLinearGradient(0, 0, Math.cos(a) * len, Math.sin(a) * len);
+        ray.addColorStop(0, css(halo, alpha)); ray.addColorStop(1, css(halo, 0));
+        ctx.fillStyle = ray;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a - 0.05) * R * 0.8, Math.sin(a - 0.05) * R * 0.8);
+        ctx.lineTo(Math.cos(a) * len, Math.sin(a) * len);
+        ctx.lineTo(Math.cos(a + 0.05) * R * 0.8, Math.sin(a + 0.05) * R * 0.8);
+        ctx.closePath(); ctx.fill();
       }
-    } else if (day.light < 0.35) {
-      const a = (1 - day.light / 0.35) * clamp01(1 - scene.cloudCover / 85) * (1 - scene.fog * 0.7);
-      if (a < 0.02) return;
-      const x = w * 0.78, y = h * 0.16, r = m * 0.032;
-      if (soft) {
-        const glow = ctx.createRadialGradient(x, y, 0, x, y, r * 6);
-        glow.addColorStop(0, `rgba(220,230,255,${0.3 * a})`);
-        glow.addColorStop(1, 'rgba(220,230,255,0)');
-        ctx.fillStyle = glow; ctx.fillRect(x - r * 6, y - r * 6, r * 12, r * 12);
+      ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      // Warm halo, wider and softer under thin cloud.
+      const haloR = R * (3.2 + 2.5 * thin);
+      const ring = ctx.createRadialGradient(x, y, R * 0.6, x, y, haloR);
+      ring.addColorStop(0, css(halo, 0.5 * Math.max(disc, glowA * 0.6)));
+      ring.addColorStop(0.4, css(halo, 0.16 * Math.max(disc, glowA * 0.6)));
+      ring.addColorStop(1, css(halo, 0));
+      ctx.fillStyle = ring; ctx.fillRect(x - haloR, y - haloR, haloR * 2, haloR * 2);
+      // Bright core with a soft edge (softer under thin cloud).
+      const edge = R * (1.15 + 0.9 * thin);
+      const body = ctx.createRadialGradient(x, y, 0, x, y, edge);
+      body.addColorStop(0, css([255, 253, 240], disc));
+      body.addColorStop(R / edge * 0.85, css(core, disc));
+      body.addColorStop(1, css(core, 0));
+      ctx.fillStyle = body; ctx.fillRect(x - edge, y - edge, edge * 2, edge * 2);
+    } else {
+      // Papercut: flat halo rings, folded-paper rays and a layered disc.
+      ctx.globalCompositeOperation = 'source-over';
+      [[3.4, 0.1], [2.4, 0.16]].forEach(([r, a]) => {
+        ctx.fillStyle = css(halo, a * Math.max(glowA, disc * 0.8));
+        ctx.beginPath(); ctx.arc(x, y, R * r, 0, Math.PI * 2); ctx.fill();
+      });
+      const rays = 12;
+      ctx.fillStyle = css(halo, 0.42 * disc);
+      ctx.beginPath();
+      for (let k = 0; k < rays; k++) {
+        const a = (k / rays) * Math.PI * 2 + t * 0.03;
+        const len = R * ((k % 2 ? 1.75 : 2.05) + 0.08 * Math.sin(t * 0.7 + k));
+        ctx.moveTo(x + Math.cos(a - 0.14) * R * 1.2, y + Math.sin(a - 0.14) * R * 1.2);
+        ctx.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len);
+        ctx.lineTo(x + Math.cos(a + 0.14) * R * 1.2, y + Math.sin(a + 0.14) * R * 1.2);
+        ctx.closePath();
       }
-      ctx.fillStyle = `rgba(244,240,224,${a})`;
-      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-      if (!soft) {   // crescent: cut with the sky color
-        ctx.fillStyle = css(skyTop, a);
-        ctx.beginPath(); ctx.arc(x + r * 0.45, y - r * 0.2, r * 0.9, 0, Math.PI * 2); ctx.fill();
+      ctx.fill();
+      ctx.fillStyle = css(mixRGB(halo, core, 0.5), disc);
+      ctx.beginPath(); ctx.arc(x, y, R * 1.25, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = css(core, disc);
+      ctx.beginPath(); ctx.arc(x - R * 0.12, y - R * 0.12, R * 0.95, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // Moon: real phase (lit fraction, waxing/waning) with a soft terminator and faint
+  // earthshine, placed by its elevation and azimuth; only drawn while it is up.
+  private moon(scene: SkyScene, light: number, soft: boolean) {
+    const moon = scene.moon;
+    if (!moon) return;
+    const { ctx, w, h } = this;
+    const m = Math.min(w, h);
+    const rise = clamp01(moon.elevation / 3);                 // fade in over the first few degrees
+    const clear = clamp01(1 - scene.cloudCover / 90) * (1 - scene.fog * 0.8) * (1 - Math.min(1, scene.rain + scene.snow));
+    const daytime = 0.4 + 0.6 * (1 - light);                  // a pale moon in daylight
+    const a = rise * clear * daytime;
+    if (a < 0.02) return;
+    const place = moonPlacement(moon);
+    const x = w * place.x, y = h * place.y;
+    const r = m * 0.032;
+    if (soft && light < 0.6) {
+      const g = ctx.createRadialGradient(x, y, r * 0.8, x, y, r * 6);
+      g.addColorStop(0, `rgba(214,224,255,${0.22 * a * moon.fraction * (1 - light)})`);
+      g.addColorStop(1, 'rgba(214,224,255,0)');
+      ctx.fillStyle = g; ctx.fillRect(x - r * 6, y - r * 6, r * 12, r * 12);
+    }
+    const img = this.moonSprite(moon, r, soft);
+    ctx.globalAlpha = a;
+    ctx.drawImage(img, x - r - 1, y - r - 1, r * 2 + 2, r * 2 + 2);
+    ctx.globalAlpha = 1;
+  }
+
+  private moonCache: { key: string; canvas: HTMLCanvasElement } | null = null;
+
+  private moonSprite(moon: MoonState, r: number, soft: boolean) {
+    const key = `${Math.round(moon.angle)}:${moon.waxing}:${Math.round(r * this.dpr)}:${soft}`;
+    if (this.moonCache?.key === key) return this.moonCache.canvas;
+    const canvas = this.moonCache?.canvas ?? document.createElement('canvas');
+    const R = Math.max(4, Math.round(r * this.dpr));
+    const size = R * 2 + 2;
+    canvas.width = size; canvas.height = size;
+    const c = canvas.getContext('2d')!;
+    const img = c.createImageData(size, size);
+    const i = moon.angle * Math.PI / 180;
+    const side = moon.waxing ? 1 : -1;                     // waxing: lit on the right (northern sky)
+    const L = [Math.sin(i) * side, 0, Math.cos(i)];
+    // A few soft darker patches: invented "seas", not a map of the real Moon.
+    const seas = [[-0.3, -0.25, 0.32], [0.22, -0.32, 0.22], [0.1, 0.18, 0.3], [-0.38, 0.3, 0.18]];
+    for (let py = 0; py < size; py++) {
+      for (let px = 0; px < size; px++) {
+        const nx = (px + 0.5 - size / 2) / R, ny = (py + 0.5 - size / 2) / R;
+        const d2 = nx * nx + ny * ny;
+        if (d2 > 1.08) continue;
+        const edge = clamp01((1 - Math.sqrt(d2)) * R + 0.5);           // antialiased limb
+        const nz = Math.sqrt(Math.max(0, 1 - d2));
+        const dot = nx * L[0] + nz * L[2];
+        let lit: number, rgb: RGB, dark: RGB, earth: number;
+        if (soft) {
+          lit = clamp01((dot + 0.06) / 0.16); lit = lit * lit * (3 - 2 * lit);   // soft terminator
+          let sea = 0;
+          for (const [sx, sy, sr] of seas) sea += Math.exp(-((nx - sx) ** 2 + (ny - sy) ** 2) / (sr * sr)) * 0.11;
+          const shade = (0.84 + 0.16 * nz) * (1 - sea);                // limb darkening
+          rgb = [246 * shade, 242 * shade, 226 * shade];
+          dark = [92, 104, 132]; earth = 0.2;
+        } else {
+          lit = clamp01((dot + 0.015) / 0.03);                          // crisp paper edge
+          const crater = seas.some(([sx, sy, sr]) => (nx - sx) ** 2 + (ny - sy) ** 2 < (sr * 0.55) ** 2);
+          rgb = crater ? [232, 220, 186] : [252, 242, 208];
+          dark = [74, 82, 120]; earth = 0.34;
+        }
+        const o = (py * size + px) * 4;
+        img.data[o] = lerp(dark[0], rgb[0], lit);
+        img.data[o + 1] = lerp(dark[1], rgb[1], lit);
+        img.data[o + 2] = lerp(dark[2], rgb[2], lit);
+        img.data[o + 3] = 255 * edge * lerp(earth, 1, lit);              // faint earthshine on the dark side
       }
     }
+    c.putImageData(img, 0, 0);
+    this.moonCache = { key, canvas };
+    return canvas;
   }
 
   private cloudColor(scene: SkyScene, light: number, twilight: number, g: number): RGB {
