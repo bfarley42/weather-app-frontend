@@ -11,7 +11,8 @@ test('sky category estimates match the existing mapping', () => {
   }
 });
 test('missing and unknown codes stay missing', () => {
-  for (const code of [null, '', 'VV', 'UNKNOWN']) assert.equal(estimatedCloudCover(code), null);
+  for (const code of [null, '', 'UNKNOWN']) assert.equal(estimatedCloudCover(code), null);
+  assert.equal(estimatedCloudCover('VV'), 100);
 });
 test('missing sky does not become 50 percent or clear skies', () => {
   const result = historicalCloudSummary(rows(['OVC', null, 'UNKNOWN', 'CLR']));
@@ -21,7 +22,7 @@ test('missing sky does not become 50 percent or clear skies', () => {
   assert.equal(result.overcastHours, 1);
 });
 test('all missing records and empty days have no average', () => {
-  assert.equal(historicalCloudSummary(rows([null, 'VV'])).avgCloudCover, null);
+  assert.equal(historicalCloudSummary(rows([null, 'UNKNOWN'])).avgCloudCover, null);
   assert.equal(historicalCloudSummary([]).avgCloudCover, null);
 });
 test('original breakdown thresholds are preserved for known codes', () => {

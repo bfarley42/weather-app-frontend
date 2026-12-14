@@ -10,7 +10,7 @@ export function historicalCondition(sky: string | null, wx: string | null) {
   const phenomena: [string, string][] = [['TS','Thunderstorm'],['FZRA','Freezing Rain'],['FZDZ','Freezing Drizzle'],['PL','Ice Pellets'],['SG','Snow Grains'],['+SN','Heavy Snow'],['-SN','Light Snow'],['SN','Snow'],['GR','Hail'],['GS','Small Hail'],['+RA','Heavy Rain'],['-RA','Light Rain'],['RA','Rain'],['DZ','Drizzle'],['UP','Unknown Precipitation'],['FG','Fog'],['BR','Mist'],['HZ','Haze']];
   for (const [token, label] of phenomena) if (code.includes(token)) return label;
   if (code) return 'Unknown';
-  return ({CLR:'Clear',SKC:'Clear',FEW:'Mostly Clear',SCT:'Partly Cloudy',BKN:'Mostly Cloudy',OVC:'Overcast'} as Record<string,string>)[sky?.trim().toUpperCase() ?? ''] ?? 'Unknown';
+  return ({CLR:'Clear',SKC:'Clear',FEW:'Mostly Clear',SCT:'Partly Cloudy',BKN:'Mostly Cloudy',OVC:'Overcast',VV:'Overcast'} as Record<string,string>)[sky?.trim().toUpperCase() ?? ''] ?? 'Unknown';
 }
 export function parseConditions(data: unknown, date: string): ConditionObservation[] {
   if (!Array.isArray(data)) throw new Error('Invalid historical observations');

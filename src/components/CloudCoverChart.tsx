@@ -10,6 +10,7 @@ import ReactECharts from 'echarts-for-react';
 import * as echarts from 'echarts';
 import { estimatedCloudCover } from '../utils/historicalCloudCover';
 import { observationClock } from '../utils/observationClock';
+import { windowIndexRange, WINDOW_END_HOUR } from '../utils/skyWindow';
 
 interface HourlyData {
   ts_local: string;
@@ -25,6 +26,8 @@ interface CloudCoverChartProps {
   showTodayOnly?: boolean;
   filterDate?: string;
   timezone?: string;
+  windowDate?: string | null;
+  windowEnd?: number;
 }
 
 export default function CloudCoverChart({
@@ -33,6 +36,8 @@ export default function CloudCoverChart({
   showTodayOnly = false,
   filterDate,
   timezone,
+  windowDate,
+  windowEnd = WINDOW_END_HOUR,
 }: CloudCoverChartProps) {
   const chartRef = useRef<ReactECharts | null>(null);
   const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768);
@@ -77,7 +82,8 @@ export default function CloudCoverChart({
       case 'FEW': return 18;
       case 'SCT': return 44;
       case 'BKN': return 75;
-      case 'OVC': return 100;
+      case 'OVC':
+      case 'VV': return 100;
       default: return 50;
     }
   };
@@ -167,6 +173,7 @@ export default function CloudCoverChart({
   };
 
   const barColors = chartData.map(d => d.value == null ? 'transparent' : getBarColor(d.value));
+  const windowRange = windowDate ? windowIndexRange(chartData.map(d => d.timestamp), windowDate, windowEnd) : null;
 
   const option: echarts.EChartsOption = {
     backgroundColor: 'transparent',
@@ -272,6 +279,13 @@ export default function CloudCoverChart({
             opacity: 0.8
           }
         },
+        // Shade the 8 AM-6 PM window the tile and headline cover.
+        markArea: windowRange ? {
+          silent: true,
+          itemStyle: { color: darkMode ? 'rgba(148, 163, 184, 0.12)' : 'rgba(59, 130, 246, 0.07)' },
+          label: { show: true, position: 'top', formatter: '8–6', fontSize: 10, color: darkMode ? '#94a3b8' : '#64748b' },
+          data: [[{ xAxis: windowRange[0] }, { xAxis: windowRange[1] }]],
+        } : undefined,
         // Mark line for midnight divider
         markLine: (!filterDate && !showTodayOnly && midnightIndex > 0) ? {
           silent: true,

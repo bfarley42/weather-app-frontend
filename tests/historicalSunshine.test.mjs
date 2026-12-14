@@ -20,7 +20,7 @@ test('night observations contribute no sunshine or covered daylight', () => {
   assert.deepEqual(result.buckets.map(b => b.estimatedHours), [0, 0]);
 });
 test('missing and unknown sky are excluded, not treated as sunshine or darkness', () => {
-  const result = historicalSunshine([row(9, null), row(10, 'VV'), row(11)], day);
+  const result = historicalSunshine([row(9, null), row(10, 'UNKNOWN'), row(11)], day);
   assert.equal(result.estimatedHours, 1);
   assert.equal(result.coveredDaylightHours, 1);
   assert.equal(result.estimatedPct, 100);

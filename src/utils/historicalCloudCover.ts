@@ -1,5 +1,5 @@
-// Category-derived estimates matching api/day_summary.py SKY_FACTORS.
-const skyPercentages: Record<string, number> = { CLR: 0, SKC: 0, FEW: 18, SCT: 44, BKN: 75, OVC: 100 };
+// Category-derived estimates matching api/daytime_condition.py COVER.
+const skyPercentages: Record<string, number> = { CLR: 0, SKC: 0, NCD: 0, NSC: 0, FEW: 18, SCT: 44, BKN: 75, OVC: 100, VV: 100 };
 
 export function estimatedCloudCover(code: string | null): number | null {
   return code ? skyPercentages[code.toUpperCase()] ?? null : null;

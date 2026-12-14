@@ -12,6 +12,7 @@ import SunshineChart from './SunshineChart';
 import { API_URL } from '../config';
 import { fetchHistoricalDay, type HistoricalDay } from '../api/historicalDay';
 import { historicalSunshine, type HistoricalSunshine } from '../utils/historicalSunshine';
+import { withTotalSky, WINDOW_END_HOUR } from '../utils/skyWindow';
 import './SunshineModal.css';
 import { FaSun } from "react-icons/fa6";
 import { IoMdInformationCircleOutline } from "react-icons/io";
@@ -37,6 +38,11 @@ interface SunshineModalProps {
   } | null;
   filterDate?: string;  // NEW - optional date like "2026-02-08"
   historicalDay?: HistoricalDay;
+  // The tile's 8 AM-6 PM window: its station-local date, end hour, values and wording.
+  windowDate?: string | null;
+  windowEnd?: number;
+  windowStats?: { sunshineHours: number | null; sunshinePct: number | null; daylightHours: number | null } | null;
+  windowLabel?: string;
 }
 
 export default function SunshineModal({
@@ -48,6 +54,10 @@ export default function SunshineModal({
   sunTimes,
   filterDate,
   historicalDay,
+  windowDate,
+  windowEnd = WINDOW_END_HOUR,
+  windowStats,
+  windowLabel,
 }: SunshineModalProps) {
   const [hourlyData, setHourlyData] = useState<HourlyData[]>([]);
   const [loading, setLoading] = useState(true);
@@ -80,11 +90,11 @@ export default function SunshineModal({
           throw new Error(`Failed to fetch data: ${response.status}`);
         }
 
-        const data = await response.json();
+        const data = withTotalSky<HourlyData>(await response.json());
         if (filterDate) {
           const day = historicalDay ?? await fetchHistoricalDay(stationId, filterDate);
           if (day.station_id !== stationId || day.local_date !== filterDate) throw new Error('Sunshine summary does not match the selected station and date');
-          const estimate = historicalSunshine(data, day);
+          const estimate = historicalSunshine(data, day, windowDate ? { windowEnd } : undefined);
           if (!controller.signal.aborted) {
             setHistoricalEstimate(estimate);
             setHistoricalContext(day);
@@ -101,7 +111,7 @@ export default function SunshineModal({
 
     fetchData();
     return () => controller.abort();
-  }, [isOpen, stationId, filterDate, historicalDay, attempt]);
+  }, [isOpen, stationId, filterDate, historicalDay, attempt, windowDate, windowEnd]);
 
   // Handle escape key
   useEffect(() => {
@@ -168,7 +178,8 @@ export default function SunshineModal({
         case 'FEW': return 0.90;
         case 'SCT': return 0.55;
         case 'BKN': return 0.25;
-        case 'OVC': return 0.05;
+        case 'OVC':
+        case 'VV': return 0.05;
         default: return 0.5;
       }
     };
@@ -216,7 +227,15 @@ export default function SunshineModal({
     };
   };
 
-  const summary = filterDate && historicalEstimate ? {
+  // With a window (as the tile), the headline is the tile's value.
+  const summary = windowStats ? {
+    sunshineHours: windowStats.sunshineHours == null ? null : Number(windowStats.sunshineHours.toFixed(1)),
+    sunshinePct: windowStats.sunshinePct == null ? null : Math.round(windowStats.sunshinePct),
+    daylightHours: (() => {
+      const hours = windowStats.daylightHours ?? historicalEstimate?.coveredDaylightHours ?? null;
+      return hours == null ? '--' : Number(hours.toFixed(1));
+    })(),
+  } : filterDate && historicalEstimate ? {
     sunshineHours: historicalEstimate.estimatedHours == null ? null : Number(historicalEstimate.estimatedHours.toFixed(2)),
     sunshinePct: historicalEstimate.estimatedPct == null ? null : Number(historicalEstimate.estimatedPct.toFixed(1)),
     daylightHours: Number(historicalEstimate.daylightHours.toFixed(2)),
@@ -275,7 +294,9 @@ export default function SunshineModal({
                 <div className="sunshine-stat-secondary">
                   <span className="sunshine-pct">{summary.sunshinePct ?? '--'}%</span>
 <span className="sunshine-pct-label">
-  {filterDate && historicalEstimate
+  {windowStats
+    ? `of ${summary.daylightHours} daylight hours with known sky, ${windowLabel ?? '8 AM to 6 PM'}`
+    : filterDate && historicalEstimate
     ? `of ${historicalEstimate.coveredDaylightHours.toFixed(2)} hours with known sky cover`
     : `of ${summary.daylightHours} daylight hours`}
   {filterDate && <><br />About estimate </>}
@@ -286,8 +307,8 @@ export default function SunshineModal({
   > 
     <span aria-hidden="true"><IoMdInformationCircleOutline /></span>
     <span className="sunshine-tooltip" role="tooltip">
-      Sunshine hours and % sunshine are modeled from METAR sky cover and weather 
-      codes (wx_codes) during daylight (sunrise to sunset). 
+      Sunshine hours and % sunshine are modeled from METAR sky cover (the most-covered
+      layer) and weather codes (wx_codes) during daylight{windowStats ? ' between 8 AM and 6 PM (the shaded bars)' : ' (sunrise to sunset)'}. 
       These are estimates and may differ from instrument-measured sunshine duration.
       {filterDate && ' Partial daylight is weighted; unknown sky is excluded. Gray night bars are display markers, not sunshine. This proxy is uncalibrated.'}
     </span>
@@ -297,7 +318,7 @@ export default function SunshineModal({
               </div>
 
               {filterDate && historicalEstimate && historicalContext && <p className="sunshine-subtitle" role="status">
-                Astronomical daylight: {summary.daylightHours} hours.
+                Astronomical daylight: {historicalEstimate.daylightHours.toFixed(2)} hours.
                 {' Sunrise '}{new Intl.DateTimeFormat('en-US', { timeZone: historicalContext.timezone, hour: 'numeric', minute: '2-digit' }).format(new Date(historicalContext.sunrise!))}
                 {'; sunset '}{new Intl.DateTimeFormat('en-US', { timeZone: historicalContext.timezone, hour: 'numeric', minute: '2-digit' }).format(new Date(historicalContext.sunset!))}.
                 {' Sky/weather estimate, not measured sunshine. Missing sky is excluded; observation completeness is not guaranteed.'}
@@ -313,6 +334,8 @@ export default function SunshineModal({
                 historicalEstimate={filterDate ? historicalEstimate : null}
                 filterDate={filterDate}
                 timezone={historicalContext?.timezone}
+                windowDate={windowDate}
+                windowEnd={windowEnd}
               />
 
               {/* Toggle */}

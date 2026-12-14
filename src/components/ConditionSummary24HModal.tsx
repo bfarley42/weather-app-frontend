@@ -13,6 +13,7 @@ import { createPortal } from 'react-dom';
 import { Droplets, Wind, Thermometer } from 'lucide-react';
 import MetarModal from './MetarModal';
 import { API_URL } from '../config';
+import { withTotalSky } from '../utils/skyWindow';
 import './ConditionSummary24HModal.css';
 import type { HistoricalDay } from '../api/historicalDay';
 import { getWeatherIcon } from '../utils/weatherIcons';
@@ -257,7 +258,9 @@ export default function ConditionHistoryModal({
           throw new Error(`Failed to fetch data: ${response.status}`);
         }
 
-        const data = await response.json();
+        // Label each hour by total cover (the most-covered layer), as the day's condition does.
+        const raw = await response.json();
+        const data = Array.isArray(raw) ? withTotalSky(raw) : raw;
         const rows = date ? parseConditions(data, date) : data;
         if (!controller.signal.aborted) setHourlyData(rows);
       } catch (err) {

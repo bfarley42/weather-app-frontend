@@ -10,7 +10,8 @@ import HourlyChartModal from './HourlyChartModal';
 import ConditionHistoryModal from './ConditionHistoryModal';
 import ConditionSummary24HModal from './ConditionSummary24HModal';
 import { getWeatherIcon, getHistoricalConditionIcon } from '../utils/weatherIcons';
-import { parseDaytimeCondition, daytimeSecondary, daytimeWindowTitle } from '../utils/daytimeCondition';
+import { parseDaytimeCondition, daytimeSecondary } from '../utils/daytimeCondition';
+import { windowPhrase } from '../utils/skyWindow';
 import SunshineModal from './SunshineModal';
 import CloudCoverModal from './CloudCoverModal';
 import HourlyPrecipModal from './HourlyPrecipModal';
@@ -90,6 +91,8 @@ interface Last24hStats {
   condition_hours: number | null;
   observation_count: number;
   avg_dewpoint_f: number | null;
+  daytime_condition?: unknown;  // Latest 8 AM-6 PM window: today's so far, else yesterday's
+  condition_date?: string | null;  // Station-local date of that window
 
 }
 
@@ -139,6 +142,7 @@ interface StationSummary {
   sun_times: SunTimes | null;
   daily_history?: DailyHistoryPoint[];  // Optional with ?
   normal_snow_7day?: number | null;
+  local_date?: string;       // Station-local today
   today_daytime?: unknown;   // Today's 8 AM-6 PM condition and window cloud/sunshine so far
 }
 
@@ -587,16 +591,25 @@ export default function StationSummaryCard({
   // Today's window has any sky reports they fall back to the rolling 24 hours.
   const pastDaytime = historicalDay ? parseDaytimeCondition(historicalDay.daytime_condition) : null;
   const todayDaytime = historicalDay ? null : parseDaytimeCondition(summary?.today_daytime);
-  const windowTiles = !!historicalDay || todayDaytime?.cloud_cover_pct != null;
-  const tileDaytime = historicalDay ? pastDaytime : todayDaytime;
+  // Today: the latest window, as the 24-hour condition uses (yesterday's before today's has sky).
+  const latestDaytime = historicalDay ? null : parseDaytimeCondition(summary?.last_24h?.daytime_condition);
+  const todayTileDaytime = latestDaytime?.cloud_cover_pct != null ? latestDaytime
+    : todayDaytime?.cloud_cover_pct != null ? todayDaytime : null;
+  const windowTiles = !!historicalDay || todayTileDaytime != null;
+  const tileDaytime = historicalDay ? pastDaytime : todayTileDaytime;
+  const tileDate = historicalDay ? historicalDay.local_date
+    : (todayTileDaytime === latestDaytime ? summary?.last_24h?.condition_date : summary?.local_date) ?? null;
+  const tileIsYesterday = !historicalDay && !!tileDate && !!summary?.local_date && tileDate !== summary.local_date;
+  const tileWindowEnd = tileDaytime?.window_end_hour ?? 18;
+  const tileWindowLabel = windowPhrase(tileWindowEnd, !!tileDaytime?.partial, tileIsYesterday);
   const sunshineStats = historicalDay ? {
     sunshineHours: historicalDay.estimated_sunshine_hours,
     sunshinePct: historicalDay.estimated_sunshine_pct,
     cloudCoverPct: historicalDay.cloud_cover_pct,
-  } : windowTiles && todayDaytime ? {
-    sunshineHours: todayDaytime.sunshine_hours,
-    sunshinePct: todayDaytime.sunshine_pct,
-    cloudCoverPct: todayDaytime.cloud_cover_pct,
+  } : windowTiles && todayTileDaytime ? {
+    sunshineHours: todayTileDaytime.sunshine_hours,
+    sunshinePct: todayTileDaytime.sunshine_pct,
+    cloudCoverPct: todayTileDaytime.cloud_cover_pct,
   } : summary?.hourly_history && summary?.sun_times
       ? calculateSunshineStats(summary.hourly_history, summary.sun_times)
       : null;
@@ -908,7 +921,7 @@ useEffect(() => {
 <div 
   className="stat-item-vertical clickable"
   onClick={() => setShowSunshineModal(true)}
-  title={windowTiles ? `${daytimeWindowTitle(tileDaytime, 'Estimated sunshine')}. Tap for the breakdown.` : 'View sunshine breakdown'}
+  title={windowTiles ? `Estimated sunshine, ${tileWindowLabel}. Tap for the breakdown.` : 'View sunshine breakdown'}
   data-historical-modal="sunshine"
 >
   <Sun size={18} className="stat-icon sunshine-icon" />
@@ -918,7 +931,7 @@ useEffect(() => {
       : '--'}
   </span>
   <span className="stat-label">
-    {windowTiles ? 'SUN 8–6' : sunshineStats ? `${sunshineStats.sunshinePct}% SUN` : 'SUNSHINE'}
+    {windowTiles ? tileIsYesterday ? 'SUN YDAY' : 'SUN 8–6' : sunshineStats ? `${sunshineStats.sunshinePct}% SUN` : 'SUNSHINE'}
   </span>
 </div>
 
@@ -927,13 +940,13 @@ useEffect(() => {
   className="stat-item-vertical clickable"
   onClick={() => setShowCloudCoverModal(true)}
   data-historical-modal="clouds"
-  title={windowTiles ? `${daytimeWindowTitle(tileDaytime, 'Average cloud cover')}. Tap for the breakdown.` : 'View cloud cover breakdown'}
+  title={windowTiles ? `Average cloud cover, ${tileWindowLabel}. Tap for the breakdown.` : 'View cloud cover breakdown'}
 >
   <Cloud size={18} className="stat-icon cloud-icon" />
   <span className="stat-value">
     {sunshineStats?.cloudCoverPct != null ? `${Math.round(sunshineStats.cloudCoverPct)}%` : '--'}
   </span>
-  <span className="stat-label">{windowTiles ? 'CLOUDS 8–6' : 'CLOUDS'}</span>
+  <span className="stat-label">{windowTiles ? tileIsYesterday ? 'CLOUDS YDAY' : 'CLOUDS 8–6' : 'CLOUDS'}</span>
 </div>
 
   {/* 4. Avg Wind */}
@@ -1645,6 +1658,14 @@ useEffect(() => {
       sunTimes={summary.sun_times}
       filterDate={historicalDay?.local_date}
       historicalDay={historicalDay}
+      windowDate={windowTiles ? tileDate : null}
+      windowEnd={tileWindowEnd}
+      windowLabel={tileWindowLabel}
+      windowStats={windowTiles && sunshineStats ? {
+        sunshineHours: sunshineStats.sunshineHours ?? null,
+        sunshinePct: sunshineStats.sunshinePct ?? null,
+        daylightHours: tileDaytime?.sunshine_daylight_hours ?? null,
+      } : null}
     />
 
     {/* Cloud Cover Modal */}
@@ -1656,6 +1677,10 @@ useEffect(() => {
       onClose={() => setShowCloudCoverModal(false)}
       filterDate={historicalDay?.local_date}
       timezone={historicalDay?.timezone}
+      windowDate={windowTiles ? tileDate : null}
+      windowEnd={tileWindowEnd}
+      windowLabel={tileWindowLabel}
+      windowCloudPct={windowTiles ? sunshineStats?.cloudCoverPct ?? null : null}
     />
 
     {/* Wind Modal */}

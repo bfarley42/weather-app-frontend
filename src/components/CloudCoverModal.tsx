@@ -12,6 +12,7 @@ import { Cloud } from 'lucide-react';
 import CloudCoverChart from './CloudCoverChart';
 import { API_URL } from '../config';
 import { historicalCloudSummary } from '../utils/historicalCloudCover';
+import { withTotalSky, windowCloudBreakdown, WINDOW_END_HOUR } from '../utils/skyWindow';
 import './CloudCoverModal.css';
 
 interface HourlyData {
@@ -30,6 +31,11 @@ interface CloudCoverModalProps {
   onClose: () => void;
   filterDate?: string;  // NEW - optional date like "2026-02-08"
   timezone?: string;
+  // The tile's 8 AM-6 PM window: its station-local date, end hour, value and wording.
+  windowDate?: string | null;
+  windowEnd?: number;
+  windowCloudPct?: number | null;
+  windowLabel?: string;
 }
 
 export default function CloudCoverModal({
@@ -40,6 +46,10 @@ export default function CloudCoverModal({
   onClose,
   filterDate,
   timezone,
+  windowDate,
+  windowEnd = WINDOW_END_HOUR,
+  windowCloudPct,
+  windowLabel,
 }: CloudCoverModalProps) {
   const [hourlyData, setHourlyData] = useState<HourlyData[]>([]);
   const [loading, setLoading] = useState(true);
@@ -74,7 +84,7 @@ export default function CloudCoverModal({
           (hour.skyc1 != null && typeof hour.skyc1 !== 'string')))) {
           throw new Error('Hourly observations do not match the selected date or sky format');
         }
-        if (!controller.signal.aborted) setHourlyData(data);
+        if (!controller.signal.aborted) setHourlyData(withTotalSky(data));
       } catch (err) {
         if (controller.signal.aborted) return;
         setError(err instanceof Error ? err.message : 'Failed to load data');
@@ -138,7 +148,8 @@ export default function CloudCoverModal({
         case 'FEW': return 18;
         case 'SCT': return 44;
         case 'BKN': return 75;
-        case 'OVC': return 100;
+        case 'OVC':
+        case 'VV': return 100;
         default: return 50;
       }
     };
@@ -165,8 +176,15 @@ export default function CloudCoverModal({
     };
   };
 
-  const historicalSummary = filterDate ? historicalCloudSummary(filteredData) : null;
-  const summary = historicalSummary ?? calculateSummary(filteredData);
+  // With a window (as the tile), the headline is the tile's value and the counts are its hours.
+  const windowSummary = windowDate ? windowCloudBreakdown(hourlyData, windowDate, windowEnd) : null;
+  const historicalSummary = filterDate && !windowSummary ? historicalCloudSummary(filteredData) : null;
+  const summary = windowSummary ? {
+    avgCloudCover: windowCloudPct != null ? Math.round(windowCloudPct) : windowSummary.average,
+    clearHours: windowSummary.sunnyHours,
+    cloudyHours: windowSummary.partlyHours,
+    overcastHours: windowSummary.cloudyHours,
+  } : historicalSummary ?? calculateSummary(filteredData);
 
   const modalContent = (
     <div 
@@ -219,12 +237,12 @@ export default function CloudCoverModal({
                   <span className="cloudcover-pct-symbol">%</span>
                 </div>
                 <div className="cloudcover-stat-secondary">
-                  <span className="cloudcover-label">{filterDate ? 'estimated average cloud cover' : 'average cloud cover'}</span>
+                  <span className="cloudcover-label">{windowSummary ? `average cloud cover, ${windowLabel ?? '8 AM to 6 PM'}` : filterDate ? 'estimated average cloud cover' : 'average cloud cover'}</span>
                 </div>
                 <div className="cloudcover-breakdown">
                   <div className="breakdown-item">
                     <span className="breakdown-value">{summary.clearHours}</span>
-                    <span className="breakdown-label">clear hrs</span>
+                    <span className="breakdown-label">{windowSummary ? 'sunny hrs' : 'clear hrs'}</span>
                   </div>
                   <div className="breakdown-divider" />
                   <div className="breakdown-item">
@@ -234,10 +252,15 @@ export default function CloudCoverModal({
                   <div className="breakdown-divider" />
                   <div className="breakdown-item">
                     <span className="breakdown-value">{summary.overcastHours}</span>
-                    <span className="breakdown-label">overcast</span>
+                    <span className="breakdown-label">{windowSummary ? 'cloudy hrs' : 'overcast'}</span>
                   </div>
                 </div>
               </div>
+
+              {windowSummary && <p className="cloudcover-subtitle" role="status">
+                Total cover (the most-covered cloud layer) for {windowSummary.hours} hours with known sky, {windowLabel ?? '8 AM to 6 PM'}.
+                {' Sunny counts 0–31% (sunny or mostly sunny), partly cloudy 32–69%, cloudy 70% and up. The shaded bars are that window.'}
+              </p>}
 
               {historicalSummary && <p className="cloudcover-subtitle" role="status">
                 Estimated from sky categories; {historicalSummary.observedCount}/{filteredData.length} hourly records have known sky cover.
@@ -251,6 +274,8 @@ export default function CloudCoverModal({
                 showTodayOnly={showTodayOnly}
                 filterDate={filterDate}
                 timezone={timezone}
+                windowDate={windowDate}
+                windowEnd={windowEnd}
               />
 
               {/* Toggle */}

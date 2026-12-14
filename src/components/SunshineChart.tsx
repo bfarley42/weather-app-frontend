@@ -10,6 +10,7 @@ import ReactECharts from 'echarts-for-react';
 import * as echarts from 'echarts';
 import type { HistoricalSunshine } from '../utils/historicalSunshine';
 import { observationClock } from '../utils/observationClock';
+import { windowIndexRange, WINDOW_END_HOUR } from '../utils/skyWindow';
 // import { FaSun, FaRegMoon  } from "react-icons/fa6";
 
 
@@ -33,6 +34,8 @@ interface SunshineChartProps {
   historicalEstimate?: HistoricalSunshine | null;
   filterDate?: string;
   timezone?: string;
+  windowDate?: string | null;
+  windowEnd?: number;
 }
 
 export default function SunshineChart({
@@ -43,6 +46,8 @@ export default function SunshineChart({
   historicalEstimate,
   filterDate,
   timezone,
+  windowDate,
+  windowEnd = WINDOW_END_HOUR,
 }: SunshineChartProps) {
   const chartRef = useRef<ReactECharts | null>(null);
   const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768);
@@ -103,7 +108,8 @@ export default function SunshineChart({
       case 'FEW': return 0.90;
       case 'SCT': return 0.55;
       case 'BKN': return 0.25;
-      case 'OVC': return 0.05;
+      case 'OVC':
+      case 'VV': return 0.05;
       default: return 0.5;
     }
   };
@@ -193,6 +199,8 @@ export default function SunshineChart({
       wxCode: hour.wxcodes,
     };
   });
+
+  const windowRange = windowDate ? windowIndexRange(chartData.map(d => d.timestamp), windowDate, windowEnd) : null;
 
   // Format hour labels
   const formatHourLabel = (date: Date): string => {
@@ -348,6 +356,13 @@ export default function SunshineChart({
             opacity: 0.8
           }
         },
+        // Shade the 8 AM-6 PM window the tile and headline cover.
+        markArea: windowRange ? {
+          silent: true,
+          itemStyle: { color: darkMode ? 'rgba(251, 191, 36, 0.10)' : 'rgba(245, 158, 11, 0.08)' },
+          label: { show: true, position: 'top', formatter: '8–6', fontSize: 10, color: darkMode ? '#94a3b8' : '#64748b' },
+          data: [[{ xAxis: windowRange[0] }, { xAxis: windowRange[1] }]],
+        } : undefined,
         // Mark line for midnight divider (only if showing 24h and midnight exists)
         markLine: (!filterDate && !showTodayOnly && midnightIndex > 0) ? {
           silent: true,

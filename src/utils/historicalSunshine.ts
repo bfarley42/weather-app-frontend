@@ -1,4 +1,5 @@
 import type { HistoricalDay } from '../api/historicalDay';
+import { inDaytimeWindow, WINDOW_END_HOUR } from './skyWindow.ts';
 
 export interface SunshineObservation {
   ts_local: string;
@@ -6,7 +7,8 @@ export interface SunshineObservation {
   wxcodes: string | null;
 }
 
-const factors: Record<string, number> = { CLR: 1, SKC: 1, FEW: 0.9, SCT: 0.55, BKN: 0.25, OVC: 0.05 };
+// Matches api/daytime_condition.py COVER (VV, an obscured sky, counts as overcast).
+const factors: Record<string, number> = { CLR: 1, SKC: 1, NCD: 1, NSC: 1, FEW: 0.9, SCT: 0.55, BKN: 0.25, OVC: 0.05, VV: 0.05 };
 // Preserve the existing backend proxy coefficients and weather-code precedence.
 export function sunshineAttenuation(code: string | null) {
   const wx = (code || '').toLowerCase();
@@ -35,7 +37,9 @@ function wallClockInstant(timestamp: string, timezone: string) {
   throw new Error('Observation clock hour cannot be resolved in the station timezone');
 }
 
-export function historicalSunshine(rows: unknown, day: HistoricalDay) {
+// window: totals cover only the 8 AM-6 PM buckets before windowEnd (the tiles' window);
+// without it they cover the whole day. Buckets outside the window keep their per-hour values.
+export function historicalSunshine(rows: unknown, day: HistoricalDay, window?: { windowEnd?: number }) {
   const rise = Date.parse(day.sunrise || '');
   const setting = Date.parse(day.sunset || '');
   if (!Number.isFinite(rise) || !Number.isFinite(setting) || setting <= rise ||
@@ -65,11 +69,13 @@ export function historicalSunshine(rows: unknown, day: HistoricalDay) {
     return {
       timestamp: row.ts_local, sky, wx, daylightHours: duplicate ? 0 : daylight,
       isDaylight: daylight > 0, factor,
+      inWindow: !window || inDaytimeWindow(row.ts_local, day.local_date, window.windowEnd ?? WINDOW_END_HOUR),
       estimatedHours: duplicate || !daylight ? 0 : factor == null ? null : daylight * factor,
     };
   }).sort((a, b) => a.timestamp.localeCompare(b.timestamp));
-  const covered = buckets.reduce((sum, bucket) => sum + (bucket.factor == null ? 0 : bucket.daylightHours), 0);
-  const total = buckets.reduce((sum, bucket) => sum + (bucket.estimatedHours ?? 0), 0);
+  const counted = buckets.filter(bucket => bucket.inWindow);
+  const covered = counted.reduce((sum, bucket) => sum + (bucket.factor == null ? 0 : bucket.daylightHours), 0);
+  const total = counted.reduce((sum, bucket) => sum + (bucket.estimatedHours ?? 0), 0);
   return {
     buckets, daylightHours: (setting - rise) / 3600000, coveredDaylightHours: covered,
     estimatedHours: covered ? total : null, estimatedPct: covered ? total / covered * 100 : null,
