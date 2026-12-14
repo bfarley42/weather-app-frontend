@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Cloud, Droplets, Snowflake, Wind } from 'lucide-react';
 import { fetchForecastDay, ForecastUnavailableError } from '../api/forecast';
 import { forecastIconCodes, type ForecastDayData } from '../utils/forecast';
@@ -9,6 +9,10 @@ import TemperatureBand from './TemperatureBand';
 import ForecastHourlyModal from './ForecastHourlyModal';
 import './StationSummaryCard.css';
 import './Forecast.css';
+import { afterPaint, skyFlag } from '../sky/flag';
+import type { ScrubSample } from '../sky/SkyLayer';
+
+const SkyLayer = lazy(() => import('../sky/SkyLayer'));
 
 const deg = (value: number | null) => (value != null ? `${Math.round(value)}°` : '--');
 
@@ -21,6 +25,11 @@ export function ForecastDayCard({ day, stationId, stationName, darkMode = false 
   darkMode?: boolean;
 }) {
   const [showHourly, setShowHourly] = useState(false);
+  // ?sky=1: the forecast day's sky (faded) loads after paint; the hero follows the scrubber.
+  const sky = skyFlag();
+  const [skyReady, setSkyReady] = useState(false);
+  const [scrub, setScrub] = useState<ScrubSample | null>(null);
+  useEffect(() => (sky.on ? afterPaint(() => setSkyReady(true)) : undefined), [sky.on]);
   const daytime = day.daytime_condition?.label ? day.daytime_condition : null;
   const codes = daytime ? { sky: daytime.sky_code, wx: daytime.wx_code } : forecastIconCodes(day.condition);
   const conditionLabel = daytime?.label ?? day.condition;
@@ -49,8 +58,9 @@ export function ForecastDayCard({ day, stationId, stationName, darkMode = false 
             <div className="current-temp clickable" role="button" tabIndex={0} title="View hourly forecast"
               onClick={() => setShowHourly(true)}
               onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setShowHourly(true); } }}>
-              {deg(day.high_f)}
+              {scrub?.tempF != null ? deg(scrub.tempF) : deg(day.high_f)}
             </div>
+            {scrub?.tempF != null && <div className="sky-scrub-time">at {scrub.label}</div>}
             <div className="feels-like" style={{ marginTop: 0, whiteSpace: 'pre' }}>H: {deg(day.high_f)}{'  '}L: {deg(day.low_f)}</div>
             <div className="feels-like">Feels like {feelsLike}</div>
           </div>
@@ -68,6 +78,10 @@ export function ForecastDayCard({ day, stationId, stationName, darkMode = false 
           </div>
         </div>
       </div>
+
+      {sky.on && skyReady && <Suspense fallback={null}>
+        <SkyLayer mode="forecast" stationId={stationId} date={day.date} condition={conditionLabel} style={sky.style} onScrub={setScrub} />
+      </Suspense>}
 
       <div className={`summary-card history-card ${darkMode ? 'dark' : ''}`}>
         <div className="section-label">FORECAST HIGH / LOW</div>

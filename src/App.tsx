@@ -4,6 +4,7 @@ import type { SelectedLocation } from './utils/locationSelection';
 import StationSearch from './components/StationSearch';
 import { API_URL } from './config';
 import './App.css';
+import { skyFlag } from './sky/flag';
 // Views load on demand: the landing page needs none of them, and the charts and map
 // (ECharts, Leaflet) are only for the search view. The Today card is prefetched
 // while the landing page is idle so selecting a station doesn't wait on it.
@@ -330,9 +331,12 @@ const handleDateRangeChange = (range: string) => {
     );
   }
 
+  // ?sky=1: animated sky behind the day view (dark glass cards); off = unchanged.
+  const sky = skyFlag().on;
+
   // Search and Chart views use normal app layout
   return (
-    <div className="app">
+    <div className={`app${sky && currentView === 'chart' ? ' sky-on' : ''}`}>
       {/* Video background */}
       <div className="app-video-bg">
         <video autoPlay muted loop playsInline>
@@ -362,7 +366,7 @@ const handleDateRangeChange = (range: string) => {
               <LocationWeatherCard
                 key={selectedStation.station_id}
                 station={selectedStation}
-                darkMode={darkMode}
+                darkMode={darkMode || sky}
               />
             </Suspense>
             <div className="dark-mode-footer">

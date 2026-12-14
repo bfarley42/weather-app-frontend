@@ -40,6 +40,10 @@ import {
 import { Sun, Cloud, /* ...other icons you already have */ } from 'lucide-react';
 // import { IoSpeedometerOutline } from 'react-icons/io5';
 import { API_URL } from '../config';
+import { afterPaint, skyFlag } from '../sky/flag';
+import type { ScrubSample } from '../sky/SkyLayer';
+// ?sky=1 only: the animated sky loads after the cards have painted.
+const SkyLayer = lazy(() => import('../sky/SkyLayer'));
 // Detail modals (and their charts) load on first open, keeping them out of the Today bundle.
 const HourlyChartModal = lazy(() => import('./HourlyChartModal'));
 const ConditionHistoryModal = lazy(() => import('./ConditionHistoryModal'));
@@ -682,6 +686,12 @@ useEffect(() => {
   return () => { active = false; clearInterval(interval); };
 }, [stationId, historicalDay]);
 
+  // ?sky=1: mount the sky once the card has painted; past days scrub the hero temperature.
+  const sky = skyFlag();
+  const [skyReady, setSkyReady] = useState(false);
+  const [scrub, setScrub] = useState<ScrubSample | null>(null);
+  useEffect(() => (sky.on && !loading ? afterPaint(() => setSkyReady(true)) : undefined), [sky.on, loading]);
+
   // Live NWS observation for the Today hero (H/L and "Last 24 hours" stay on our data).
   const [liveObs, setLiveObs] = useState<{ stationId: string; obs: LatestObservation } | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -753,10 +763,10 @@ useEffect(() => {
   const dashboard = (
     <div className={`summary-cards-wrapper ${darkMode ? 'dark' : ''}`}
       onClickCapture={historicalDay ? event => {
-        if (!(event.target instanceof Element) || !event.target.closest('.current-temp, .temp-band-wrapper, [data-historical-modal="conditions"], .condition-modal-overlay, .metar-modal-overlay, .hourly-modal-overlay, [data-historical-modal="wind"], .wind-modal-overlay, [data-historical-modal="precip"], .precip-modal-overlay, [data-historical-modal="clouds"], .cloudcover-modal-overlay, [data-historical-modal="humidity"], .humidity-modal-overlay, [data-historical-modal="dewpoint"], .dewpoint-modal-overlay, [data-historical-modal="sunshine"], .sunshine-modal-overlay')) event.stopPropagation();
+        if (!(event.target instanceof Element) || !event.target.closest('.sky-scrubber, .sky-motion, .current-temp, .temp-band-wrapper, [data-historical-modal="conditions"], .condition-modal-overlay, .metar-modal-overlay, .hourly-modal-overlay, [data-historical-modal="wind"], .wind-modal-overlay, [data-historical-modal="precip"], .precip-modal-overlay, [data-historical-modal="clouds"], .cloudcover-modal-overlay, [data-historical-modal="humidity"], .humidity-modal-overlay, [data-historical-modal="dewpoint"], .dewpoint-modal-overlay, [data-historical-modal="sunshine"], .sunshine-modal-overlay')) event.stopPropagation();
       } : undefined}
       onKeyDownCapture={historicalDay ? event => {
-        if (event.target instanceof Element && event.target.closest('.condition-modal-overlay, .metar-modal-overlay, .hourly-modal-overlay, .wind-modal-overlay, .precip-modal-overlay, .cloudcover-modal-overlay, .humidity-modal-overlay, .dewpoint-modal-overlay, .sunshine-modal-overlay')) return;
+        if (event.target instanceof Element && event.target.closest('.sky-scrubber, .sky-motion, .condition-modal-overlay, .metar-modal-overlay, .hourly-modal-overlay, .wind-modal-overlay, .precip-modal-overlay, .cloudcover-modal-overlay, .humidity-modal-overlay, .dewpoint-modal-overlay, .sunshine-modal-overlay')) return;
         if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); }
       } : undefined}>
       {error && locationCalendarView && <div className={`summary-card summary-card-error ${darkMode ? 'dark' : ''}`} role="alert">
@@ -792,9 +802,11 @@ useEffect(() => {
   title={historicalDay ? temperatureLabel.title : 'View hourly forecast'}
 >
   {historicalDay
-    ? historicalDay.high_f !== null ? `${Math.round(historicalDay.high_f)}°` : '--'
+    ? scrub?.tempF != null ? `${Math.round(scrub.tempF)}°`
+      : historicalDay.high_f !== null ? `${Math.round(historicalDay.high_f)}°` : '--'
     : heroTempText}
 </div>
+        {historicalDay && scrub?.tempF != null && <div className="sky-scrub-time">at {scrub.label}</div>}
         {!historicalDay && <div className="feels-like" data-observed-extrema
           style={{ marginTop: 0, whiteSpace: 'pre' }}>
           H: {today?.high_f != null ? `${Math.round(today.high_f)}°` : '--'}{'  '}
@@ -873,6 +885,15 @@ useEffect(() => {
           <span>{observedLine}</span>
         </div>}
       </div>
+
+      {sky.on && skyReady && <Suspense fallback={null}>
+        {historicalDay
+          ? <SkyLayer mode="past" stationId={stationId} date={historicalDay.local_date} sunrise={historicalDay.sunrise}
+              sunset={historicalDay.sunset} condition={historicalDay.dominant_condition} style={sky.style} onScrub={setScrub} />
+          : <SkyLayer mode="today" skyCode={heroSky} wxCode={heroWx} windMph={heroWind} tempF={heroTemp}
+              timezone={summary.timezone} nowMs={nowMs} sunrise={summary.sun_times?.sunrise ?? null}
+              sunset={summary.sun_times?.sunset ?? null} style={sky.style} />}
+      </Suspense>}
       
       {/* ============================================================
           CARD 2: Last 24 Hours

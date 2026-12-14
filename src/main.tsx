@@ -1,10 +1,14 @@
-import { StrictMode } from 'react'
+import { StrictMode, Suspense, lazy } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
 
+// /dev/sky: the animated-sky demo, only in development builds (dropped from production).
+const DevSky = import.meta.env.DEV ? lazy(() => import('./sky/DevSky')) : null
+const devSky = DevSky && window.location.pathname.replace(/\/$/, '') === '/dev/sky'
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    {devSky && DevSky ? <Suspense fallback={null}><DevSky /></Suspense> : <App />}
   </StrictMode>,
 )

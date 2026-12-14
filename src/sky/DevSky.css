@@ -1,0 +1,16 @@
+.dev-sky { min-height: 100vh; color: #f8fafc; font-family: system-ui, sans-serif; }
+.dev-sky-content { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 24px 12px; }
+.dev-sky-card { color: #f8fafc; background: rgba(15, 23, 42, 0.5) !important; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); padding: 18px 20px; box-sizing: border-box; }
+.dev-sky-name { font-weight: 600; letter-spacing: 0.04em; font-size: 0.9rem; }
+.dev-sky-hero { display: flex; justify-content: space-between; align-items: flex-end; margin: 10px 0; }
+.dev-sky-temp { font-size: 4rem; font-weight: 200; line-height: 1; }
+.dev-sky-cond { text-align: right; font-size: 1.05rem; }
+.dev-sky-sub { font-size: 0.8rem; opacity: 0.85; white-space: pre; }
+.dev-sky-panel { width: 100%; max-width: 400px; box-sizing: border-box; display: grid; gap: 10px; padding: 14px; border-radius: 14px;
+  background: rgba(15, 23, 42, 0.62); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); font-size: 0.85rem; }
+.dev-sky-panel label { display: grid; gap: 4px; }
+.dev-sky-panel select, .dev-sky-panel input { width: 100%; }
+.dev-sky-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.dev-sky-row button { border: 1px solid rgba(255, 255, 255, 0.3); background: rgba(255, 255, 255, 0.1); color: inherit; border-radius: 999px; padding: 4px 10px; cursor: pointer; }
+.dev-sky-row button[aria-pressed='true'] { background: #fbbf24; color: #1f2937; border-color: #fbbf24; }
+.dev-sky-meta { opacity: 0.75; font-size: 0.75rem; }
