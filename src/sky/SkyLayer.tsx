@@ -12,7 +12,7 @@ import { API_URL } from '../config';
 import {
   buildTimeline, clockLabel, compass, conditionWeather, DAY_END, defaultMinutes, displayLabel, forecastSkyHours,
   hourAt, hourCaption, hourLine, hourSummaries, isDaytime, moonState, moonTrack, observedHours, parseClock,
-  parseWxCodes, PLAY_START, ribbonGradient, RIBBON_MODES, type RibbonMode, SKY_CODE_COVER, todayTimeline, trackPos, weatherAt,
+  parseWxCodes, PLAY_START, ribbonGradient, RIBBON_MODES, sunTimes, type RibbonMode, SKY_CODE_COVER, todayTimeline, trackPos, weatherAt,
   type HourKind, type HourSummary, type MoonTrack, type Row, type SkyHour, type SkyStyle,
 } from './scene';
 import { getWeatherIcon } from '../utils/weatherIcons';
@@ -67,16 +67,28 @@ function stationMinutes(ms: number, timezone: string | null) {
 const getJson = (url: string, signal: AbortSignal) =>
   fetch(url, { signal }).then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))));
 
-// Sun and moon for a station-day (/sky): the moon's track; sun times as a fallback.
+// Sun and moon for a station-day (/sky): the moon's track, sun times and civil twilight
+// (the Daylight ribbon). `sun` stays null when /sky fails, so the ribbon estimates.
+interface SkyDayState {
+  key: string; track: MoonTrack | null; sunrise: string | null; sunset: string | null;
+  sun: { dawn: number | null; sunrise: number | null; sunset: number | null; dusk: number | null; polar: 'day' | 'night' | null } | null;
+}
 function useSkyDay(stationId: string, date: string) {
   const key = `${stationId}:${date}`;
-  const [day, setDay] = useState<{ key: string; track: MoonTrack | null; sunrise: string | null; sunset: string | null } | null>(null);
+  const [day, setDay] = useState<SkyDayState | null>(null);
   useEffect(() => {
     const controller = new AbortController();
     getJson(`${API_URL}/api/stations/${encodeURIComponent(stationId)}/sky?date=${date}`, controller.signal)
-      .then((body: { sunrise?: string | null; sunset?: string | null }) =>
-        setDay({ key, track: moonTrack(body), sunrise: body.sunrise ?? null, sunset: body.sunset ?? null }))
-      .catch(() => { if (!controller.signal.aborted) setDay({ key, track: null, sunrise: null, sunset: null }); });
+      .then((body: { sunrise?: string | null; sunset?: string | null; civil_dawn?: string | null; civil_dusk?: string | null; polar?: string | null }) =>
+        setDay({
+          key, track: moonTrack(body), sunrise: body.sunrise ?? null, sunset: body.sunset ?? null,
+          sun: {
+            dawn: parseClock(body.civil_dawn ?? null), sunrise: parseClock(body.sunrise ?? null),
+            sunset: parseClock(body.sunset ?? null), dusk: parseClock(body.civil_dusk ?? null),
+            polar: body.polar === 'day' || body.polar === 'night' ? body.polar : null,
+          },
+        }))
+      .catch(() => { if (!controller.signal.aborted) setDay({ key, track: null, sunrise: null, sunset: null, sun: null }); });
     return () => controller.abort();
   }, [key, stationId, date]);
   return day?.key === key ? day : null;
@@ -107,9 +119,8 @@ function useDayRows(stationId: string, date: string, observed: boolean, forecast
   return rows?.key === key ? rows : null;
 }
 
-// One small settings button next to Play: track coloring (remembered) and sky motion.
-const RIBBON_LABELS: Record<RibbonMode, string> = { daylight: 'Daylight', conditions: 'Conditions', feels: 'Feels like' };
-function SkySettings({ ribbon = true }: { ribbon?: boolean }) {
+// One small settings button next to Play: sky motion.
+function SkySettings() {
   const prefs = useSkyPrefs();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -123,25 +134,27 @@ function SkySettings({ ribbon = true }: { ribbon?: boolean }) {
     document.addEventListener('keydown', key);
     return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', key); };
   }, [open]);
-  if (!ribbon && prefs.reduced) return null;   // nothing to set: the OS keeps the sky still
+  if (prefs.reduced) return null;   // the OS asks for reduced motion: the sky is always still
   return <div className="sky-settings" ref={root}>
     <button type="button" ref={button} className="sky-settings-button" aria-label="Sky settings" title="Sky settings"
       aria-expanded={open} aria-controls={menuId} onClick={() => setOpen(!open)}>
       <Settings2 size={16} aria-hidden="true" />
     </button>
     {open && <div className="sky-settings-menu" id={menuId} role="group" aria-label="Sky settings">
-      {ribbon && <fieldset>
-        <legend>Track color</legend>
-        {RIBBON_MODES.map(mode => <label key={mode}>
-          <input type="radio" name={`${menuId}-ribbon`} checked={prefs.ribbon === mode} onChange={() => setRibbonPref(mode)} />
-          {RIBBON_LABELS[mode]}
-        </label>)}
-      </fieldset>}
-      <label className="sky-settings-motion" title={prefs.reduced ? 'Off: your device asks for reduced motion' : undefined}>
-        <input type="checkbox" checked={prefs.animate} disabled={prefs.reduced} onChange={() => setMotionPref(!prefs.motion)} />
+      <label>
+        <input type="checkbox" checked={prefs.motion} onChange={() => setMotionPref(!prefs.motion)} />
         Sky motion
       </label>
     </div>}
+  </div>;
+}
+
+// What the track is colored by (Daylight | Conditions | Feels like); remembered across visits.
+const RIBBON_LABELS: Record<RibbonMode, string> = { daylight: 'Daylight', conditions: 'Conditions', feels: 'Feels like' };
+function RibbonModes({ mode }: { mode: RibbonMode }) {
+  return <div className="sky-ribbon-mode" role="group" aria-label="Color the track by">
+    {RIBBON_MODES.map(value => <button key={value} type="button" aria-pressed={mode === value}
+      onClick={() => setRibbonPref(value)}>{RIBBON_LABELS[value]}</button>)}
   </div>;
 }
 
@@ -192,7 +205,10 @@ function DaySky(props: TodayProps | DayProps) {
   const sunset = parseClock(props.sunset ?? data?.sunset ?? skyDay?.sunset ?? null);
   const weather = frames.length ? weatherAt(frames, at) : conditionWeather(condition);
   const scene = { ...weather, minutes: at, sunrise, sunset, moon: moonState(skyDay?.track, at) };
-  const ribbon = useMemo(() => ribbonGradient(summaries, sunrise, sunset, prefs.ribbon), [summaries, sunrise, sunset, prefs.ribbon]);
+  // Daylight: the sun's own times from /sky (astral) when loaded, else estimated from sunrise/sunset.
+  const skySun = skyDay?.sun ?? null;
+  const sun = useMemo(() => (skySun ? sunTimes(skySun.sunrise, skySun.sunset, skySun) : sunTimes(sunrise, sunset)), [skySun, sunrise, sunset]);
+  const ribbon = useMemo(() => ribbonGradient(summaries, sunrise, sunset, prefs.ribbon, sun), [summaries, sunrise, sunset, prefs.ribbon, sun]);
 
   // The scrubbed hour for the hero; changes once per hour, not every frame.
   const hour = Math.min(23, Math.floor(at / 60));
@@ -265,7 +281,8 @@ function DaySky(props: TodayProps | DayProps) {
         {getWeatherIcon(current.skyCode, current.wxCode, 18, hourIsDay, 'sky-scrub-icon')}
         <span>{hourLine(current, hourIsDay)}</span>
       </button>}
-    </div> : <div className="sky-motion-only"><SkySettings ribbon={false} /></div>}
+      <RibbonModes mode={prefs.ribbon} />
+    </div> : <div className="sky-motion-only"><SkySettings /></div>}
   </>;
 }
 

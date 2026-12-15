@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   displayLabel, hourAt, hourLine, hourSummaries, isDaytime, moonPhase, moonPosition, moonState, moonTrack, phaseName,
-  ribbonColor, ribbonGradient, RIBBON_UNKNOWN, feelsLike, todayTimeline, hourCaption, compass, trackPos, DAY_END, PLAY_START, feelsColor, daylightColor, daylightGradient, DAYLIGHT_NIGHT, DAYLIGHT_NOON, RIBBON_MODES, CARD_GLASS, contrast, VEIL_FLOOR, veilBackground, conditionWeather,
+  ribbonColor, ribbonGradient, RIBBON_UNKNOWN, feelsLike, todayTimeline, hourCaption, compass, trackPos, DAY_END, PLAY_START, feelsColor, daylightColor, daylightGradient, DAYLIGHT_NIGHT, DAYLIGHT_TWILIGHT, DAYLIGHT_DAY, sunTimes, sunLevel, RIBBON_MODES, CARD_GLASS, contrast, VEIL_FLOOR, veilBackground, conditionWeather,
 } from '../src/sky/scene.ts';
 import { comfortLevel } from '../src/utils/comfort.ts';
 
@@ -221,43 +221,77 @@ test('on Today the forecast part of the ribbon is faded, the observed part solid
 
 // --- daylight ribbon ---------------------------------------------------------------
 
-const lum = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
-const near = (a, b, tol = 1) => a.every((v, i) => Math.abs(v - b[i]) <= tol);
+// KDTW from astral (civil dawn, sunrise, solar noon, sunset, civil dusk), local minutes.
+const clock = (h, m, sec = 0) => h * 60 + m + sec / 60;
+const SEASONS = {
+  winter: { day: '2026-12-21', dawn: clock(7, 26, 32), sunrise: clock(7, 59, 5), noon: clock(12, 31, 9), sunset: clock(17, 3, 56), dusk: clock(17, 36, 29) },
+  summer: { day: '2026-06-21', dawn: clock(5, 21, 59), sunrise: clock(5, 57, 21), noon: clock(13, 35, 2), sunset: clock(21, 13, 2), dusk: clock(21, 48, 24) },
+};
+const gray = v => [v, v, v];
+const round = c => c.map(Math.round);
+const SUNRISE_GRAY = gray((128 + 230) / 2);       // halfway through the twilight -> day blend
 
-test('daylight ribbon: dark gray at night, near-white at midday, from the real sunrise/sunset', () => {
-  const rise = 7 * 60 + 50, set = 17 * 60 + 2;                     // a December day
-  assert.ok(near(daylightColor(0, rise, set), DAYLIGHT_NIGHT), 'midnight is the night gray');
-  assert.ok(near(daylightColor(rise - 60, rise, set), DAYLIGHT_NIGHT), 'an hour before sunrise still night');
-  assert.ok(near(daylightColor((rise + set) / 2, rise, set), DAYLIGHT_NOON), 'solar noon is near-white');
-  assert.ok(near(daylightColor(set + 60, rise, set), DAYLIGHT_NIGHT), 'an hour after sunset night again');
-  // Brightens smoothly through dawn to noon, darkens through dusk.
-  let prev = -1;
-  for (let m = rise - 45; m <= (rise + set) / 2; m += 5) { const l = lum(daylightColor(m, rise, set)); assert.ok(l >= prev - 0.01, `dawn ${m}`); prev = l; }
-  for (let m = (rise + set) / 2; m <= set + 45; m += 5) { const l = lum(daylightColor(m, rise, set)); assert.ok(l <= prev + 0.01, `dusk ${m}`); prev = l; }
-  // A summer day is light far longer: 7 AM is day in June, night in December.
-  assert.ok(lum(daylightColor(7 * 60, 5 * 60 + 58, 21 * 60 + 13)) > 200);
-  assert.ok(lum(daylightColor(7 * 60, rise, set)) < 80);
-});
+for (const [season, t] of Object.entries(SEASONS)) {
+  test(`daylight ribbon, ${season} (${t.day}): night, mid-twilight, sunrise, noon, sunset`, () => {
+    const sun = { dawn: t.dawn, sunrise: t.sunrise, sunset: t.sunset, dusk: t.dusk, polar: null };
+    const at = m => round(daylightColor(m, sun));
+    assert.deepEqual(at(0), DAYLIGHT_NIGHT, 'midnight');
+    assert.deepEqual(at(t.dawn - 30), DAYLIGHT_NIGHT, 'before dawn');
+    assert.deepEqual(at(t.dusk + 30), DAYLIGHT_NIGHT, 'after dusk');
+    assert.deepEqual(at((t.dawn + t.sunrise) / 2), DAYLIGHT_TWILIGHT, 'mid morning twilight');
+    assert.deepEqual(at((t.sunset + t.dusk) / 2), DAYLIGHT_TWILIGHT, 'mid evening twilight');
+    assert.deepEqual(at(t.sunrise), SUNRISE_GRAY, 'sunrise');
+    assert.deepEqual(at(t.noon), DAYLIGHT_DAY, 'noon');
+    assert.deepEqual(at(t.sunset), SUNRISE_GRAY, 'sunset');
+    // Smooth, monotonic blends: never darker going into the day, never lighter going out.
+    for (let m = t.dawn - 15; m < t.noon; m += 1) assert.ok(sunLevel(m + 1, sun) >= sunLevel(m, sun) - 1e-9, `morning ${m}`);
+    for (let m = t.noon; m < t.dusk + 15; m += 1) assert.ok(sunLevel(m + 1, sun) <= sunLevel(m, sun) + 1e-9, `evening ${m}`);
+  });
+}
 
-test('daylight ribbon stays subtle: grays with at most a muted tint, no bright hues', () => {
-  const rise = 7 * 60 + 50, set = 17 * 60 + 2;
-  for (let m = 0; m <= 1440; m += 5) {
-    const [r, g, b] = daylightColor(m, rise, set);
-    assert.ok(Math.max(r, g, b) - Math.min(r, g, b) <= 56, `chroma at ${m}`);
+test('daylight colors are neutral grays only: dark gray, mid gray, ~10% gray', () => {
+  assert.deepEqual([DAYLIGHT_NIGHT, DAYLIGHT_TWILIGHT, DAYLIGHT_DAY], [gray(64), gray(128), gray(230)]);
+  const sun = { ...SEASONS.winter, polar: null };
+  for (let m = 0; m <= 1440; m += 1) {
+    const [r, g, b] = daylightColor(m, sun);
+    assert.ok(r === g && g === b, `gray at ${m}`);
   }
-  // The dawn tint is there but muted.
-  const [r, , b] = daylightColor(rise, rise, set);
-  assert.ok(r - b > 10 && r - b <= 56);
 });
 
-test('daylight gradient: a stop every 15 minutes, midnight to midnight, lined up with the thumb', () => {
-  const g = daylightGradient(450, 1020);
-  assert.ok(g.startsWith('linear-gradient(90deg, #374151 calc(9px + (100% - 18px) * 0.0000)'));
-  assert.equal((g.match(/#[0-9a-f]{6} calc/g) || []).length, 97);
-  assert.ok(g.endsWith('#374151 calc(9px + (100% - 18px) * 1.0000))'));
-  assert.equal(ribbonGradient([{ hour: 8, kind: 'observed', label: 'Rain' }], 450, 1020, 'daylight'), g,
+test('daylight: summer is light far longer than winter', () => {
+  const w = { ...SEASONS.winter, polar: null }, s = { ...SEASONS.summer, polar: null };
+  assert.equal(sunLevel(clock(7, 0), s), 2);
+  assert.equal(sunLevel(clock(7, 0), w), 0);
+  assert.equal(sunLevel(clock(20, 0), s), 2);
+  assert.equal(sunLevel(clock(20, 0), w), 0);
+});
+
+test('daylight: polar day, polar night with midday twilight, white night, dusk after midnight', () => {
+  assert.equal(sunLevel(0, { dawn: null, sunrise: null, sunset: null, dusk: null, polar: 'day' }), 2);
+  const polarNight = { dawn: clock(11, 0), sunrise: null, sunset: null, dusk: clock(14, 0), polar: 'night' };
+  assert.equal(sunLevel(clock(3, 0), polarNight), 0);
+  assert.equal(sunLevel(clock(12, 30), polarNight), 1);
+  const whiteNight = { dawn: null, sunrise: clock(3, 30), sunset: clock(22, 30), dusk: null, polar: null };
+  assert.equal(sunLevel(clock(0, 30), whiteNight), 1, 'never darker than twilight');
+  assert.equal(sunLevel(clock(12, 0), whiteNight), 2);
+  const lateDusk = { dawn: clock(2, 40), sunrise: clock(4, 0), sunset: clock(23, 0), dusk: clock(0, 30), polar: null };
+  assert.equal(sunLevel(clock(0, 10), lateDusk), 1, 'still twilight after midnight');
+  assert.equal(sunLevel(clock(1, 30), lateDusk), 0);
+  assert.equal(sunLevel(clock(23, 45), lateDusk), 1);
+});
+
+test('daylight gradient: stops at both midnights and around each event, lined up with the thumb', () => {
+  const sun = { ...SEASONS.winter, polar: null };
+  const g = daylightGradient(sun);
+  assert.ok(g.startsWith('linear-gradient(90deg, #404040 calc(9px + (100% - 18px) * 0.0000)'));
+  assert.ok(g.endsWith('#404040 calc(9px + (100% - 18px) * 1.0000))'));
+  assert.equal((g.match(/#[0-9a-f]{6} calc/g) || []).length, 2 + 4 * 5);
+  assert.ok(g.includes(`#b3b3b3 calc(9px + (100% - 18px) * ${(Math.round(SEASONS.winter.sunrise * 10) / 10 / 1440).toFixed(4)})`), 'sunrise stop');
+  assert.equal(ribbonGradient([{ hour: 8, kind: 'observed', label: 'Rain' }], 450, 1020, 'daylight', sun), g,
     'daylight mode ignores conditions and has no 8-6 dimming');
-  assert.ok(daylightGradient(null, null).includes('#f'), 'unknown sun times fall back to 6 AM / 6 PM');
+  // Until /sky answers: civil twilight estimated as 30 minutes either side of sunrise/sunset.
+  assert.deepEqual(sunTimes(450, 1020), { dawn: 420, sunrise: 450, sunset: 1020, dusk: 1050 });
+  assert.deepEqual(sunTimes(450, 1020, { dawn: 425, dusk: 1046, polar: null }), { dawn: 425, sunrise: 450, sunset: 1020, dusk: 1046, polar: null });
   assert.deepEqual(RIBBON_MODES, ['daylight', 'conditions', 'feels']);
 });
 

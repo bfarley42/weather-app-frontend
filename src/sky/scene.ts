@@ -538,27 +538,73 @@ const rgbHex = (c: RGB) => `#${c.map(v => Math.round(clamp(v, 0, 255)).toString(
 export type RibbonMode = 'daylight' | 'conditions' | 'feels';
 export const RIBBON_MODES: RibbonMode[] = ['daylight', 'conditions', 'feels'];
 
-// Daylight ribbon: dark gray at night, near-white at midday, a muted warm tint at
-// dawn and dusk; from the station's sunrise/sunset (6 AM / 6 PM when unknown).
-export const DAYLIGHT_NIGHT: RGB = [55, 65, 81];      // #374151
-export const DAYLIGHT_NOON: RGB = [241, 245, 249];    // #f1f5f9
-const DAYLIGHT_DUSK: RGB = [196, 160, 142];           // muted rose-sand
-const DAYLIGHT_STEP = 15;                             // minutes between gradient stops
+// Daylight ribbon, strictly from the sun for the station and date (astral, via /sky):
+// night dark gray, civil twilight mid gray, day near-white, blending over BLEND
+// minutes either side of civil dawn, sunrise, sunset and civil dusk. Neutral grays only.
+export interface SunTimes {
+  dawn: number | null;        // civil dawn, minutes after local midnight
+  sunrise: number | null;
+  sunset: number | null;
+  dusk: number | null;        // civil dusk
+  polar?: 'day' | 'night' | null;   // the sun doesn't rise or doesn't set this day
+}
+export const DAYLIGHT_NIGHT: RGB = [64, 64, 64];        // #404040
+export const DAYLIGHT_TWILIGHT: RGB = [128, 128, 128];  // #808080
+export const DAYLIGHT_DAY: RGB = [230, 230, 230];       // #e6e6e6, ~10% gray
+const BLEND = 10;
+const ESTIMATED_TWILIGHT = 30;   // only until /sky answers: civil twilight ~30 min at mid latitudes
 
-export function daylightColor(minutes: number, sunrise: number | null, sunset: number | null): RGB {
-  const d = daylight(minutes, sunrise, sunset);
-  // Brightest at solar noon: full light reaches ~85% at sunrise/sunset, 100% midway.
-  const arc = d.sun == null ? 0 : Math.sin(Math.PI * d.sun);
-  const level = d.light * (0.82 + 0.18 * arc);
-  const base = mix(DAYLIGHT_NIGHT, DAYLIGHT_NOON, level);
-  return mix(base, DAYLIGHT_DUSK, d.twilight * 0.55);
+// Sun times from /sky; without them (still loading, or failed), estimated from sunrise/sunset.
+export function sunTimes(sunrise: number | null, sunset: number | null,
+  sky?: { dawn: number | null; dusk: number | null; polar: 'day' | 'night' | null } | null): SunTimes {
+  if (sky) return { dawn: sky.dawn, sunrise, sunset, dusk: sky.dusk, polar: sky.polar };
+  const [rise, set] = sunrise != null && sunset != null ? [sunrise, sunset] : DEFAULT_SUN;
+  return { dawn: rise - ESTIMATED_TWILIGHT, sunrise: rise, sunset: set, dusk: set + ESTIMATED_TWILIGHT };
 }
 
-export function daylightGradient(sunrise: number | null, sunset: number | null): string {
-  const stops: string[] = [];
-  for (let m = 0; m <= DAY_END; m += DAYLIGHT_STEP) {
-    stops.push(`${rgbHex(daylightColor(m, sunrise, sunset))} ${trackPos(m)}`);
+// Each event with its direction (+1 brighter after it, -1 darker) and blend half-width.
+function sunEvents(sun: SunTimes): { at: number; dir: number; half: number; }[] {
+  let { dawn, dusk } = sun;
+  const { sunrise, sunset } = sun;
+  // Dusk after midnight / dawn before it (long summer twilight) come back as clock times.
+  if (dusk != null && sunset != null && dusk < sunset) dusk += DAY_END;
+  if (dawn != null && sunrise != null && dawn > sunrise) dawn -= DAY_END;
+  const gap = (a: number | null, b: number | null) => (a != null && b != null ? Math.abs(b - a) / 2 : BLEND);
+  const morning = Math.min(BLEND, gap(dawn, sunrise)), evening = Math.min(BLEND, gap(sunset, dusk));
+  return [
+    { at: dawn, dir: 1, half: morning }, { at: sunrise, dir: 1, half: morning },
+    { at: sunset, dir: -1, half: evening }, { at: dusk, dir: -1, half: evening },
+  ].filter((e): e is { at: number; dir: number; half: number } => e.at != null);
+}
+
+// 0 night .. 1 civil twilight .. 2 day.
+export function sunLevel(minutes: number, sun: SunTimes): number {
+  const sunUpAndDown = sun.sunrise != null && sun.sunset != null;
+  if (!sunUpAndDown && sun.polar === 'day') return 2;
+  // Polar night starts dark (civil dawn/dusk, if any, lift midday to twilight); a white
+  // night (sun sets but never 6 degrees below) never gets darker than twilight.
+  const base = sunUpAndDown && (sun.dawn == null || sun.dusk == null) ? 1 : 0;
+  const events = sunEvents(sun);
+  const at = (m: number) => events.reduce((v, e) => v + e.dir * smooth((m - (e.at - e.half)) / (2 * e.half)), base);
+  // After midnight, still in the previous evening's twilight when dusk came after midnight.
+  return clamp(Math.max(at(minutes), at(minutes + DAY_END)), 0, 2);
+}
+
+export function daylightColor(minutes: number, sun: SunTimes): RGB {
+  const v = sunLevel(minutes, sun);
+  return v <= 1 ? mix(DAYLIGHT_NIGHT, DAYLIGHT_TWILIGHT, v) : mix(DAYLIGHT_TWILIGHT, DAYLIGHT_DAY, v - 1);
+}
+
+// Gradient stops at midnight, both midnights and around each event (the level is flat between).
+export function daylightGradient(sun: SunTimes): string {
+  const marks = new Set([0, DAY_END]);
+  for (const e of sunEvents(sun)) {
+    for (const f of [-1, -0.5, 0, 0.5, 1]) {
+      const m = Math.round((e.at + f * e.half) * 10) / 10;
+      if (m > 0 && m < DAY_END) marks.add(m);
+    }
   }
+  const stops = [...marks].sort((x, y) => x - y).map(m => `${rgbHex(daylightColor(m, sun))} ${trackPos(m)}`);
   return `linear-gradient(90deg, ${stops.join(', ')})`;
 }
 
@@ -570,8 +616,8 @@ export const feelsColor = (feelsLikeF: number | null) => comfortLevel(feelsLikeF
 // neighbours; hours outside 8 AM-6 PM dimmed (the day icon summarizes 8-6), and
 // forecast hours faded on Today.
 export function ribbonGradient(hours: HourSummary[], sunrise: number | null, sunset: number | null,
-  mode: RibbonMode = 'conditions'): string {
-  if (mode === 'daylight') return daylightGradient(sunrise, sunset);
+  mode: RibbonMode = 'conditions', sun?: SunTimes): string {
+  if (mode === 'daylight') return daylightGradient(sun ?? sunTimes(sunrise, sunset));
   const colors = hours.map(h => {
     const mid = h.hour * 60 + 30;
     const color = mode === 'feels' ? feelsColor(h.feelsLikeF) : ribbonColor(displayLabel(h.label, isDaytime(mid, sunrise, sunset)));
