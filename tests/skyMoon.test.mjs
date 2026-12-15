@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   displayLabel, hourAt, hourLine, hourSummaries, isDaytime, moonPhase, moonPosition, moonState, moonTrack, phaseName,
-  ribbonColor, ribbonGradient, RIBBON_UNKNOWN, feelsLike, todayTimeline, hourCaption, compass, trackPos, DAY_END, PLAY_START, feelsColor, CARD_GLASS, contrast, VEIL_FLOOR, veilBackground, conditionWeather,
+  ribbonColor, ribbonGradient, RIBBON_UNKNOWN, feelsLike, todayTimeline, hourCaption, compass, trackPos, DAY_END, PLAY_START, feelsColor, daylightColor, daylightGradient, DAYLIGHT_NIGHT, DAYLIGHT_NOON, RIBBON_MODES, CARD_GLASS, contrast, VEIL_FLOOR, veilBackground, conditionWeather,
 } from '../src/sky/scene.ts';
 import { comfortLevel } from '../src/utils/comfort.ts';
 
@@ -217,6 +217,48 @@ test('on Today the forecast part of the ribbon is faded, the observed part solid
   assert.equal((ribbon.match(/rgba\(59,130,246,0\.5\)/g) || []).length, 1, 'one faded forecast stop');
   const fcDay = ribbonGradient([s(9, 'forecast', 'Rain'), s(10, 'forecast', 'Rain')], null, null);
   assert.ok(!fcDay.includes('0.5)'), 'forecast days (no "now") stay solid');
+});
+
+// --- daylight ribbon ---------------------------------------------------------------
+
+const lum = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+const near = (a, b, tol = 1) => a.every((v, i) => Math.abs(v - b[i]) <= tol);
+
+test('daylight ribbon: dark gray at night, near-white at midday, from the real sunrise/sunset', () => {
+  const rise = 7 * 60 + 50, set = 17 * 60 + 2;                     // a December day
+  assert.ok(near(daylightColor(0, rise, set), DAYLIGHT_NIGHT), 'midnight is the night gray');
+  assert.ok(near(daylightColor(rise - 60, rise, set), DAYLIGHT_NIGHT), 'an hour before sunrise still night');
+  assert.ok(near(daylightColor((rise + set) / 2, rise, set), DAYLIGHT_NOON), 'solar noon is near-white');
+  assert.ok(near(daylightColor(set + 60, rise, set), DAYLIGHT_NIGHT), 'an hour after sunset night again');
+  // Brightens smoothly through dawn to noon, darkens through dusk.
+  let prev = -1;
+  for (let m = rise - 45; m <= (rise + set) / 2; m += 5) { const l = lum(daylightColor(m, rise, set)); assert.ok(l >= prev - 0.01, `dawn ${m}`); prev = l; }
+  for (let m = (rise + set) / 2; m <= set + 45; m += 5) { const l = lum(daylightColor(m, rise, set)); assert.ok(l <= prev + 0.01, `dusk ${m}`); prev = l; }
+  // A summer day is light far longer: 7 AM is day in June, night in December.
+  assert.ok(lum(daylightColor(7 * 60, 5 * 60 + 58, 21 * 60 + 13)) > 200);
+  assert.ok(lum(daylightColor(7 * 60, rise, set)) < 80);
+});
+
+test('daylight ribbon stays subtle: grays with at most a muted tint, no bright hues', () => {
+  const rise = 7 * 60 + 50, set = 17 * 60 + 2;
+  for (let m = 0; m <= 1440; m += 5) {
+    const [r, g, b] = daylightColor(m, rise, set);
+    assert.ok(Math.max(r, g, b) - Math.min(r, g, b) <= 56, `chroma at ${m}`);
+  }
+  // The dawn tint is there but muted.
+  const [r, , b] = daylightColor(rise, rise, set);
+  assert.ok(r - b > 10 && r - b <= 56);
+});
+
+test('daylight gradient: a stop every 15 minutes, midnight to midnight, lined up with the thumb', () => {
+  const g = daylightGradient(450, 1020);
+  assert.ok(g.startsWith('linear-gradient(90deg, #374151 calc(9px + (100% - 18px) * 0.0000)'));
+  assert.equal((g.match(/#[0-9a-f]{6} calc/g) || []).length, 97);
+  assert.ok(g.endsWith('#374151 calc(9px + (100% - 18px) * 1.0000))'));
+  assert.equal(ribbonGradient([{ hour: 8, kind: 'observed', label: 'Rain' }], 450, 1020, 'daylight'), g,
+    'daylight mode ignores conditions and has no 8-6 dimming');
+  assert.ok(daylightGradient(null, null).includes('#f'), 'unknown sun times fall back to 6 AM / 6 PM');
+  assert.deepEqual(RIBBON_MODES, ['daylight', 'conditions', 'feels']);
 });
 
 // --- veil around the sun/moon --------------------------------------------------------

@@ -533,7 +533,34 @@ const withAlpha = (hex: string, alpha: number) => {
   return alpha >= 1 ? hex : `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
 };
 
-export type RibbonMode = 'conditions' | 'feels';
+const rgbHex = (c: RGB) => `#${c.map(v => Math.round(clamp(v, 0, 255)).toString(16).padStart(2, '0')).join('')}`;
+
+export type RibbonMode = 'daylight' | 'conditions' | 'feels';
+export const RIBBON_MODES: RibbonMode[] = ['daylight', 'conditions', 'feels'];
+
+// Daylight ribbon: dark gray at night, near-white at midday, a muted warm tint at
+// dawn and dusk; from the station's sunrise/sunset (6 AM / 6 PM when unknown).
+export const DAYLIGHT_NIGHT: RGB = [55, 65, 81];      // #374151
+export const DAYLIGHT_NOON: RGB = [241, 245, 249];    // #f1f5f9
+const DAYLIGHT_DUSK: RGB = [196, 160, 142];           // muted rose-sand
+const DAYLIGHT_STEP = 15;                             // minutes between gradient stops
+
+export function daylightColor(minutes: number, sunrise: number | null, sunset: number | null): RGB {
+  const d = daylight(minutes, sunrise, sunset);
+  // Brightest at solar noon: full light reaches ~85% at sunrise/sunset, 100% midway.
+  const arc = d.sun == null ? 0 : Math.sin(Math.PI * d.sun);
+  const level = d.light * (0.82 + 0.18 * arc);
+  const base = mix(DAYLIGHT_NIGHT, DAYLIGHT_NOON, level);
+  return mix(base, DAYLIGHT_DUSK, d.twilight * 0.55);
+}
+
+export function daylightGradient(sunrise: number | null, sunset: number | null): string {
+  const stops: string[] = [];
+  for (let m = 0; m <= DAY_END; m += DAYLIGHT_STEP) {
+    stops.push(`${rgbHex(daylightColor(m, sunrise, sunset))} ${trackPos(m)}`);
+  }
+  return `linear-gradient(90deg, ${stops.join(', ')})`;
+}
 
 // The comfort color for an hour's feels-like ("Feels like" ribbon).
 export const feelsColor = (feelsLikeF: number | null) => comfortLevel(feelsLikeF)?.color ?? RIBBON_UNKNOWN;
@@ -544,6 +571,7 @@ export const feelsColor = (feelsLikeF: number | null) => comfortLevel(feelsLikeF
 // forecast hours faded on Today.
 export function ribbonGradient(hours: HourSummary[], sunrise: number | null, sunset: number | null,
   mode: RibbonMode = 'conditions'): string {
+  if (mode === 'daylight') return daylightGradient(sunrise, sunset);
   const colors = hours.map(h => {
     const mid = h.hour * 60 + 30;
     const color = mode === 'feels' ? feelsColor(h.feelsLikeF) : ribbonColor(displayLabel(h.label, isDaytime(mid, sunrise, sunset)));

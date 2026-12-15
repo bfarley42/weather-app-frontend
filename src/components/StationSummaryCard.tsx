@@ -26,7 +26,6 @@ import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react'
 import { 
   Droplets, 
   Wind, 
-  Clock,
   CloudRain,
   Snowflake,
   Waves,
@@ -935,8 +934,7 @@ useEffect(() => {
         {/* Hidden, not removed, while another hour is scrubbed so the card keeps its height. */}
         {!historicalDay && <div className="observed-time" style={hourHero ? { visibility: 'hidden' } : undefined}
           aria-hidden={hourHero ? true : undefined}>
-          <Clock size={12} />
-          <span>{observedLine}</span>
+          {observedLine}
         </div>}
       </div>
 

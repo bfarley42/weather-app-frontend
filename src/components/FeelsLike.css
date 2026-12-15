@@ -19,20 +19,20 @@
 }
 .comfort-chip-empty { background: transparent; }
 
-/* Replaces the old "Feels like" line under the hero: full card width, compact. */
+/* The hero's feels-like row: [thermometer] Feels like 29°  ............  [pill] */
 .feels-meter {
   width: 100%;
   margin-top: 2px;
   color: #64748b;
 }
 .dark .feels-meter { color: #94a3b8; }
-.feels-meter-top {
+.feels-meter-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
   line-height: 18px;
 }
+.feels-meter-row .comfort-pill { margin-left: auto; }
 .feels-meter-value {
   font-size: 0.95rem;
   font-weight: 500;
@@ -40,65 +40,29 @@
 }
 .feels-meter-value strong { font-weight: 700; color: #0f172a; }
 .dark .feels-meter-value strong { color: #f8fafc; }
-/* Compact on phones too (the app's 44 px button minimum would double the row). */
+/* Compact on phones too (the app's 44 px button minimum would grow the row). */
 button.feels-meter-value { padding: 0 4px; margin-left: -4px; min-height: 0; line-height: 18px; color: inherit; font-size: 0.95rem; }
 
-.feels-thermo {
-  display: flex;
-  align-items: center;
-  margin-top: 3px;
-  height: 8px;
-}
-.feels-thermo-bulb {
-  flex: none;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--comfort);
-  box-shadow: 0 0 0 1.5px rgba(148, 163, 184, 0.35);
-}
-.feels-thermo-bulb.empty { background: rgba(148, 163, 184, 0.3); }
-.feels-thermo-tube {
-  position: relative;
-  flex: 1;
-  height: 4px;
-  margin-left: -2px;               /* joins the bulb */
-  border-radius: 0 999px 999px 0;
-  background: rgba(148, 163, 184, 0.25);
-  overflow: hidden;
-}
-.feels-thermo-fill {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: var(--comfort-pos);
-  background: var(--comfort);
-  border-radius: inherit;
-  transition: width 0.25s ease, background-color 0.25s ease;
-}
-.feels-thermo-ends {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 6px;
-  margin-top: 1px;
-  font-size: 0.58rem;
-  line-height: 9px;
-  opacity: 0.85;
-}
+.feels-thermo { flex: none; display: block; overflow: visible; }
+.feels-thermo-tube { fill: rgba(148, 163, 184, 0.28); stroke: rgba(148, 163, 184, 0.45); stroke-width: 1; }
+.feels-thermo-bulb { fill: rgba(148, 163, 184, 0.35); stroke: rgba(148, 163, 184, 0.45); stroke-width: 1; }
+.feels-thermo-fill { transition: y 0.25s ease, height 0.25s ease, fill 0.25s ease; }
+.feels-thermo-bulb { transition: fill 0.25s ease; }
+
 .feels-warning {
-  font-size: 0.66rem;
+  margin-top: 1px;
+  padding-left: 24px;              /* under the text, past the thermometer */
+  font-size: 0.7rem;
   font-weight: 700;
+  line-height: 14px;
   color: #b91c1c;
-  opacity: 1;
 }
+.feels-meter:not(.with-thermo) .feels-warning { padding-left: 0; text-align: center; }
 .dark .feels-warning { color: #fca5a5; }
 
 @media (prefers-reduced-motion: reduce) {
-  .feels-thermo-fill { transition: none; }
+  .feels-thermo-fill, .feels-thermo-bulb { transition: none; }
 }
-
-/* Forecast days: a safety note without the thermometer. */
-.feels-warning-only { justify-content: center; margin-top: 2px; }
 
 /* The "Updated" line sits closer under the meter than it did under the hero columns. */
 .feels-meter + .observed-time { margin-top: 6px; }

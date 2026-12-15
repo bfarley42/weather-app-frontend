@@ -21,8 +21,11 @@ export function getMotionPref(): boolean { return read(MOTION_KEY) !== 'off'; }
 export function setMotionPref(on: boolean) { write(MOTION_KEY, on ? 'on' : 'off'); notify(); }
 export function getStylePref(): SkyStyle { return read(STYLE_KEY) === 'papercut' ? 'papercut' : 'soft'; }
 export function setStylePref(style: SkyStyle) { write(STYLE_KEY, style); notify(); }
-// Scrubber track colors: the hour's conditions (default) or its feels-like comfort level.
-export function getRibbonPref(): RibbonMode { return read(RIBBON_KEY) === 'feels' ? 'feels' : 'conditions'; }
+// Scrubber track colors: daylight (default), the hour's conditions, or its feels-like comfort level.
+export function getRibbonPref(): RibbonMode {
+  const value = read(RIBBON_KEY);
+  return value === 'conditions' || value === 'feels' ? value : 'daylight';
+}
 export function setRibbonPref(mode: RibbonMode) { write(RIBBON_KEY, mode); notify(); }
 
 function reducedMotion() {

@@ -4,15 +4,15 @@
 //   today:    observations before now, the live value now, the NWS forecast after
 //   forecast: NWS grid hours, faded to read as a forecast
 // The hero follows the scrubbed hour (onScrub); play runs 8 AM -> midnight.
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { Sparkles } from 'lucide-react';
+import { Settings2 } from 'lucide-react';
 import SkyBackground from './SkyBackground';
 import { API_URL } from '../config';
 import {
   buildTimeline, clockLabel, compass, conditionWeather, DAY_END, defaultMinutes, displayLabel, forecastSkyHours,
   hourAt, hourCaption, hourLine, hourSummaries, isDaytime, moonState, moonTrack, observedHours, parseClock,
-  parseWxCodes, PLAY_START, ribbonGradient, type RibbonMode, SKY_CODE_COVER, todayTimeline, trackPos, weatherAt,
+  parseWxCodes, PLAY_START, ribbonGradient, RIBBON_MODES, type RibbonMode, SKY_CODE_COVER, todayTimeline, trackPos, weatherAt,
   type HourKind, type HourSummary, type MoonTrack, type Row, type SkyHour, type SkyStyle,
 } from './scene';
 import { getWeatherIcon } from '../utils/weatherIcons';
@@ -107,22 +107,41 @@ function useDayRows(stationId: string, date: string, observed: boolean, forecast
   return rows?.key === key ? rows : null;
 }
 
-function MotionButton() {
+// One small settings button next to Play: track coloring (remembered) and sky motion.
+const RIBBON_LABELS: Record<RibbonMode, string> = { daylight: 'Daylight', conditions: 'Conditions', feels: 'Feels like' };
+function SkySettings({ ribbon = true }: { ribbon?: boolean }) {
   const prefs = useSkyPrefs();
-  if (prefs.reduced) return null;   // the OS asks for reduced motion: the sky is always still
-  const label = prefs.motion ? 'Sky motion on' : 'Sky motion off';
-  return <button type="button" className="sky-motion" aria-pressed={prefs.motion} aria-label={label} title={label}
-    onClick={() => setMotionPref(!prefs.motion)}>
-    <Sparkles size={16} aria-hidden="true" />
-  </button>;
-}
-
-// What the track is colored by; remembered across visits.
-const RIBBON_MODES: [RibbonMode, string][] = [['conditions', 'Conditions'], ['feels', 'Feels like']];
-function RibbonToggle({ mode }: { mode: RibbonMode }) {
-  return <div className="sky-ribbon-mode" role="group" aria-label="Color the track by">
-    {RIBBON_MODES.map(([value, text]) => <button key={value} type="button" aria-pressed={mode === value}
-      onClick={() => setRibbonPref(value)}>{text}</button>)}
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const menuId = useId();
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) setOpen(false); };
+    const key = (event: KeyboardEvent) => { if (event.key === 'Escape') { setOpen(false); button.current?.focus(); } };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', key);
+    return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', key); };
+  }, [open]);
+  if (!ribbon && prefs.reduced) return null;   // nothing to set: the OS keeps the sky still
+  return <div className="sky-settings" ref={root}>
+    <button type="button" ref={button} className="sky-settings-button" aria-label="Sky settings" title="Sky settings"
+      aria-expanded={open} aria-controls={menuId} onClick={() => setOpen(!open)}>
+      <Settings2 size={16} aria-hidden="true" />
+    </button>
+    {open && <div className="sky-settings-menu" id={menuId} role="group" aria-label="Sky settings">
+      {ribbon && <fieldset>
+        <legend>Track color</legend>
+        {RIBBON_MODES.map(mode => <label key={mode}>
+          <input type="radio" name={`${menuId}-ribbon`} checked={prefs.ribbon === mode} onChange={() => setRibbonPref(mode)} />
+          {RIBBON_LABELS[mode]}
+        </label>)}
+      </fieldset>}
+      <label className="sky-settings-motion" title={prefs.reduced ? 'Off: your device asks for reduced motion' : undefined}>
+        <input type="checkbox" checked={prefs.animate} disabled={prefs.reduced} onChange={() => setMotionPref(!prefs.motion)} />
+        Sky motion
+      </label>
+    </div>}
   </div>;
 }
 
@@ -228,7 +247,7 @@ function DaySky(props: TodayProps | DayProps) {
         <button type="button" className="sky-play" aria-label={playing ? 'Pause' : 'Play from 8 AM'} onClick={togglePlay}>
           {playing ? '❚❚' : '▶'}
         </button>
-        <MotionButton />
+        <SkySettings />
       </div>
       <div className="sky-track" style={{ '--sky-ribbon': ribbon } as CSSProperties}>
         <input type="range" min={0} max={DAY_END} step={5} value={Math.round(at)}
@@ -246,8 +265,7 @@ function DaySky(props: TodayProps | DayProps) {
         {getWeatherIcon(current.skyCode, current.wxCode, 18, hourIsDay, 'sky-scrub-icon')}
         <span>{hourLine(current, hourIsDay)}</span>
       </button>}
-      <RibbonToggle mode={prefs.ribbon} />
-    </div> : <div className="sky-motion-only"><MotionButton /></div>}
+    </div> : <div className="sky-motion-only"><SkySettings ribbon={false} /></div>}
   </>;
 }
 
