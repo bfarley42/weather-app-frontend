@@ -1,16 +1,15 @@
 // Draws one sky scene on a canvas: sun or moon, stars, clouds, papercut hills,
 // fog, rain, snow and lightning. The sky gradient itself is CSS (SkyBackground).
 // Two looks: "soft" (blurred gradients) and "papercut" (flat layered shapes).
-import { css, daylight, gloom, lerp, moonPlacement, skyColors, sunPlacement, type MoonState, type RGB, type SkyScene, type SkyStyle } from './scene';
+import { areaScale, css, daylight, gloom, lerp, moonPlacement, nextQuality, PARTICLE_POOL, rainCount, skyColors, snowCount, snowDrift, snowFall, sunPlacement, type MoonState, type RGB, type SkyScene, type SkyStyle } from './scene';
 
 type Puff = { dx: number; dy: number; r: number };
 type Cloud = { x: number; y: number; size: number; depth: number; puffs: Puff[] };
 type Drop = { x: number; y: number; len: number; speed: number; phase: number };
 
 const CLOUDS = 10;
-const RAIN = 240;
-const SNOW = 170;
 const STARS = 90;
+const ADAPT_EVERY = 30;    // frames between adaptive-quality decisions
 const SPRITE_H = 1.75;     // sprite height and puff baseline, in cloud sizes
 const SPRITE_BASE = 1.05;
 
@@ -42,6 +41,10 @@ export class SkyRenderer {
   private sprites = new Map<number, { key: string; canvas: HTMLCanvasElement }>();
   private rnd = random(7);
   readonly frameMs: number[] = [];
+  // Adaptive particle density (1 = full); lowered when frames run long on slow devices.
+  quality = 1;
+  private intervals: number[] = [];
+  private draws: number[] = [];
 
   private canvas: HTMLCanvasElement;
 
@@ -59,8 +62,8 @@ export class SkyRenderer {
       return { x: (i * 0.37 + r() * 0.2) % 1, y: 0.08 + r() * 0.34 + (i % 3) * 0.04, size: 0.16 + r() * 0.16, depth: 0.45 + r() * 0.55, puffs };
     }).sort((a, b) => a.depth - b.depth);
     const field = (n: number) => Array.from({ length: n }, () => ({ x: r(), y: r(), len: r(), speed: 0.6 + r() * 0.7, phase: r() * Math.PI * 2 }));
-    this.drops = field(RAIN);
-    this.flakes = field(SNOW);
+    this.drops = field(PARTICLE_POOL);
+    this.flakes = field(PARTICLE_POOL);
     this.stars = field(STARS);
   }
 
@@ -70,6 +73,15 @@ export class SkyRenderer {
     this.canvas.height = Math.round(this.h * dpr);
     this.sprites.clear();
     this.moonCache = null;
+  }
+
+  // Frame pacing from the loop: the time since the previous drawn frame and its target.
+  adapt(intervalMs: number, targetMs: number) {
+    this.intervals.push(intervalMs);
+    this.draws.push(this.frameMs[this.frameMs.length - 1] ?? 0);
+    if (this.intervals.length < ADAPT_EVERY) return;
+    this.quality = nextQuality(this.quality, this.intervals, this.draws, targetMs);
+    this.intervals = []; this.draws = [];
   }
 
   // dt in seconds; animate=false draws a still frame (reduced motion / motion off).
@@ -90,10 +102,11 @@ export class SkyRenderer {
     const cloudLit = this.cloudColor(scene, day.light, day.twilight, g);
     this.deck(scene, cloudLit, soft);
     this.cloudsLayer(scene, cloudLit, soft, dt, animate);
+    this.sunBehind(scene, soft);
     if (!soft) this.hills(sky.bottom, day.light, g);
     else this.haze(sky.bottom);
     this.fogLayer(scene, sky.bottom, day.light, soft, dt, animate);
-    this.rainLayer(scene, soft, dt, animate);
+    this.rainLayer(scene, soft, dt, animate, day.light);
     this.snowLayer(scene, soft, dt, animate);
     this.lightning(scene, soft, dt, animate);
 
@@ -202,6 +215,39 @@ export class SkyRenderer {
       ctx.beginPath(); ctx.arc(x, y, R * 1.25, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = css(core, disc);
       ctx.beginPath(); ctx.arc(x - R * 0.12, y - R * 0.12, R * 0.95, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // The sun seen through the clouds: a faint, soft disk over the cloud layer, dimmer
+  // and more diffuse as cover rises (sunBehindClouds in scene.ts).
+  private sunBehind(scene: SkyScene, soft: boolean) {
+    const p = sunPlacement(scene);
+    if (!p || p.behind < 0.01) return;
+    const { ctx, w, h } = this;
+    const m = Math.min(w, h);
+    const x = w * p.x, y = h * p.y;
+    const R = m * 0.034 * (1 + 0.35 * p.low);
+    const tint = mixRGB([255, 252, 238], [255, 226, 190], p.low);
+    ctx.save();
+    if (soft) {
+      ctx.globalCompositeOperation = 'screen';
+      const edge = R * (1.3 + 2.2 * p.spread);              // a sharper disk under thin cloud
+      const disk = ctx.createRadialGradient(x, y, 0, x, y, edge);
+      disk.addColorStop(0, css(tint, p.behind));
+      disk.addColorStop(Math.max(0.05, (R / edge) * (1 - 0.6 * p.spread)), css(tint, p.behind * 0.85));
+      disk.addColorStop(1, css(tint, 0));
+      ctx.fillStyle = disk; ctx.fillRect(x - edge, y - edge, edge * 2, edge * 2);
+      const haloR = edge * 3;
+      const halo = ctx.createRadialGradient(x, y, edge * 0.5, x, y, haloR);
+      halo.addColorStop(0, css(tint, p.behind * 0.45));
+      halo.addColorStop(1, css(tint, 0));
+      ctx.fillStyle = halo; ctx.fillRect(x - haloR, y - haloR, haloR * 2, haloR * 2);
+    } else {
+      ctx.fillStyle = css(tint, p.behind * 0.35);
+      ctx.beginPath(); ctx.arc(x, y, R * (1.9 + p.spread), 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = css(tint, p.behind * 0.8);
+      ctx.beginPath(); ctx.arc(x, y, R * 1.1, 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
   }
@@ -417,14 +463,20 @@ export class SkyRenderer {
     void dt; void animate;
   }
 
-  private rainLayer(scene: SkyScene, soft: boolean, dt: number, animate: boolean) {
-    const n = Math.round(scene.rain * RAIN);
-    if (!n) return;
+  // Rain: pale streaks at night (unchanged); by day more, longer, darker blue-gray
+  // streaks so they read against a bright overcast.
+  private rainLayer(scene: SkyScene, soft: boolean, dt: number, animate: boolean, light: number) {
     const { ctx, w, h } = this;
+    const n = rainCount(scene.rain, light, areaScale(w, h), this.quality);
+    if (!n) return;
     const fall = 780 * (h / 800 + 0.3), drift = scene.windMph * 11;
     const angle = Math.atan2(drift, fall);
-    ctx.strokeStyle = soft ? `rgba(214,226,242,${0.3 + scene.rain * 0.3})` : 'rgba(196,222,255,0.75)';
-    ctx.lineWidth = soft ? 1 : 2;
+    const night: RGB = soft ? [214, 226, 242] : [196, 222, 255];
+    const dayInk: RGB = soft ? [72, 96, 128] : [84, 116, 166];
+    const color = mixRGB(night, dayInk, light);
+    const alpha = soft ? lerp(0.3 + scene.rain * 0.3, 0.42 + scene.rain * 0.35, light) : lerp(0.75, 0.85, light);
+    ctx.strokeStyle = css(color, alpha);
+    ctx.lineWidth = soft ? 1 + 0.4 * light : 2;
     ctx.lineCap = 'round';
     ctx.beginPath();
     for (let i = 0; i < n; i++) {
@@ -432,28 +484,34 @@ export class SkyRenderer {
       if (animate) { d.y += fall * d.speed * dt / h; d.x += drift * d.speed * dt / w; }
       if (d.y > 1.05) { d.y -= 1.1; d.x = this.rnd(); }
       if (d.x > 1.05) d.x -= 1.1; else if (d.x < -0.05) d.x += 1.1;
-      const len = (soft ? 12 : 8) + d.len * (soft ? 12 : 6);
+      const len = ((soft ? 12 : 8) + d.len * (soft ? 12 : 6)) * (1 + 0.25 * light);
       const x = d.x * w, y = d.y * h;
       ctx.moveTo(x, y); ctx.lineTo(x - Math.sin(angle) * len, y - Math.cos(angle) * len);
     }
     ctx.stroke();
   }
 
+  // Snow: density from intensity (snowCount); the wind sets the drift angle and speed,
+  // with gusts from about 20 mph; nearer (larger) flakes move faster.
   private snowLayer(scene: SkyScene, soft: boolean, dt: number, animate: boolean) {
-    const n = Math.round(scene.snow * SNOW);
-    if (!n) return;
     const { ctx, w, h } = this;
+    const n = snowCount(scene.snow, areaScale(w, h), this.quality);
+    if (!n) return;
+    const drift = snowDrift(scene.windMph, this.t), fall = snowFall(scene.windMph);
+    const sway = 16 * (1 - Math.min(1, scene.windMph / 30) * 0.5);
+    const size = 0.9 + 0.35 * scene.snow;                 // bigger flakes in heavier snow
     ctx.fillStyle = soft ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.95)';
     ctx.beginPath();
     for (let i = 0; i < n; i++) {
       const f = this.flakes[i];
+      const near = 0.55 + f.len * 0.75;                     // size and speed together: parallax
       if (animate) {
-        f.y += (38 + 40 * f.speed) * dt / h;
-        f.x += (scene.windMph * 4.5 + Math.sin(this.t * 1.3 + f.phase) * 16) * dt / w;
+        f.y += (fall + 36 * f.speed) * near * dt / h;
+        f.x += (drift * f.speed * near + Math.sin(this.t * 1.3 + f.phase) * sway) * dt / w;
       }
       if (f.y > 1.03) { f.y -= 1.06; f.x = this.rnd(); }
       if (f.x > 1.03) f.x -= 1.06; else if (f.x < -0.03) f.x += 1.06;
-      const r = (soft ? 1 : 1.6) + f.len * (soft ? 2.2 : 2.6);
+      const r = ((soft ? 1 : 1.6) + f.len * (soft ? 2.2 : 2.6)) * size;
       ctx.moveTo(f.x * w + r, f.y * h); ctx.arc(f.x * w, f.y * h, r, 0, Math.PI * 2);
     }
     ctx.fill();

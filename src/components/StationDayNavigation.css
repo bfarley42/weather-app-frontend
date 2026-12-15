@@ -22,7 +22,16 @@
   font-size: 0.95rem;
 }
 
+.station-day-controls .day-heading { flex: 1 1 auto; min-width: 0; }
+.day-date-short { display: none; }
+
 .station-day-controls button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  white-space: nowrap;
   padding: 6px 8px;
   border: 1px solid currentColor;
   border-radius: 8px;
@@ -41,6 +50,8 @@
   text-align: center;
 }
 
+/* Phones: arrow buttons (44 px targets; the label stays as aria-label) and a short
+   date, so both buttons always fit beside "Thursday, Dec 17, 2026". */
 @media (max-width: 480px) {
   .station-day-controls {
     gap: 6px;
@@ -48,6 +59,12 @@
   }
 
   .station-day-controls button {
-    padding: 10px 8px;
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+    padding: 0;
   }
+  .day-step-text { display: none; }
+  .day-date-long { display: none; }
+  .day-date-short { display: inline; }
 }

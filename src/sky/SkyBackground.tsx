@@ -52,6 +52,7 @@ export default function SkyBackground(props: SkyBackgroundProps) {
       if (!live.current.animate || document.hidden || !onscreen) return;
       frame = requestAnimationFrame(tick);
       if (now - last < minFrame) return;
+      if (last) sky.adapt(now - last, Math.max(minFrame + 1, 1000 / 60));   // slow device: fewer particles
       const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60;
       last = now;
       sky.draw(live.current.scene, live.current.style, dt, true);

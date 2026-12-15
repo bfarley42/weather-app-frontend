@@ -8,7 +8,7 @@ import { setMotionPref, setStylePref, useSkyPrefs } from './prefs';
 import './DevSky.css';
 
 const CONDITIONS = ['Sunny', 'Mostly sunny', 'Partly cloudy', 'Mostly cloudy', 'Cloudy', 'Fog', 'Light rain', 'Rain',
-  'Heavy rain', 'Thunderstorms', 'Freezing rain', 'Rain and snow', 'Flurries', 'Snow'];
+  'Heavy rain', 'Thunderstorms', 'Freezing rain', 'Rain and snow', 'Flurries', 'Light snow', 'Snow', 'Heavy snow'];
 const TIMES: [string, number][] = [['Dawn', 7 * 60 + 25], ['Morning', 9 * 60 + 30], ['Noon', 12 * 60], ['Dusk', 17 * 60 + 5], ['Night', 21 * 60]];
 const SUNRISE = '7:45 AM';
 const SUNSET = '5:05 PM';
@@ -24,6 +24,7 @@ export default function DevSky() {
   const [moonEl, setMoonEl] = useState(35);          // degrees; below 0 = not up
   const [moonAz, setMoonAz] = useState(210);
   const [frameMs, setFrameMs] = useState<number | null>(null);
+  const [quality, setQuality] = useState(1);
   const stats = useRef<SkyRenderer | null>(null);
   const style = prefs.style;
 
@@ -31,7 +32,9 @@ export default function DevSky() {
     const timer = setInterval(() => {
       const list = stats.current?.frameMs ?? [];
       if (list.length) setFrameMs(list.reduce((a, b) => a + b, 0) / list.length);
-      (window as Window & { __skyFrameMs?: number[] }).__skyFrameMs = list;
+      setQuality(stats.current?.quality ?? 1);
+      (window as Window & { __skyFrameMs?: number[]; __skyQuality?: number }).__skyFrameMs = list;
+      (window as Window & { __skyQuality?: number }).__skyQuality = stats.current?.quality;
     }, 1000);
     return () => clearInterval(timer);
   }, []);
@@ -87,7 +90,7 @@ export default function DevSky() {
             </button>
             <button type="button" aria-pressed={faded} onClick={() => setFaded(!faded)}>Forecast fade</button>
           </div>
-          <div className="dev-sky-meta">Draw time {frameMs != null ? `${frameMs.toFixed(2)} ms/frame` : '…'} · style and motion are remembered</div>
+          <div className="dev-sky-meta">Draw time {frameMs != null ? `${frameMs.toFixed(2)} ms/frame` : '…'} · particles {Math.round(quality * 100)}% · style and motion are remembered</div>
         </section>
       </main>
     </div>

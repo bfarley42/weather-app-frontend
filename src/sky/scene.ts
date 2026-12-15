@@ -217,7 +217,9 @@ const CONDITIONS: [RegExp, Partial<SkyWeather>][] = [
   [/freezing/i, { cloudCover: 98, rain: 0.55 }],
   [/rain and snow|mix/i, { cloudCover: 97, rain: 0.45, snow: 0.45 }],
   [/flurr/i, { cloudCover: 85, snow: 0.3 }],
-  [/snow/i, { cloudCover: 97, snow: 0.7 }],
+  [/heavy snow|blizzard/i, { cloudCover: 100, snow: 1 }],
+  [/light snow/i, { cloudCover: 95, snow: 0.35 }],
+  [/snow/i, { cloudCover: 97, snow: 0.65 }],
   [/heavy rain/i, { cloudCover: 100, rain: 1 }],
   [/light rain|drizzle|shower/i, { cloudCover: 90, rain: 0.35 }],
   [/rain/i, { cloudCover: 96, rain: 0.65 }],
@@ -522,11 +524,12 @@ const RIBBON_LOWER = Object.fromEntries(Object.entries(RIBBON).map(([k, v]) => [
 // Case-insensitive: live NWS text ("Mostly Clear") uses title case.
 export const ribbonColor = (label: string | null) => (label && RIBBON_LOWER[label.toLowerCase()]) || RIBBON_UNKNOWN;
 
-// Where a clock time sits on the range input's track: the thumb (18 px) travels
-// between its half-widths, so stops line up with the thumb at that time.
+// Where a clock time sits on the range input's track: the thumb travels between its
+// half-widths, so stops line up with the thumb at that time. The thumb width is the
+// CSS variable --thumb on .sky-track (18 px; 44 px touch target on phones).
 export const THUMB_PX = 18;
 export const trackPos = (minutes: number) =>
-  `calc(${THUMB_PX / 2}px + (100% - ${THUMB_PX}px) * ${(clamp(minutes / DAY_END)).toFixed(4)})`;
+  `calc(var(--thumb, ${THUMB_PX}px) / 2 + (100% - var(--thumb, ${THUMB_PX}px)) * ${(clamp(minutes / DAY_END)).toFixed(4)})`;
 
 const withAlpha = (hex: string, alpha: number) => {
   const n = parseInt(hex.slice(1), 16);
@@ -657,7 +660,25 @@ export const compass = (deg: number | null) => (deg == null ? null : COMPASS[Mat
 // and the readability veil, which thins around them so they stay luminous.
 // ---------------------------------------------------------------------------
 
-export interface SunPlacement { x: number; y: number; low: number; up: number; disc: number; glow: number; thin: number }
+export interface SunPlacement {
+  x: number; y: number; low: number; up: number; disc: number; glow: number; thin: number;
+  behind: number;   // 0-1 strength of the faint, diffuse sun seen through the clouds
+  spread: number;   // 0-1 how diffuse that disk is (grows with cover)
+}
+
+// A faint sun disk shows through clouds by day: dimmer and more diffuse as cover rises,
+// hidden only under a full overcast with precipitation (and thinned by fog).
+export function sunBehindClouds(up: number, cover: number, rain: number, snow: number, fog: number): { behind: number; spread: number } {
+  const cloudy = smooth((cover - 0.3) / 0.35);                     // only once clouds are around
+  const strength = lerp(0.75, 0.42, clamp((cover - 0.5) / 0.5));    // dimmer as cover thickens
+  // Overcast (fully from 97%) with precipitation hides it.
+  const open = clamp((0.97 - cover) / 0.09), wet = clamp(Math.max(rain, snow) * 3);
+  const shown = 1 - (1 - open) * wet;
+  return {
+    behind: up * cloudy * strength * shown * (1 - fog * 0.6),
+    spread: clamp((cover - 0.3) / 0.7),
+  };
+}
 
 export function sunPlacement(scene: SkyScene): SunPlacement | null {
   const day = daylight(scene.minutes, scene.sunrise, scene.sunset, scene.polar);
@@ -674,6 +695,7 @@ export function sunPlacement(scene: SkyScene): SunPlacement | null {
       * (1 - Math.min(1, scene.snow * 1.5)) * (1 - scene.fog),
     glow: up * Math.max(clear, 0.12 * (1 - scene.rain) * (1 - scene.fog)),
     thin: clamp(cover / 0.6),                                   // thin cover diffuses the disc
+    ...sunBehindClouds(up, cover, scene.rain, scene.snow, scene.fog),
   };
 }
 
@@ -769,3 +791,50 @@ export function textContrast(scene: SkyScene, style: SkyStyle): number {
 }
 
 export const css = (c: RGB, alpha = 1) => `rgba(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])},${alpha})`;
+
+// ---------------------------------------------------------------------------
+// Precipitation particles: counts, wind drift and adaptive quality
+// ---------------------------------------------------------------------------
+
+export const RAIN_MAX = 240;      // drops at full rain on a phone-sized sky, at night
+export const SNOW_MAX = 900;      // flakes at heavy snow on a phone-sized sky
+export const PARTICLE_POOL = 2000; // allocated once; counts are clamped to this
+const REFERENCE_AREA = 390 * 844;
+
+// Larger skies get more particles (same density), within limits.
+export const areaScale = (w: number, h: number) => clamp((w * h) / REFERENCE_AREA, 0.6, 2.2);
+
+// Rain: more and bolder by day, where pale streaks get lost on a bright sky.
+export function rainCount(rain: number, light: number, scale = 1, quality = 1): number {
+  return Math.min(PARTICLE_POOL, Math.round(clamp(rain) * RAIN_MAX * (1 + 0.6 * light) * scale * quality));
+}
+
+// Snow density grows faster than intensity: flurries / light snow sparse (0.3-0.35 ->
+// ~80-110), moderate fills the view (0.65 -> ~380), heavy denser still (1 -> 900).
+export function snowCount(snow: number, scale = 1, quality = 1): number {
+  return Math.min(PARTICLE_POOL, Math.round(clamp(snow) ** 2 * SNOW_MAX * scale * quality));
+}
+
+// Sideways snow speed (px/s per unit of a flake's own speed) from the wind: a little
+// sway in calm air, clearly slanted by 15 mph, gusting sideways from 25 mph.
+export function snowDrift(windMph: number, t: number): number {
+  const steady = windMph * 5.5;
+  const gusty = clamp((windMph - 18) / 12);                       // 0 below 18 mph, 1 from 30
+  const gust = 1 + gusty * 0.7 * (0.5 + 0.5 * Math.sin(t * 0.9 + Math.sin(t * 0.37) * 2));
+  return steady * gust;
+}
+// Falling speed rises a little with wind (wind-driven snow travels faster).
+export const snowFall = (windMph: number) => 42 + Math.min(30, windMph) * 0.8;
+
+// Adaptive quality (particle density) from recent frames: lower it when frames run
+// long (missed the target interval, or the draw itself takes a large share of it),
+// recover slowly when there is headroom. Pure, so it can be tested.
+export const QUALITY_MIN = 0.35;
+export function nextQuality(q: number, intervals: number[], draws: number[], targetMs: number): number {
+  if (!intervals.length || !draws.length) return q;
+  const median = (v: number[]) => [...v].sort((a, b) => a - b)[Math.floor(v.length / 2)];
+  const interval = median(intervals), draw = draws.reduce((a, b) => a + b, 0) / draws.length;
+  if (interval > targetMs * 1.3 || draw > targetMs * 0.5) return Math.max(QUALITY_MIN, q * 0.8);
+  if (interval < targetMs * 1.1 && draw < targetMs * 0.25) return Math.min(1, Math.round((q + 0.05) * 100) / 100);
+  return q;
+}

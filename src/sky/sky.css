@@ -79,7 +79,7 @@
 .sky-settings-menu input { margin: 0; accent-color: #fbbf24; width: 15px; height: 15px; cursor: inherit; }
 
 /* The track is the day's condition ribbon (--sky-ribbon: 8 AM-6 PM window plus hourly colors). */
-.sky-track { position: relative; padding: 12px 0 16px; }
+.sky-track { --thumb: 18px; position: relative; padding: 12px 0 16px; }   /* --thumb: see trackPos() */
 .sky-track input[type='range'] {
   display: block;
   width: 100%;
@@ -137,8 +137,8 @@
   opacity: 0.7;
   white-space: nowrap;
 }
-.sky-ticks span:first-child { transform: none; margin-left: -9px; }
-.sky-ticks span:last-child { transform: translateX(-100%); margin-left: 9px; }
+.sky-ticks span:first-child { transform: none; margin-left: calc(var(--thumb) / -2); }
+.sky-ticks span:last-child { transform: translateX(-100%); margin-left: calc(var(--thumb) / 2); }
 .sky-scrubber-time { font-variant-numeric: tabular-nums; min-width: 4.6em; text-align: right; }
 .sky-scrubber .sky-scrub-hour {
   grid-column: 1 / -1;
@@ -194,5 +194,17 @@
   .sky-scrubber .sky-scrubber-buttons .sky-settings-button,
   .sky-motion-only .sky-settings-button { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
   .sky-settings-menu label { min-height: 36px; }
+  /* 44 px touch target for the thumb (drawn as a ~21 px dot) and a 44 px tall hit area
+     for the track; negative margins keep the scrubber the same height. */
+  .sky-track { --thumb: 44px; }
+  .sky-track input[type='range'] { height: 44px; margin: -11px 0; }
+  .sky-track input[type='range']::-webkit-slider-thumb {
+    width: 44px; height: 44px; margin-top: -18px; border: 0; box-shadow: none;
+    background: radial-gradient(circle, #f8fafc 0 8px, #0f172a 8.5px 10.5px, rgba(0, 0, 0, 0.28) 11px, transparent 13.5px);
+  }
+  .sky-track input[type='range']::-moz-range-thumb {
+    width: 44px; height: 44px; border: 0; box-shadow: none;
+    background: radial-gradient(circle, #f8fafc 0 8px, #0f172a 8.5px 10.5px, rgba(0, 0, 0, 0.28) 11px, transparent 13.5px);
+  }
   .sky-scrubber .sky-ribbon-mode button { height: 32px; min-height: 32px; padding: 0 12px; font-size: 0.75rem; }
 }

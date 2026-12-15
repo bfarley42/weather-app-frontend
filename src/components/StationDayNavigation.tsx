@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import './StationDayNavigation.css';
 import { fetchHistoricalDay, type HistoricalDay } from '../api/historicalDay';
 import { getDailyForecast } from '../api/forecast';
@@ -82,19 +83,30 @@ export default function StationDayNavigation({ timezone, darkMode, children, sta
   const formattedDate = new Intl.DateTimeFormat('en-US', {
     timeZone: 'UTC', weekday: 'long', month: 'short', day: 'numeric', year: 'numeric',
   }).format(new Date(`${date}T12:00:00Z`));
-  const heading = isToday ? 'Today' : date === shiftDate(today, -1) ? 'Yesterday' : date === shiftDate(today, 1) ? 'Tomorrow' : formattedDate;
+  // Narrow screens: "Thu, Dec 17" (with the year when it isn't this year).
+  const shortDate = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric',
+    ...(date.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' as const }),
+  }).format(new Date(`${date}T12:00:00Z`));
+  const relative = isToday ? 'Today' : date === shiftDate(today, -1) ? 'Yesterday' : date === shiftDate(today, 1) ? 'Tomorrow' : null;
+  const dateText = <><span className="day-date-long">{formattedDate}</span><span className="day-date-short">{shortDate}</span></>;
 
   return (
     <section className={`station-day-navigation ${darkMode ? 'dark' : ''}`}>
       <nav className="station-day-controls" aria-label="Dashboard date">
-        <button type="button" onClick={() => { const previous = prevDate(date); setSelectedDate(previous === today ? null : previous); }}>Previous day</button>
-        <div aria-live="polite">
-          <h2>{heading}{mode === 'forecast' && <span className="day-forecast-badge"> · Forecast</span>}</h2>
-          {heading !== formattedDate && <time dateTime={date}>{formattedDate}</time>}
+        <button type="button" className="day-step" aria-label="Previous day" title="Previous day"
+          onClick={() => { const previous = prevDate(date); setSelectedDate(previous === today ? null : previous); }}>
+          <ChevronLeft size={18} aria-hidden="true" /><span className="day-step-text">Previous day</span>
+        </button>
+        <div className="day-heading" aria-live="polite">
+          <h2>{relative ?? dateText}{mode === 'forecast' && <span className="day-forecast-badge"> · Forecast</span>}</h2>
+          {relative && <time dateTime={date}>{dateText}</time>}
         </div>
-        <button type="button" disabled={next == null} onClick={() => {
+        <button type="button" className="day-step" aria-label="Next day" title="Next day" disabled={next == null} onClick={() => {
           if (next) setSelectedDate(next === today ? null : next);
-        }}>Next day</button>
+        }}>
+          <span className="day-step-text">Next day</span><ChevronRight size={18} aria-hidden="true" />
+        </button>
       </nav>
       {isToday ? children : mode === 'forecast' && renderForecast ? renderForecast(date) : (
         <HistoricalObservations key={`${stationId}:${date}`} stationId={stationId} date={date} render={renderHistorical} />

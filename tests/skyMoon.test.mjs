@@ -185,13 +185,14 @@ test('ribbon spans midnight to midnight, colors each hour at its middle, dims ou
   const hours = hourSummaries(observed, 'past');
   const ribbon = ribbonGradient(hours, 7 * 60 + 50, 17 * 60 + 2);
   const [dim, colors] = ribbon.split(/, (?=linear-gradient)/);
-  assert.match(dim, /^linear-gradient\(90deg, rgba\(15,23,42,0\.45\) 0, rgba\(15,23,42,0\.45\) calc\(9px \+ \(100% - 18px\) \* 0\.3333\), transparent calc\(9px \+ \(100% - 18px\) \* 0\.3333\)/);
-  assert.match(dim, /transparent calc\(9px \+ \(100% - 18px\) \* 0\.7500\), rgba\(15,23,42,0\.45\) calc\(9px \+ \(100% - 18px\) \* 0\.7500\)/);
-  const stop = h => `calc(9px + (100% - 18px) * ${((h * 60 + 30) / 1440).toFixed(4)})`;
+  assert.ok(dim.startsWith(`linear-gradient(90deg, rgba(15,23,42,0.45) 0, rgba(15,23,42,0.45) ${trackPos(480)}, transparent ${trackPos(480)}`));
+  assert.ok(dim.includes(`transparent ${trackPos(1080)}, rgba(15,23,42,0.45) ${trackPos(1080)}`));
+  assert.ok(trackPos(480).endsWith('* 0.3333)') && trackPos(1080).endsWith('* 0.7500)'));
+  const stop = h => `calc(var(--thumb, 18px) / 2 + (100% - var(--thumb, 18px)) * ${((h * 60 + 30) / 1440).toFixed(4)})`;
   assert.equal(colors, `linear-gradient(90deg, ${ribbonColor('Clear')} ${stop(7)}, ${ribbonColor('Sunny')} ${stop(8)}, `
     + `${ribbonColor('Light rain')} ${stop(14)}, ${ribbonColor('Mostly clear')} ${stop(17)}, ${RIBBON_UNKNOWN} ${stop(18)})`);
-  assert.equal(trackPos(0), 'calc(9px + (100% - 18px) * 0.0000)');
-  assert.equal(trackPos(DAY_END), 'calc(9px + (100% - 18px) * 1.0000)');
+  assert.equal(trackPos(0), 'calc(var(--thumb, 18px) / 2 + (100% - var(--thumb, 18px)) * 0.0000)');
+  assert.equal(trackPos(DAY_END), 'calc(var(--thumb, 18px) / 2 + (100% - var(--thumb, 18px)) * 1.0000)');
   assert.equal(ribbonColor('Nonsense'), RIBBON_UNKNOWN);
   assert.equal(ribbonColor('Mostly Clear'), ribbonColor('Mostly clear'), 'case-insensitive');
   assert.ok(ribbonGradient([], null, null).endsWith(`, ${RIBBON_UNKNOWN}`));
@@ -201,7 +202,7 @@ test('ribbon spans midnight to midnight, colors each hour at its middle, dims ou
 test('the "Feels like" ribbon colors each hour by its comfort level', () => {
   const s = (hour, kind, feelsLikeF) => ({ hour, kind, label: 'Cloudy', feelsLikeF });
   const ribbon = ribbonGradient([s(8, 'observed', 30), s(14, 'observed', 70), s(20, 'observed', null)], null, null, 'feels');
-  const stop = h => `calc(9px + (100% - 18px) * ${((h * 60 + 30) / 1440).toFixed(4)})`;
+  const stop = h => `calc(var(--thumb, 18px) / 2 + (100% - var(--thumb, 18px)) * ${((h * 60 + 30) / 1440).toFixed(4)})`;
   assert.ok(ribbon.endsWith(`linear-gradient(90deg, ${comfortLevel(30).color} ${stop(8)}, ${comfortLevel(70).color} ${stop(14)}, ${RIBBON_UNKNOWN} ${stop(20)})`));
   assert.equal(feelsColor(30), '#38bdf8', 'Chilly');
   assert.equal(feelsColor(null), RIBBON_UNKNOWN);
@@ -283,10 +284,10 @@ test('daylight: polar day, polar night with midday twilight, white night, dusk a
 test('daylight gradient: stops at both midnights and around each event, lined up with the thumb', () => {
   const sun = { ...SEASONS.winter, polar: null };
   const g = daylightGradient(sun);
-  assert.ok(g.startsWith('linear-gradient(90deg, #404040 calc(9px + (100% - 18px) * 0.0000)'));
-  assert.ok(g.endsWith('#404040 calc(9px + (100% - 18px) * 1.0000))'));
+  assert.ok(g.startsWith('linear-gradient(90deg, #404040 calc(var(--thumb, 18px) / 2 + (100% - var(--thumb, 18px)) * 0.0000)'));
+  assert.ok(g.endsWith('#404040 calc(var(--thumb, 18px) / 2 + (100% - var(--thumb, 18px)) * 1.0000))'));
   assert.equal((g.match(/#[0-9a-f]{6} calc/g) || []).length, 2 + 4 * 5);
-  assert.ok(g.includes(`#b3b3b3 calc(9px + (100% - 18px) * ${(Math.round(SEASONS.winter.sunrise * 10) / 10 / 1440).toFixed(4)})`), 'sunrise stop');
+  assert.ok(g.includes(`#b3b3b3 calc(var(--thumb, 18px) / 2 + (100% - var(--thumb, 18px)) * ${(Math.round(SEASONS.winter.sunrise * 10) / 10 / 1440).toFixed(4)})`), 'sunrise stop');
   assert.equal(ribbonGradient([{ hour: 8, kind: 'observed', label: 'Rain' }], 450, 1020, 'daylight', sun), g,
     'daylight mode ignores conditions and has no 8-6 dimming');
   // Until /sky answers: civil twilight estimated as 30 minutes either side of sunrise/sunset.
