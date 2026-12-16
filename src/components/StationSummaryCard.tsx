@@ -47,7 +47,7 @@ import ForecastPrecipTile from './ForecastPrecipTile';
 import { fetchSnowfall } from '../api/snowfall';
 import { addDays, hasSnowfall, hasSnowToShow, localDate, type SnowfallResponse } from '../utils/snowfall';
 import type { HourKind } from '../sky/scene';
-// ?sky=1 only: the animated sky loads after the cards have painted.
+// The animated sky (default; ?sky=0 turns it off) loads after the cards have painted.
 const SkyLayer = lazy(() => import('../sky/SkyLayer'));
 // Detail modals (and their charts) load on first open, keeping them out of the Today bundle.
 const HourlyChartModal = lazy(() => import('./HourlyChartModal'));
@@ -692,7 +692,7 @@ useEffect(() => {
   return () => { active = false; clearInterval(interval); };
 }, [stationId, historicalDay]);
 
-  // ?sky=1: mount the sky once the card has painted; past days scrub the hero temperature.
+  // Sky on: mount the sky once the card has painted; past days scrub the hero temperature.
   const sky = skyFlag();
   const [skyReady, setSkyReady] = useState(false);
   const [scrub, setScrub] = useState<ScrubSample | null>(null);
@@ -804,7 +804,7 @@ useEffect(() => {
   const heroCondition = live ? live.condition : current.condition;
   const heroWind = live ? live.wind_mph : current.wind_mph;
   const heroWindDir = live ? live.wind_direction_deg : current.wind_direction_deg ?? null;
-  // ?sky=1: the hero follows the scrubbed hour (Today's "Now" keeps the live values).
+  // Sky on: the hero follows the scrubbed hour (Today's "Now" keeps the live values).
   const hourHero = sky.on && scrub && scrub.kind !== 'now' ? scrub : null;
   const deg = (v: number | null | undefined) => (v != null ? `${Math.round(v)}°` : '--');
   const dbObservedAt = historicalDay ? null : metarObservedAt(current.metar_raw, nowMs);

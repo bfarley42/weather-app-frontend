@@ -27,7 +27,7 @@ export function ForecastDayCard({ day, stationId, stationName, darkMode = false 
   darkMode?: boolean;
 }) {
   const [showHourly, setShowHourly] = useState(false);
-  // ?sky=1: the forecast day's sky (faded) loads after paint; the hero follows the scrubber.
+  // Sky (default; ?sky=0 off): the forecast day's sky (faded) loads after paint; the hero follows the scrubber.
   const sky = skyFlag();
   const [skyReady, setSkyReady] = useState(false);
   const [scrub, setScrub] = useState<ScrubSample | null>(null);

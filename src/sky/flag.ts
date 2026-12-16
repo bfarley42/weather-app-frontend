@@ -1,9 +1,10 @@
-// ?sky=1 (or ?sky=soft / ?sky=papercut) turns on the animated sky on the day views.
-// Tiny on purpose: it ships in the main bundle; everything else in src/sky loads lazily.
+// The animated sky on the day views is on by default; ?sky=0 (or ?sky=off) turns it off,
+// ?sky=soft / ?sky=papercut pick a style. Tiny on purpose: it ships in the main bundle;
+// everything else in src/sky loads lazily.
 export function skyFlag(search = typeof window === 'undefined' ? '' : window.location.search) {
   const value = new URLSearchParams(search).get('sky');
   return {
-    on: value != null && value !== '0' && value !== 'off',
+    on: value !== '0' && value !== 'off',
     style: value === 'soft' || value === 'papercut' ? value as 'soft' | 'papercut' : null,
   };
 }

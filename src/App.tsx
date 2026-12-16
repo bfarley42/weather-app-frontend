@@ -331,7 +331,7 @@ const handleDateRangeChange = (range: string) => {
     );
   }
 
-  // ?sky=1: animated sky behind the day view (dark glass cards); off = unchanged.
+  // Animated sky behind the day view (dark glass cards) unless ?sky=0; off = unchanged.
   const sky = skyFlag().on;
 
   // Search and Chart views use normal app layout
