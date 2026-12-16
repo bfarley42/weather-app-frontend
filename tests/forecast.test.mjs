@@ -91,3 +91,12 @@ test('latest observation and forecast-day responses are validated', async () => 
   assert.throws(() => parseForecastDay(day, '2026-12-15'));
   assert.throws(() => parseForecastDay({ ...day, high_f: '40' }, '2026-12-14'));
 });
+
+test('only a 404 with a reason means "no NWS forecast"; a missing endpoint is an outage', async () => {
+  const { isNwsNotFound } = await import('../src/utils/forecast.ts');
+  assert.equal(isNwsNotFound(404, { detail: "No NWS forecast for this station's location" }), true);
+  assert.equal(isNwsNotFound(404, { detail: 'No forecast for that date' }), true);
+  assert.equal(isNwsNotFound(404, { detail: 'Not Found' }), false, 'FastAPI: no such route');
+  assert.equal(isNwsNotFound(404, null), false);
+  assert.equal(isNwsNotFound(503, { detail: 'Forecast temporarily unavailable' }), false);
+});

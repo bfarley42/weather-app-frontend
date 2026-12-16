@@ -1,14 +1,21 @@
 import { API_URL } from '../config';
-import { parseForecast, parseForecastDay, parseLatestObservation, type Forecast, type ForecastDayData, type LatestObservation } from '../utils/forecast';
+import { isNwsNotFound, parseForecast, parseForecastDay, parseLatestObservation, type Forecast, type ForecastDayData, type LatestObservation } from '../utils/forecast';
 import { parseDaytimeCondition, type DaytimeCondition } from '../utils/daytimeCondition';
 import { parseForecastPrecip, type ForecastPrecipDay } from '../utils/forecastPrecip';
 
 export class ForecastUnavailableError extends Error {}
 
+// True only for a 404 that says NWS has nothing (see isNwsNotFound); a missing endpoint is
+// treated like any other failure ("temporarily unavailable").
+async function nwsNotFound(response: Response): Promise<boolean> {
+  if (response.status !== 404) return false;
+  try { return isNwsNotFound(404, await response.clone().json()); } catch { return false; }
+}
+
 // The backend caches NWS responses (forecast up to 60 min), so this is cheap to call.
 export async function fetchForecast(stationId: string, kind: 'daily' | 'hourly', signal?: AbortSignal): Promise<Forecast> {
   const response = await fetch(`${API_URL}/api/stations/${encodeURIComponent(stationId)}/forecast?kind=${kind}`, { signal });
-  if (response.status === 404) throw new ForecastUnavailableError('No NWS forecast for this location');
+  if (await nwsNotFound(response)) throw new ForecastUnavailableError('No NWS forecast for this location');
   if (!response.ok) throw new Error(`Forecast request failed: ${response.status}`);
   return parseForecast(await response.json(), kind);
 }
@@ -28,14 +35,14 @@ export function getDailyForecast(stationId: string): Promise<Forecast> {
 
 export async function fetchLatestObservation(stationId: string, signal?: AbortSignal): Promise<LatestObservation> {
   const response = await fetch(`${API_URL}/api/stations/${encodeURIComponent(stationId)}/observation/latest`, { signal });
-  if (response.status === 404) throw new ForecastUnavailableError('No NWS observation for this station');
+  if (await nwsNotFound(response)) throw new ForecastUnavailableError('No NWS observation for this station');
   if (!response.ok) throw new Error(`Observation request failed: ${response.status}`);
   return parseLatestObservation(await response.json());
 }
 
 export async function fetchForecastDay(stationId: string, date: string, signal?: AbortSignal): Promise<ForecastDayData> {
   const response = await fetch(`${API_URL}/api/stations/${encodeURIComponent(stationId)}/forecast-day?date=${date}`, { signal });
-  if (response.status === 404) throw new ForecastUnavailableError('No NWS forecast for this date');
+  if (await nwsNotFound(response)) throw new ForecastUnavailableError('No NWS forecast for this date');
   if (!response.ok) throw new Error(`Forecast request failed: ${response.status}`);
   return parseForecastDay(await response.json(), date);
 }

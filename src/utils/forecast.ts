@@ -226,3 +226,12 @@ export function parseForecastDay(data: unknown, date: string): ForecastDayData {
     daytime_condition: parseDaytimeCondition(row.daytime_condition),
   };
 }
+
+// A 404 from our forecast endpoints carries a reason ("No NWS forecast for this station's
+// location"): NWS has nothing for this place or date. FastAPI's bare "Not Found" means the
+// endpoint itself is missing (an older backend), which is an outage, not "no forecast".
+export function isNwsNotFound(status: number, body: unknown): boolean {
+  if (status !== 404) return false;
+  const detail = (body as { detail?: unknown } | null)?.detail;
+  return typeof detail === 'string' && detail.trim() !== '' && detail !== 'Not Found';
+}
