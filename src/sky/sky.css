@@ -1,0 +1,210 @@
+/* Animated sky (lazy chunk). Sky-mode page styling lives in App.css (.sky-on). */
+.sky-background {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  transition: filter 0.4s ease, opacity 0.4s ease;
+}
+.sky-background.sky-fixed { position: fixed; z-index: 0; }
+.sky-canvas, .sky-veil { position: absolute; inset: 0; width: 100%; height: 100%; }
+.sky-faded { filter: saturate(0.7) contrast(0.9); opacity: 0.82; }
+
+/* Scrubber under the hero card: [play][settings] [midnight-to-midnight track] [time] */
+.sky-scrubber {
+  width: 100%;
+  max-width: 400px;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 6px;
+  padding: 10px 14px 10px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.58);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #f8fafc;
+  font-size: 0.8rem;
+  position: relative;
+  z-index: 3;            /* the settings menu opens over the cards below */
+}
+.sky-scrubber-buttons { display: flex; gap: 6px; align-items: center; }
+.sky-scrubber button, .sky-settings-button {
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.12);
+  color: #f8fafc;
+  border-radius: 999px;
+  min-width: 34px;
+  height: 34px;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.sky-settings { position: relative; display: inline-flex; }
+.sky-settings-button, .sky-scrubber .sky-settings-button {
+  display: inline-grid;
+  place-items: center;
+  min-width: 30px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  opacity: 0.85;
+}
+.sky-settings-button[aria-expanded='true'] { opacity: 1; background: rgba(255, 255, 255, 0.24); }
+.sky-motion-only { display: flex; justify-content: center; }
+.sky-motion-only .sky-settings-button { background: rgba(15, 23, 42, 0.45); }
+.sky-scrubber button:focus-visible, .sky-settings-button:focus-visible { outline: 2px solid #fbbf24; outline-offset: 2px; }
+
+/* The settings popover: sky motion. */
+.sky-settings-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 20;
+  min-width: 130px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.92);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  color: #f8fafc;
+  font-size: 0.8rem;
+  text-align: left;
+}
+.sky-settings-menu label { display: flex; align-items: center; gap: 8px; min-height: 28px; cursor: pointer; white-space: nowrap; }
+.sky-settings-menu input { margin: 0; accent-color: #fbbf24; width: 15px; height: 15px; cursor: inherit; }
+
+/* The track is the day's condition ribbon (--sky-ribbon: 8 AM-6 PM window plus hourly colors). */
+.sky-track { --thumb: 18px; position: relative; padding: 12px 0 16px; }   /* --thumb: see trackPos() */
+.sky-track input[type='range'] {
+  display: block;
+  width: 100%;
+  margin: 0;
+  height: 22px;
+  background: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+}
+.sky-track input[type='range']::-webkit-slider-runnable-track {
+  height: 8px; border-radius: 999px; background: var(--sky-ribbon, #475569);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+.sky-track input[type='range']::-moz-range-track {
+  height: 8px; border-radius: 999px; background: var(--sky-ribbon, #475569);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+.sky-track input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; margin-top: -5px;
+  width: 18px; height: 18px; border-radius: 50%;
+  background: #f8fafc; border: 2px solid #0f172a; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+}
+.sky-track input[type='range']::-moz-range-thumb {
+  width: 14px; height: 14px; border-radius: 50%;
+  background: #f8fafc; border: 2px solid #0f172a; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+}
+.sky-track input[type='range']:focus-visible { outline: 2px solid #fbbf24; outline-offset: 3px; border-radius: 999px; }
+.sky-now {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: #fde68a;
+  pointer-events: none;
+}
+.sky-now::after {                                   /* tick down onto the track */
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 11px;
+  width: 2px;
+  height: 14px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: #fde68a;
+}
+.sky-ticks { position: absolute; left: 0; right: 0; bottom: 0; height: 12px; pointer-events: none; }
+.sky-ticks span {
+  position: absolute;
+  transform: translateX(-50%);
+  font-size: 0.62rem;
+  opacity: 0.7;
+  white-space: nowrap;
+}
+.sky-ticks span:first-child { transform: none; margin-left: calc(var(--thumb) / -2); }
+.sky-ticks span:last-child { transform: translateX(-100%); margin-left: calc(var(--thumb) / 2); }
+.sky-scrubber-time { font-variant-numeric: tabular-nums; min-width: 4.6em; text-align: right; }
+.sky-scrubber .sky-scrub-hour {
+  grid-column: 1 / -1;
+  justify-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: auto;
+  min-height: 32px;
+  padding: 4px 12px;
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+  background: rgba(255, 255, 255, 0.08);
+}
+.sky-scrubber .sky-scrub-hour:disabled { cursor: default; opacity: 1; }
+.sky-scrub-icon { flex: none; }
+
+/* Track coloring: Daylight | Conditions | Feels like (remembered in localStorage). */
+.sky-ribbon-mode {
+  grid-column: 1 / -1;
+  justify-self: center;
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.sky-scrubber .sky-ribbon-mode button {
+  min-width: 0;
+  height: 22px;
+  min-height: 22px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: rgba(248, 250, 252, 0.75);
+  font-size: 0.7rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.sky-scrubber .sky-ribbon-mode button[aria-pressed='true'] {
+  background: rgba(255, 255, 255, 0.9);
+  color: #0f172a;
+}
+.sky-scrub-time { font-size: 0.78rem; opacity: 0.85; margin-top: -4px; }
+
+/* Match the cards' width on phones; the track gets its own full-width row so the
+   midnight-to-midnight ticks have room, and both buttons keep 44 px touch targets. */
+@media (max-width: 640px) {
+  .sky-scrubber { max-width: 300px; grid-template-columns: auto 1fr; }
+  .sky-track { grid-column: 1 / -1; grid-row: 2; }
+  .sky-scrubber-time { grid-column: 2; grid-row: 1; }
+  .sky-scrubber-buttons button,
+  .sky-scrubber .sky-scrubber-buttons .sky-settings-button,
+  .sky-motion-only .sky-settings-button { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
+  .sky-settings-menu label { min-height: 36px; }
+  /* 44 px touch target for the thumb (drawn as a ~21 px dot) and a 44 px tall hit area
+     for the track; negative margins keep the scrubber the same height. */
+  .sky-track { --thumb: 44px; }
+  .sky-track input[type='range'] { height: 44px; margin: -11px 0; }
+  .sky-track input[type='range']::-webkit-slider-thumb {
+    width: 44px; height: 44px; margin-top: -18px; border: 0; box-shadow: none;
+    background: radial-gradient(circle, #f8fafc 0 8px, #0f172a 8.5px 10.5px, rgba(0, 0, 0, 0.28) 11px, transparent 13.5px);
+  }
+  .sky-track input[type='range']::-moz-range-thumb {
+    width: 44px; height: 44px; border: 0; box-shadow: none;
+    background: radial-gradient(circle, #f8fafc 0 8px, #0f172a 8.5px 10.5px, rgba(0, 0, 0, 0.28) 11px, transparent 13.5px);
+  }
+  .sky-scrubber .sky-ribbon-mode button { height: 32px; min-height: 32px; padding: 0 12px; font-size: 0.75rem; }
+}

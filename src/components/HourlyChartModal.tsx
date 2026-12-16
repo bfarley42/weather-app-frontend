@@ -1,12 +1,15 @@
 // src/components/HourlyChartModal.tsx
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import PublishedDailyDetails from './PublishedDailyDetails';
 import HourlyChartSimple from './HourlyChartSimple';
+import { stationDate, todayObservations, withStoredFeelsLike } from '../utils/todayTemperature';
 import { API_URL } from '../config';
 import './HourlyChartModal.css';
 
 interface HourlyWeather {
   ts_local: string;
+  ts_utc?: string;
   tmpf: number | null;
   precip_in: number | null;
   avg_wspd_mph: number | null;
@@ -22,6 +25,10 @@ interface HourlyChartModalProps {
   isOpen: boolean;
   onClose: () => void;
   filterDate?: string;  // NEW - optional date like "2026-02-08"
+  timezone?: string;
+  publishedStationId?: string;
+  todayHero?: boolean;
+  initialFeelsLike?: boolean;
 }
 
 // Map range labels to hours
@@ -38,12 +45,19 @@ export default function HourlyChartModal({
   isOpen,
   onClose,
   filterDate,
+  timezone,
+  publishedStationId,
+  todayHero = false,
+  initialFeelsLike = false,
 }: HourlyChartModalProps) {
   const [hourlyData, setHourlyData] = useState<HourlyWeather[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [dateRange, setDateRange] = useState('1D');
   const [chartReady, setChartReady] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  const todayDate = todayHero && timezone ? stationDate(new Date(), timezone) : undefined;
 
   // Get hours from current range
   const hours = rangeToHours[dateRange] || 24;
@@ -51,6 +65,7 @@ export default function HourlyChartModal({
   // Fetch data when modal opens or range changes
   useEffect(() => {
     if (!isOpen || !stationId) return;
+    const controller = new AbortController();
 
     async function fetchHourlyData() {
       setLoading(true);
@@ -59,30 +74,51 @@ export default function HourlyChartModal({
 
       try {
       // Use date-specific endpoint if filterDate provided
-      const url = filterDate
+      if (todayHero && !timezone) throw new Error('Station timezone unavailable');
+      const url = todayHero
+        ? `${API_URL}/api/weather/hourly-day?station=${stationId}&date=${todayDate}`
+        : filterDate
         ? `${API_URL}/api/weather/hourly-day?station=${stationId}&date=${filterDate}`
         : `${API_URL}/api/weather/hourly-hours?station=${stationId}&hours=24`;
       
-      const response = await fetch(url);
+      const response = await fetch(url, { signal: controller.signal });
 
         if (!response.ok) {
           throw new Error(`Failed to fetch hourly data: ${response.status}`);
         }
 
-        const data = await response.json();
-        setHourlyData(data);
+        let data = await response.json();
+        if (todayHero) {
+          // 72 hours covers even a 25-hour calendar day. This second request
+          // only supplies stored feels-like values, not chart rows or bounds.
+          let stored: HourlyWeather[] = [];
+          try {
+            const feelsLikeResponse = await fetch(`${API_URL}/api/weather/hourly-hours?station=${stationId}&hours=72`, { signal: controller.signal });
+            if (feelsLikeResponse.ok) stored = await feelsLikeResponse.json();
+          } catch (error) {
+            if (controller.signal.aborted) throw error;
+            // Missing feels-like evidence must not hide observed temperatures.
+          }
+          data = withStoredFeelsLike(todayObservations(data as HourlyWeather[], todayDate!), stored);
+        }
+        if (filterDate && data.some((hour: HourlyWeather) => hour.ts_local.slice(0, 10) !== filterDate)) {
+          throw new Error('Hourly observations do not match the selected local date');
+        }
+        if (controller.signal.aborted) return;
+        setHourlyData(todayHero ? todayObservations(data, todayDate!) : data);
         
         // Delay chart render to let modal animation complete
-        setTimeout(() => setChartReady(true), 150);
+        setTimeout(() => { if (!controller.signal.aborted) setChartReady(true); }, 150);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load hourly data');
+        if (!controller.signal.aborted) setError(err instanceof Error ? err.message : 'Failed to load hourly data');
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     }
 
     fetchHourlyData();
-  }, [isOpen, stationId, hours, filterDate]);
+    return () => controller.abort();
+  }, [isOpen, stationId, hours, filterDate, attempt, todayHero, todayDate, timezone]);
 
   // Reset to 1D when modal opens
   useEffect(() => {
@@ -145,6 +181,7 @@ export default function HourlyChartModal({
 
         {/* Content */}
         <div className="hourly-modal-content">
+          {filterDate && <><p>Hourly statistics describe observed hourly mean temperatures, not exact daily extrema.</p><PublishedDailyDetails stationId={publishedStationId || stationId} date={filterDate} /></>}
           {loading ? (
             <div className="hourly-modal-loading">
               <div className="loading-spinner" />
@@ -153,7 +190,7 @@ export default function HourlyChartModal({
           ) : error ? (
             <div className="hourly-modal-error">
               <span>⚠️ {error}</span>
-              <button onClick={() => setDateRange(dateRange)}>Retry</button>
+              <button onClick={() => setAttempt(value => value + 1)}>Retry</button>
             </div>
           ) : hourlyData.length === 0 ? (
             <div className="hourly-modal-loading">
@@ -172,6 +209,10 @@ export default function HourlyChartModal({
               darkMode={darkMode}
               onDateRangeChange={handleDateRangeChange}
               initialRange={dateRange}
+              filterDate={filterDate}
+              timezone={timezone}
+              todayDate={todayDate}
+              initialFeelsLike={initialFeelsLike}
             />
           )}
         </div>

@@ -6,8 +6,11 @@
  * - Vertical divider between yesterday and today
  */
 import { useEffect, useRef, useState } from 'react';
-import ReactECharts from 'echarts-for-react';
-import * as echarts from 'echarts';
+import ReactECharts from '../utils/ReactECharts';
+import * as echarts from '../utils/echarts';
+import type { HistoricalSunshine } from '../utils/historicalSunshine';
+import { observationClock } from '../utils/observationClock';
+import { windowIndexRange, WINDOW_END_HOUR } from '../utils/skyWindow';
 // import { FaSun, FaRegMoon  } from "react-icons/fa6";
 
 
@@ -28,6 +31,11 @@ interface SunshineChartProps {
     sunset: string | null;
   } | null;
   showTodayOnly?: boolean;
+  historicalEstimate?: HistoricalSunshine | null;
+  filterDate?: string;
+  timezone?: string;
+  windowDate?: string | null;
+  windowEnd?: number;
 }
 
 export default function SunshineChart({
@@ -35,6 +43,11 @@ export default function SunshineChart({
   darkMode = false,
   sunTimes,
   showTodayOnly = false,
+  historicalEstimate,
+  filterDate,
+  timezone,
+  windowDate,
+  windowEnd = WINDOW_END_HOUR,
 }: SunshineChartProps) {
   const chartRef = useRef<ReactECharts | null>(null);
   const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768);
@@ -95,7 +108,8 @@ export default function SunshineChart({
       case 'FEW': return 0.90;
       case 'SCT': return 0.55;
       case 'BKN': return 0.25;
-      case 'OVC': return 0.05;
+      case 'OVC':
+      case 'VV': return 0.05;
       default: return 0.5;
     }
   };
@@ -160,17 +174,23 @@ export default function SunshineChart({
   });
 
   // Prepare chart data
+  const historicalBuckets = new Map(historicalEstimate?.buckets.map(bucket => [bucket.timestamp, bucket]));
   const chartData = sortedData.map(hour => {
     const hourDate = new Date(hour.ts_local);
     const hourNum = hourDate.getHours();
-    const isDaylight = hourNum >= Math.floor(sunriseHour) && hourNum < Math.ceil(sunsetHour);
+    const historicalBucket = historicalBuckets.get(hour.ts_local);
+    const isDaylight = historicalBucket ? historicalBucket.isDaylight : hourNum >= Math.floor(sunriseHour) && hourNum < Math.ceil(sunsetHour);
     
     const sunshineFactor = skyToSunshineFactor(hour.skyc1);
     const attenuation = wxToAttenuation(hour.wxcodes);
-    const sunshineValue = isDaylight ? sunshineFactor * attenuation * 100 : 0;
+    const sunshineValue = historicalBucket
+      ? !isDaylight ? 0 : historicalBucket.factor == null ? null : historicalBucket.factor * 100
+      : isDaylight ? sunshineFactor * attenuation * 100 : 0;
 
     return {
       hour: hourDate,
+      timestamp: hour.ts_local,
+      historicalBucket,
       hourNum,
       value: sunshineValue,
       isDaylight,
@@ -179,6 +199,8 @@ export default function SunshineChart({
       wxCode: hour.wxcodes,
     };
   });
+
+  const windowRange = windowDate ? windowIndexRange(chartData.map(d => d.timestamp), windowDate, windowEnd) : null;
 
   // Format hour labels
   const formatHourLabel = (date: Date): string => {
@@ -197,6 +219,10 @@ export default function SunshineChart({
 
   // X-axis labels
   const xLabels = chartData.map(d => {
+    if (filterDate) {
+      const hour = observationClock(d.timestamp, timezone || 'America/New_York').hour;
+      return hour === 0 ? '12a' : hour === 12 ? '12p' : hour < 12 ? `${hour}a` : `${hour - 12}p`;
+    }
     const label = formatHourLabel(d.hour);
     return label;
   });
@@ -206,6 +232,7 @@ export default function SunshineChart({
     if (!d.isDaylight) {
       return darkMode ? '#1e293b' : '#cbd5e1'; // Night - gray
     }
+    if (d.value == null) return 'transparent';
     // Gradient from gray (0%) to gold (100%)
     const intensity = d.value / 100;
     if (intensity >= 0.8) return '#f59e0b'; // Bright sun
@@ -227,6 +254,7 @@ export default function SunshineChart({
 
     tooltip: {
       trigger: 'axis',
+      confine: !!filterDate,
       backgroundColor: darkMode ? 'rgba(30, 41, 59, 0.95)' : 'rgba(255, 255, 255, 0.98)',
       borderColor: darkMode ? '#475569' : '#e2e8f0',
       borderWidth: 1,
@@ -239,8 +267,8 @@ export default function SunshineChart({
         
         const idx = params[0].dataIndex;
         const d = chartData[idx];
-        const dayLabel = isYesterday(d.hour) ? 'Yesterday' : 'Today';
-        const timeStr = d.hour.toLocaleTimeString('en-US', { 
+        const dayLabel = filterDate || (isYesterday(d.hour) ? 'Yesterday' : 'Today');
+        const timeStr = filterDate ? observationClock(d.timestamp, timezone || 'America/New_York').time : d.hour.toLocaleTimeString('en-US', {
           hour: 'numeric', 
           minute: '2-digit',
           hour12: true 
@@ -252,13 +280,15 @@ export default function SunshineChart({
             <div style="color:${darkMode ? '#94a3b8' : '#64748b'}">🌙 Nighttime</div>
           `;
         }
+        if (filterDate && d.value == null) return `<div style="font-weight:600;margin-bottom:4px">${dayLabel}, ${timeStr}</div><div>Missing or unknown sky observation.</div><div>Sunshine estimate unavailable.</div>`;
         
         return `
           <div style="font-weight:600;margin-bottom:4px">${dayLabel}, ${timeStr}</div>
           <div style="display:flex;align-items:center;gap:6px;margin-top:4px">
             <span>☀️</span>
-            <span style="font-weight:600">${Math.round(d.value)}% sunshine</span>
+            <span style="font-weight:600">${Math.round(d.value ?? 0)}% ${filterDate ? 'estimated proxy during daylight' : 'sunshine'}</span>
           </div>
+          ${filterDate && d.historicalBucket ? `<div>Daylight overlap: ${d.historicalBucket.daylightHours.toFixed(2)} hrs</div><div>Estimated sunshine: ${d.historicalBucket.estimatedHours?.toFixed(2) ?? '--'} hrs</div>` : ''}
           <div style="color:${darkMode ? '#94a3b8' : '#64748b'};margin-top:2px;font-size:12px">
             ${d.condition}
           </div>
@@ -326,8 +356,15 @@ export default function SunshineChart({
             opacity: 0.8
           }
         },
+        // Shade the 8 AM-6 PM window the tile and headline cover.
+        markArea: windowRange ? {
+          silent: true,
+          itemStyle: { color: darkMode ? 'rgba(251, 191, 36, 0.10)' : 'rgba(245, 158, 11, 0.08)' },
+          label: { show: true, position: 'top', formatter: '8–6', fontSize: 10, color: darkMode ? '#94a3b8' : '#64748b' },
+          data: [[{ xAxis: windowRange[0] }, { xAxis: windowRange[1] }]],
+        } : undefined,
         // Mark line for midnight divider (only if showing 24h and midnight exists)
-        markLine: (!showTodayOnly && midnightIndex > 0) ? {
+        markLine: (!filterDate && !showTodayOnly && midnightIndex > 0) ? {
           silent: true,
           symbol: 'none',
           lineStyle: {

@@ -1,0 +1,171 @@
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { Cloud, Droplets, Snowflake, Wind } from 'lucide-react';
+import { fetchForecastDay, ForecastUnavailableError } from '../api/forecast';
+import { forecastIconCodes, type ForecastDayData } from '../utils/forecast';
+import { formatStationClock } from '../utils/metarTime';
+import { getWeatherIcon } from '../utils/weatherIcons';
+import { daytimeSecondary } from '../utils/daytimeCondition';
+import TemperatureBand from './TemperatureBand';
+import ForecastHourlyModal from './ForecastHourlyModal';
+import './StationSummaryCard.css';
+import './Forecast.css';
+import { afterPaint, skyFlag } from '../sky/flag';
+import type { ScrubSample } from '../sky/SkyLayer';
+import { FeelsLikeMeter } from './FeelsLike';
+import ForecastPrecipTile from './ForecastPrecipTile';
+
+const SkyLayer = lazy(() => import('../sky/SkyLayer'));
+
+const deg = (value: number | null) => (value != null ? `${Math.round(value)}°` : '--');
+
+// A future day in the Today layout, filled from the NWS forecast grid. Only
+// forecast quantities are shown; observation-only parts are left out.
+export function ForecastDayCard({ day, stationId, stationName, darkMode = false }: {
+  day: ForecastDayData;
+  stationId: string;
+  stationName?: string;
+  darkMode?: boolean;
+}) {
+  const [showHourly, setShowHourly] = useState(false);
+  // Sky (default; ?sky=0 off): the forecast day's sky (faded) loads after paint; the hero follows the scrubber.
+  const sky = skyFlag();
+  const [skyReady, setSkyReady] = useState(false);
+  const [scrub, setScrub] = useState<ScrubSample | null>(null);
+  const openHourly = useCallback(() => setShowHourly(true), []);
+  useEffect(() => (sky.on ? afterPaint(() => setSkyReady(true)) : undefined), [sky.on]);
+  const daytime = day.daytime_condition?.label ? day.daytime_condition : null;
+  const codes = daytime ? { sky: daytime.sky_code, wx: daytime.wx_code } : forecastIconCodes(day.condition);
+  const conditionLabel = daytime?.label ?? day.condition;
+  const secondary = daytimeSecondary(daytime);
+  const clouds = daytime?.cloud_cover_pct ?? day.cloud_cover_avg_pct;
+  const issued = day.issued_at ? formatStationClock(Date.parse(day.issued_at), day.timezone) : null;
+  const partial = day.hours_covered < day.hours_in_day;
+  const feelsLike = day.feels_like_low_f != null && day.feels_like_high_f != null
+    ? Math.round(day.feels_like_low_f) === Math.round(day.feels_like_high_f) ? deg(day.feels_like_high_f) : `${deg(day.feels_like_low_f)}–${deg(day.feels_like_high_f)}`
+    : '--';
+  const precipAmount = day.precip_in != null ? `${day.precip_in.toFixed(2)}"` : '--';
+
+  return (
+    <div className={`summary-cards-wrapper forecast-day-view ${darkMode ? 'dark' : ''}`}>
+      <div className={`summary-card current-card ${darkMode ? 'dark' : ''}`}>
+        <div className="summary-header">
+          <h2 className="station-name">{stationName || stationId}</h2>
+        </div>
+        <div className="forecast-badge-row">
+          <span className="forecast-badge">Forecast</span>
+          {issued && <span className="forecast-issued">issued {issued}</span>}
+          {partial && <span className="forecast-issued">· partial forecast ({day.hours_covered} of {day.hours_in_day} h)</span>}
+        </div>
+        <div className="current-content">
+          <div className="current-left">
+            <div className="current-temp clickable" role="button" tabIndex={0} title="View hourly forecast"
+              onClick={() => setShowHourly(true)}
+              onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setShowHourly(true); } }}>
+              {scrub ? deg(scrub.tempF) : deg(day.high_f)}
+            </div>
+            {scrub && <div className="sky-scrub-time">{scrub.caption}</div>}
+            <div className="feels-like" style={{ marginTop: 0, whiteSpace: 'pre' }}>H: {deg(day.high_f)}{'  '}L: {deg(day.low_f)}</div>
+          </div>
+          <div className="current-right">
+            <div className="weather-icon-container">
+              {scrub
+                ? getWeatherIcon(scrub.skyCode, scrub.wxCode, 56, scrub.isDay, 'weather-icon')
+                : getWeatherIcon(codes.sky, codes.wx, 56, daytime ? true : day.condition_is_daytime ?? true, 'weather-icon')}
+              {(scrub ? scrub.label : conditionLabel) && <span className="condition-label">{scrub ? scrub.label : conditionLabel}</span>}
+              {!scrub && secondary && <span className="condition-note">{secondary}</span>}
+            </div>
+            <div className="wind-display">
+              <Wind size={14} className="wind-icon" />
+              {scrub ? <span className="wind-speed">{scrub.windMph != null ? Math.round(scrub.windMph) : '--'} mph{scrub.windDir ? ` ${scrub.windDir}` : ''}</span> : <>
+                <span className="wind-speed">{day.max_wind_mph != null ? `${Math.round(day.max_wind_mph)} mph` : '-- mph'}</span>
+                <span>{day.max_wind_direction ? `MAX ${day.max_wind_direction}` : 'MAX'}</span>
+              </>}
+            </div>
+          </div>
+        </div>
+        {/* Feels-like line with the comfort pill (no thermometer on forecast days): the scrubbed
+            hour, else the day's range with the pill for its warmest feels-like (as on the 7-day strip). */}
+        <FeelsLikeMeter thermometer={false} feelsLikeF={scrub ? scrub.feelsLikeF : day.feels_like_high_f}
+          valueText={scrub ? deg(scrub.feelsLikeF) : feelsLike} />
+      </div>
+
+      {sky.on && skyReady && <Suspense fallback={null}>
+        <SkyLayer mode="forecast" stationId={stationId} date={day.date} condition={conditionLabel} style={sky.style} onScrub={setScrub}
+          onOpenHour={openHourly} />
+      </Suspense>}
+
+      <ForecastPrecipTile stationId={stationId} date={day.date} darkMode={darkMode} />
+
+      <div className={`summary-card history-card ${darkMode ? 'dark' : ''}`}>
+        <div className="section-label">FORECAST HIGH / LOW</div>
+        <div className="temp-band-wrapper clickable" onClick={() => setShowHourly(true)} title="View hourly forecast">
+          <TemperatureBand low={day.low_f ?? day.range_low_f} high={day.high_f ?? day.range_high_f} current={null} />
+        </div>
+        <div className="scroll-indicator"></div>
+        <div className="section-label">FORECAST</div>
+        <div className="stats-scroll-container">
+          <div className="stats-row-horizontal">
+            <div className="stat-item-vertical" title="Highest chance of precipitation during the day, and the expected total">
+              <Droplets size={18} className="stat-icon precip-icon" />
+              <span className="stat-value">{day.precip_probability_max != null ? `${Math.round(day.precip_probability_max)}%` : '--'}</span>
+              <span className="stat-label" title={day.precip_in == null ? 'NWS forecasts amounts only about 3 days ahead' : undefined}>
+                {day.precip_in != null ? `PRECIP ${precipAmount}` : 'PRECIP CHANCE'}
+              </span>
+            </div>
+            {day.snow_in != null && day.snow_in > 0 && (
+              <div className="stat-item-vertical" title="Expected snowfall">
+                <Snowflake size={18} className="stat-icon" style={{ color: '#38bdf8' }} />
+                <span className="stat-value">{day.snow_in.toFixed(1)}<span style={{ fontSize: '0.7em', marginLeft: '1px' }}>in</span></span>
+                <span className="stat-label">SNOW</span>
+              </div>
+            )}
+            <div className="stat-item-vertical" title={daytime ? 'Average sky cover, 8 AM to 6 PM' : 'Average sky cover'}>
+              <Cloud size={18} className="stat-icon cloud-icon" />
+              <span className="stat-value">{clouds != null ? `${Math.round(clouds)}%` : '--'}</span>
+              <span className="stat-label">{daytime ? 'CLOUDS 8–6' : 'CLOUDS'}</span>
+            </div>
+            <div className="stat-item-vertical" title="Strongest sustained wind and gust">
+              <Wind size={18} className="stat-icon" style={{ color: '#0891b2' }} />
+              <span className="stat-value">{day.max_wind_mph != null ? <>{Math.round(day.max_wind_mph)}<span style={{ fontSize: '0.7em', marginLeft: '1px' }}>mph</span></> : '--'}</span>
+              <span className="stat-label">{day.max_gust_mph != null ? `GUSTS ${Math.round(day.max_gust_mph)}` : 'MAX WIND'}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      {showHourly && <ForecastHourlyModal stationId={stationId} darkMode={darkMode} date={day.date} onClose={() => setShowHourly(false)} />}
+    </div>
+  );
+}
+
+// Loads one forecast day for the navigation and renders it.
+export default function ForecastDayView({ stationId, date, stationName, darkMode }: {
+  stationId: string;
+  date: string;
+  stationName?: string;
+  darkMode?: boolean;
+}) {
+  const [result, setResult] = useState<{ key: string; day?: ForecastDayData; error?: string } | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const key = `${stationId}:${date}`;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchForecastDay(stationId, date, controller.signal)
+      .then(day => setResult({ key: `${stationId}:${date}`, day }))
+      .catch(err => {
+        if (controller.signal.aborted) return;
+        setResult({ key: `${stationId}:${date}`, error: err instanceof ForecastUnavailableError ? 'No NWS forecast is available for this day.' : 'Forecast temporarily unavailable.' });
+      });
+    return () => controller.abort();
+  }, [stationId, date, attempt]);
+
+  const current = result?.key === key ? result : null;
+  if (!current) return <div className="station-day-placeholder" role="status">Loading forecast…</div>;
+  if (current.error || !current.day) {
+    return <div className="station-day-placeholder" role="alert">
+      <p>{current.error}</p>
+      <button type="button" onClick={() => { setResult(null); setAttempt(value => value + 1); }}>Retry</button>
+    </div>;
+  }
+  return <ForecastDayCard day={current.day} stationId={stationId} stationName={stationName} darkMode={darkMode} />;
+}

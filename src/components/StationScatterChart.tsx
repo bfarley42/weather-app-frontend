@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import ReactECharts from 'echarts-for-react';
+import ReactECharts from '../utils/ReactECharts';
 import { API_URL } from '../config';
 import './StationScatterChart.css';
 

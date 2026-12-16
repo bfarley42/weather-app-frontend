@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
-import ReactECharts from 'echarts-for-react';
-// import * as echarts from 'echarts';
+import ReactECharts from '../utils/ReactECharts';
+// import * as echarts from '../utils/echarts';
 // import { API_URL } from '../config'; // Uncomment when ready for real data
 import './StationScatterChart.css'; // You'll need to create this simple CSS file
 

@@ -1,9 +1,11 @@
+import { selectSearchResult, type SelectedLocation } from '../utils/locationSelection';
 // src/components/StationSearch.tsx
 import { useState, useEffect } from 'react';
 import './StationSearch.css';
 import { API_URL } from '../config';
 
 interface Station {
+  selected_location?: SelectedLocation | null;
   station_id: string;
   name: string;
   state: string;
@@ -13,6 +15,7 @@ interface Station {
 
 // New interface matching the API response
 interface SearchResult {
+  selected_location?: SelectedLocation | null;
   result_type: 'city' | 'zipcode' | 'station';
   display_name: string;
   station_id: string;
@@ -61,14 +64,8 @@ export default function StationSearch({ onSelectStation }: StationSearchProps) {
 
   const handleSelect = (result: SearchResult) => {
     // Convert SearchResult to Station format for the callback
-    const station: Station = {
-      station_id: result.station_id,
-      name: result.station_name || result.station_id,
-      state: result.state || '',
-      lat: result.lat,
-      lon: result.lon
-    };
-    
+    const station = selectSearchResult(result);
+
     onSelectStation(station);
 
     // Clear search UI completely

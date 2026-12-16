@@ -6,8 +6,11 @@
  * - Grayish-blue color scheme
  */
 import { useEffect, useRef, useState } from 'react';
-import ReactECharts from 'echarts-for-react';
-import * as echarts from 'echarts';
+import ReactECharts from '../utils/ReactECharts';
+import * as echarts from '../utils/echarts';
+import { estimatedCloudCover } from '../utils/historicalCloudCover';
+import { observationClock } from '../utils/observationClock';
+import { windowIndexRange, WINDOW_END_HOUR } from '../utils/skyWindow';
 
 interface HourlyData {
   ts_local: string;
@@ -21,12 +24,20 @@ interface CloudCoverChartProps {
   data: HourlyData[];
   darkMode?: boolean;
   showTodayOnly?: boolean;
+  filterDate?: string;
+  timezone?: string;
+  windowDate?: string | null;
+  windowEnd?: number;
 }
 
 export default function CloudCoverChart({
   data,
   darkMode = false,
   showTodayOnly = false,
+  filterDate,
+  timezone,
+  windowDate,
+  windowEnd = WINDOW_END_HOUR,
 }: CloudCoverChartProps) {
   const chartRef = useRef<ReactECharts | null>(null);
   const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768);
@@ -71,7 +82,8 @@ export default function CloudCoverChart({
       case 'FEW': return 18;
       case 'SCT': return 44;
       case 'BKN': return 75;
-      case 'OVC': return 100;
+      case 'OVC':
+      case 'VV': return 100;
       default: return 50;
     }
   };
@@ -110,10 +122,11 @@ export default function CloudCoverChart({
   // Prepare chart data
   const chartData = sortedData.map(hour => {
     const hourDate = new Date(hour.ts_local);
-    const cloudPct = skyToCloudPct(hour.skyc1);
+    const cloudPct = filterDate ? estimatedCloudCover(hour.skyc1) : skyToCloudPct(hour.skyc1);
 
     return {
       hour: hourDate,
+      timestamp: hour.ts_local,
       value: cloudPct,
       condition: getConditionLabel(hour.skyc1),
       skyCode: hour.skyc1,
@@ -136,7 +149,11 @@ export default function CloudCoverChart({
   };
 
   // X-axis labels
-  const xLabels = chartData.map(d => formatHourLabel(d.hour));
+  const xLabels = chartData.map(d => {
+    if (!filterDate) return formatHourLabel(d.hour);
+    const hour = observationClock(d.timestamp, timezone || 'America/New_York').hour;
+    return hour === 0 ? '12a' : hour === 12 ? '12p' : hour < 12 ? `${hour}a` : `${hour - 12}p`;
+  });
 
   // Bar colors based on cloud coverage - grayish blue palette
   const getBarColor = (cloudPct: number): string => {
@@ -155,7 +172,8 @@ export default function CloudCoverChart({
     return darkMode ? '#475569' : '#64748b'; // Dark gray - overcast
   };
 
-  const barColors = chartData.map(d => getBarColor(d.value));
+  const barColors = chartData.map(d => d.value == null ? 'transparent' : getBarColor(d.value));
+  const windowRange = windowDate ? windowIndexRange(chartData.map(d => d.timestamp), windowDate, windowEnd) : null;
 
   const option: echarts.EChartsOption = {
     backgroundColor: 'transparent',
@@ -182,8 +200,8 @@ export default function CloudCoverChart({
         
         const idx = params[0].dataIndex;
         const d = chartData[idx];
-        const dayLabel = isYesterday(d.hour) ? 'Yesterday' : 'Today';
-        const timeStr = d.hour.toLocaleTimeString('en-US', { 
+        const dayLabel = filterDate || (isYesterday(d.hour) ? 'Yesterday' : 'Today');
+        const timeStr = filterDate ? observationClock(d.timestamp, timezone || 'America/New_York').time : d.hour.toLocaleTimeString('en-US', {
           hour: 'numeric', 
           minute: '2-digit',
           hour12: true 
@@ -193,7 +211,7 @@ export default function CloudCoverChart({
           <div style="font-weight:600;margin-bottom:4px">${dayLabel}, ${timeStr}</div>
           <div style="display:flex;align-items:center;gap:6px;margin-top:4px">
             <span>☁️</span>
-            <span style="font-weight:600">${d.value}% cloud cover</span>
+            <span style="font-weight:600">${filterDate ? d.value == null ? 'Missing or unknown sky observation' : `${d.value}% estimated cloud cover` : `${d.value}% cloud cover`}</span>
           </div>
           <div style="color:${darkMode ? '#94a3b8' : '#64748b'};margin-top:2px;font-size:12px">
             ${d.condition}
@@ -261,8 +279,15 @@ export default function CloudCoverChart({
             opacity: 0.8
           }
         },
+        // Shade the 8 AM-6 PM window the tile and headline cover.
+        markArea: windowRange ? {
+          silent: true,
+          itemStyle: { color: darkMode ? 'rgba(148, 163, 184, 0.12)' : 'rgba(59, 130, 246, 0.07)' },
+          label: { show: true, position: 'top', formatter: '8–6', fontSize: 10, color: darkMode ? '#94a3b8' : '#64748b' },
+          data: [[{ xAxis: windowRange[0] }, { xAxis: windowRange[1] }]],
+        } : undefined,
         // Mark line for midnight divider
-        markLine: (!showTodayOnly && midnightIndex > 0) ? {
+        markLine: (!filterDate && !showTodayOnly && midnightIndex > 0) ? {
           silent: true,
           symbol: 'none',
           lineStyle: {

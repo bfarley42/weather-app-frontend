@@ -1,7 +1,7 @@
 // src/components/HourlyWeatherChart.tsx
 import { useState } from 'react';
-import ReactECharts from 'echarts-for-react';
-import * as echarts from 'echarts';
+import ReactECharts from '../utils/ReactECharts';
+import * as echarts from '../utils/echarts';
 import './HourlyWeatherChart.css';
 import { useEffect } from 'react';
 

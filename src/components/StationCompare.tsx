@@ -1,7 +1,7 @@
 // src/components/StationCompare.tsx
 import { useState, useEffect, useRef, useCallback } from 'react';
-import ReactECharts from 'echarts-for-react';
-import * as echarts from 'echarts';
+import ReactECharts from '../utils/ReactECharts';
+import * as echarts from '../utils/echarts';
 import { X, Plus, Search, SatelliteDish } from 'lucide-react';
 import { API_URL } from '../config';
 import './StationCompare.css';

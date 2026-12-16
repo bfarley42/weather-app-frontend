@@ -1,0 +1,70 @@
+/* Feels-like comfort pill and the hero's horizontal thermometer (FeelsLike.tsx). */
+.comfort-pill {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 16px;
+  white-space: nowrap;
+  letter-spacing: 0.01em;
+}
+
+.comfort-chip {
+  display: block;
+  width: 22px;
+  height: 5px;
+  border-radius: 999px;
+  margin: 1px auto 0;
+}
+.comfort-chip-empty { background: transparent; }
+
+/* The hero's feels-like row, its own section under a faint divider:
+   [thermometer] Feels like 29° [pill], grouped and centered. */
+.feels-meter {
+  width: 100%;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(148, 163, 184, 0.22);
+  color: #64748b;
+}
+.dark .feels-meter { color: #94a3b8; }
+.feels-meter-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  line-height: 18px;
+}
+.feels-meter-value {
+  font-size: 0.95rem;
+  font-weight: 500;
+  color: inherit;
+}
+.feels-meter-value strong { font-weight: 700; color: #0f172a; }
+.dark .feels-meter-value strong { color: #f8fafc; }
+/* Compact on phones too (the app's 44 px button minimum would grow the row). */
+button.feels-meter-value { padding: 0 4px; margin-left: -4px; min-height: 0; line-height: 18px; color: inherit; font-size: 0.95rem; }
+
+.feels-thermo { flex: none; display: block; overflow: visible; }
+.feels-thermo-tube { fill: rgba(148, 163, 184, 0.28); stroke: rgba(148, 163, 184, 0.45); stroke-width: 1; }
+.feels-thermo-bulb { fill: rgba(148, 163, 184, 0.35); stroke: rgba(148, 163, 184, 0.45); stroke-width: 1; }
+.feels-thermo-fill { transition: y 0.25s ease, height 0.25s ease, fill 0.25s ease; }
+.feels-thermo-bulb { transition: fill 0.25s ease; }
+
+.feels-warning {
+  margin-top: 2px;
+  text-align: center;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 14px;
+  color: #b91c1c;
+}
+.dark .feels-warning { color: #fca5a5; }
+
+@media (prefers-reduced-motion: reduce) {
+  .feels-thermo-fill, .feels-thermo-bulb { transition: none; }
+}
+
+/* The "Updated" line sits closer under the meter than it did under the hero columns. */
+.feels-meter + .observed-time { margin-top: 6px; }

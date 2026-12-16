@@ -8,9 +8,12 @@
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
-import ReactECharts from 'echarts-for-react';
-import * as echarts from 'echarts';
+import ReactECharts from '../utils/ReactECharts';
+import * as echarts from '../utils/echarts';
 import { API_URL } from '../config';
+import './HourlyChartSimple.css';
+import { observationInstant, stationInstant } from '../utils/todayTemperature';
+import { observationClock } from '../utils/observationClock';
 import { WiThermometer } from 'react-icons/wi';
 import { LuTrendingUp, LuTrendingDown } from 'react-icons/lu';
 
@@ -34,6 +37,7 @@ const normalColors = {
 
 interface HourlyWeather {
   ts_local: string;
+  ts_utc?: string;
   tmpf: number | null;
   precip_in: number | null;
   avg_wspd_mph: number | null;
@@ -49,6 +53,10 @@ interface HourlyChartSimpleProps {
   darkMode?: boolean;
   onDateRangeChange: (range: string) => void;
   initialRange?: string;
+  filterDate?: string;
+  timezone?: string;
+  todayDate?: string;
+  initialFeelsLike?: boolean;
 }
 
 export default function HourlyChartSimple({
@@ -58,15 +66,32 @@ export default function HourlyChartSimple({
   darkMode = false,
   onDateRangeChange,
   initialRange = '1D',
+  filterDate,
+  timezone,
+  todayDate,
+  initialFeelsLike = false,
 }: HourlyChartSimpleProps) {
   const [activeRange, setActiveRange] = useState<string>(initialRange);
   const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768);
   const chartRef = useRef<ReactECharts | null>(null);
   const isUnmounting = useRef(false);
-  const [showFeelsLike, setShowFeelsLike] = useState(false);
+  const [showFeelsLike, setShowFeelsLike] = useState(initialFeelsLike);
   const [showNormals, setShowNormals] = useState(false);
   const [showAvgLine, setShowAvgLine] = useState(false);
   const [normals, setNormals] = useState<NormalData[]>([]);
+
+  // The cards also render when normals load, but hidden normal lines do not
+  // change the chart. New formatter closures would otherwise make the wrapper
+  // reset the entire option (and replay its animation) on those renders.
+  const chartInputs = [data, stationName, darkMode, isMobile, activeRange,
+    filterDate, timezone, todayDate, showFeelsLike, showNormals, showAvgLine,
+    showNormals ? normals : null];
+  const appliedChartInputs = useRef(chartInputs);
+  const shouldSetChartOption = () => {
+    const changed = chartInputs.some((input, index) => !Object.is(input, appliedChartInputs.current[index]));
+    if (changed) appliedChartInputs.current = chartInputs;
+    return changed;
+  };
 
   // Sync activeRange with initialRange prop when it changes
   useEffect(() => {
@@ -76,20 +101,23 @@ export default function HourlyChartSimple({
   // Fetch normals data
   useEffect(() => {
     if (!stationId) return;
+    const controller = new AbortController();
+    setNormals([]);
 
     const fetchNormals = async () => {
       try {
-        const response = await fetch(`${API_URL}/api/weather/normals?station=${stationId}`);
+        const response = await fetch(`${API_URL}/api/weather/normals?station=${stationId}`, { signal: controller.signal });
         if (response.ok) {
           const data = await response.json();
-          setNormals(data);
+          if (!controller.signal.aborted) setNormals(data);
         }
       } catch (error) {
-        console.error('Error fetching normals:', error);
+        if (!controller.signal.aborted) console.error('Error fetching normals:', error);
       }
     };
 
     fetchNormals();
+    return () => controller.abort();
   }, [stationId]);
 
   // Detect mobile
@@ -136,23 +164,27 @@ export default function HourlyChartSimple({
   // Prepare data - keep as strings for echarts
   const timestamps = data.map(d => d.ts_local);
   const temps = data.map(d => d.tmpf);
-  const feelsLike = data.map(d => d.feelslike_f);
+  const feelsLike = data.map(d => filterDate ? (d.feelslike_f ?? null) : d.feelslike_f);
 
   // Map normals to hourly timestamps (same value persists for entire day)
   const normalsMap = new Map(normals.map(n => [n.mmdd, n]));
   const normalHighs: (number | null)[] = timestamps.map(ts => {
     const date = new Date(ts);
-    const mmdd = `${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    const mmdd = todayDate ? todayDate.slice(5) : `${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
     return normalsMap.get(mmdd)?.tmax_f ?? null;
   });
   const normalLows: (number | null)[] = timestamps.map(ts => {
     const date = new Date(ts);
-    const mmdd = `${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    const mmdd = todayDate ? todayDate.slice(5) : `${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
     return normalsMap.get(mmdd)?.tmin_f ?? null;
   });
 
   // Format timestamp for tooltip
   const formatTimestamp = (dateStr: string) => {
+    if (filterDate || todayDate) {
+      const clock = observationClock(dateStr, timezone || 'America/New_York');
+      return `${clock.month} ${clock.day}, ${clock.time}`;
+    }
     const date = new Date(dateStr);
     const month = date.toLocaleDateString('en-US', { month: 'short' });
     const day = date.getDate();
@@ -165,8 +197,9 @@ export default function HourlyChartSimple({
   // Format axis labels based on range
   const formatAxisLabel = (dateStr: string) => {
     const date = new Date(dateStr);
-    const hour = date.getHours();
-    const day = date.getDate();
+    const clock = (filterDate || todayDate) ? observationClock(dateStr, timezone || 'America/New_York') : null;
+    const hour = clock?.hour ?? date.getHours();
+    const day = clock?.day ?? date.getDate();
 
     const formatHour = (h: number) => {
       const ampm = h >= 12 ? 'pm' : 'am';
@@ -185,7 +218,7 @@ export default function HourlyChartSimple({
 
     // Show date at midnight for other ranges
     if (hour === 0) {
-      const month = date.toLocaleDateString('en-US', { month: 'short' });
+      const month = clock?.month ?? date.toLocaleDateString('en-US', { month: 'short' });
       return `{date|${month} ${day}}`;
     }
 
@@ -298,7 +331,7 @@ export default function HourlyChartSimple({
     return { avgTemp, minTemp, maxTemp, days, avgNormalHigh, avgNormalLow, normalAvg, deviation };
   })();
 
-  const option = {
+  const option: any = {
     backgroundColor: darkMode ? '#1a1a2e' : '#ffffff',
     
     title: {
@@ -342,7 +375,7 @@ export default function HourlyChartSimple({
         let html = `<div style="font-weight: 600; margin-bottom: 8px; font-size: 14px;">${timestamp}</div>`;
 
         params.forEach((param: any) => {
-          const value = param.value;
+          const value = todayDate && Array.isArray(param.value) ? param.value[1] : param.value;
           if (value === null || value === undefined) return;
           // Skip the banded background series (no name)
           if (!param.seriesName) return;
@@ -551,7 +584,7 @@ export default function HourlyChartSimple({
       type: 'line',
       data: temps,
       smooth: true,
-      connectNulls: true,  // Connect across missing data gaps
+      connectNulls: !filterDate,  // Preserve missing historical observation gaps.
       symbolSize: 4,
       showSymbol: false,
         itemStyle: {
@@ -640,7 +673,7 @@ markPoint: showFeelsLike ? undefined : (lastTemp ? {
   type: 'line',
   data: feelsLike,
   smooth: true,
-  connectNulls: true,
+  connectNulls: !filterDate,
   symbol: 'none',
   lineStyle: {
     width: 2,  // Make it prominent
@@ -838,8 +871,41 @@ markPoint: lastFeelsLike ? {
     animationEasing: 'cubicOut'
   };
 
+  if (todayDate && timezone) {
+    let previous = -Infinity;
+    const instants = data.map(row => {
+      const instant = observationInstant(row, timezone, previous);
+      previous = instant;
+      return instant;
+    });
+    // A real time axis starts at midnight without adding a midnight reading.
+    const midnight = stationInstant(`${todayDate}T00:00:00`, timezone);
+    option.xAxis = {
+      type: 'time', min: midnight,
+      max: instants[instants.length - 1],
+      axisLabel: { color: darkMode ? '#94a3b8' : '#64748b', hideOverlap: false, showMinLabel: true,
+        formatter: (value: number) => {
+          if (value === midnight) return '12am';
+          // Keep midnight visible instead of letting overlap suppression remove
+          // it. Space the other mobile labels explicitly, without moving data.
+          if (isMobile && observationClock(new Date(value).toISOString(), timezone).hour % 4 !== 0) return '';
+          return new Intl.DateTimeFormat('en-US', { timeZone: timezone, hour: 'numeric', hour12: true }).format(value);
+        } },
+      axisPointer: { label: { formatter: (params: any) => new Intl.DateTimeFormat('en-US', { timeZone: timezone, hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(params.value) } },
+    };
+    option.series.forEach((series: any) => {
+      if (series.markArea) series.markArea = undefined;
+      if (series.data) series.data = series.data.map((value: number | null, index: number) => [instants[index], value]);
+      if (series.markPoint?.data) series.markPoint.data.forEach((point: any) => {
+        if (point.coord) point.coord[0] = instants[point.coord[0]];
+      });
+      // Missing values remain gaps rather than interpolated readings.
+      if (series.name === 'Temperature' || series.name === 'Feels Like') series.connectNulls = false;
+    });
+  }
+
   return (
-    <div style={{ width: '100%', padding: isMobile ? '8px' : '16px' }}>
+    <div style={{ width: '100%', boxSizing: 'border-box', padding: isMobile ? '8px' : '16px' }}>
       {/* Date Range Buttons - ORIGINAL PURPLE GRADIENT STYLE */}
       <div style={{
         display: 'flex',
@@ -847,7 +913,7 @@ markPoint: lastFeelsLike ? {
         gap: isMobile ? '8px' : '10px',
         marginBottom: '16px'
       }}>
-        {['1D', '3D', '7D'].map(range => (
+        {(todayDate ? [] : filterDate ? ['1D'] : ['1D', '3D', '7D']).map(range => (
           <button
             key={range}
             onClick={() => handleRangeClick(range)}
@@ -904,6 +970,11 @@ markPoint: lastFeelsLike ? {
               transition: 'background 180ms ease'
             }}
             role="switch"
+            tabIndex={0}
+            aria-label="Feels Like"
+            onKeyDown={event => {
+              if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setShowFeelsLike(v => !v); }
+            }}
             aria-checked={showFeelsLike}
             title="Toggle feels-like temperature"
           >
@@ -942,9 +1013,29 @@ markPoint: lastFeelsLike ? {
           opts={{ renderer: 'canvas' }}
           notMerge={true}
           lazyUpdate={true}
+          shouldSetOption={shouldSetChartOption}
         />
       </div>
 
+      {todayDate && <p className="today-period-caption">{todayDate} &middot; {timezone}</p>}
+      {todayDate ? <div className={`today-temperature-cards ${darkMode ? 'dark' : ''}`}>
+        <button type="button" className="today-temperature-card" aria-pressed={showAvgLine} onClick={() => setShowAvgLine(v => !v)}>
+          <span className="today-card-heading"><WiThermometer aria-hidden="true" size={18} />Average Temp</span>
+          <span className="today-card-value">{periodStats.avgTemp !== null ? `${Math.round(periodStats.avgTemp)}\u00b0` : '--'}</span>
+          <span className="today-card-support" aria-hidden="true" />
+          <span className="today-card-divider" />
+          <span className="today-card-label">Daily Min/Max</span>
+          <span className="today-card-extrema"><span>H: {periodStats.maxTemp !== null ? `${Math.round(periodStats.maxTemp)}\u00b0` : '--'}</span><span>L: {periodStats.minTemp !== null ? `${Math.round(periodStats.minTemp)}\u00b0` : '--'}</span></span>
+        </button>
+        <button type="button" className="today-temperature-card" aria-pressed={showNormals} onClick={() => setShowNormals(v => !v)}>
+          <span className="today-card-heading"><LuTrendingUp aria-hidden="true" size={14} style={{ color: periodStats.deviation === null ? undefined : periodStats.deviation > 0 ? (darkMode ? '#f97316' : '#9c2626') : periodStats.deviation < 0 ? '#3b82f6' : '#22c55e' }} />Averages</span>
+          <span className={`today-card-value ${periodStats.deviation === null ? '' : periodStats.deviation > 0 ? 'warmer' : periodStats.deviation < 0 ? 'colder' : 'normal'}`}>{periodStats.deviation !== null ? `${periodStats.deviation > 0 ? '+' : ''}${periodStats.deviation}\u00b0` : '--'}</span>
+          <span className="today-card-support">{periodStats.deviation === null ? 'Normal unavailable' : periodStats.deviation > 0 ? 'above average' : periodStats.deviation < 0 ? 'below average' : 'on average'}</span>
+          <span className="today-card-divider" />
+          <span className="today-card-label">Daily Normals</span>
+          <span className="today-card-extrema"><span>H: {periodStats.avgNormalHigh !== null ? `${Math.round(periodStats.avgNormalHigh)}\u00b0` : '--'}</span><span>L: {periodStats.avgNormalLow !== null ? `${Math.round(periodStats.avgNormalLow)}\u00b0` : '--'}</span></span>
+        </button>
+      </div> : <>
       {/* Half-width summary cards */}
       <div style={{
         display: 'flex',
@@ -1059,7 +1150,7 @@ markPoint: lastFeelsLike ? {
             const isColder = periodStats.deviation !== null && periodStats.deviation < 0;
 
             // Format date range for display
-            const periodLabel = periodStats.days === 1
+            const periodLabel = filterDate ? `${filterDate} (${timezone || 'station local time'})` : periodStats.days === 1
               ? '24-Hour'
               : `${periodStats.days}-Day`;
 
@@ -1170,6 +1261,7 @@ markPoint: lastFeelsLike ? {
           })()}
         </div>
       </div>
+      </>}
     </div>
   );
 }
