@@ -100,3 +100,27 @@ test('only a 404 with a reason means "no NWS forecast"; a missing endpoint is an
   assert.equal(isNwsNotFound(404, null), false);
   assert.equal(isNwsNotFound(503, { detail: 'Forecast temporarily unavailable' }), false);
 });
+
+test('latest observation: wind_observed_at is optional and validated', async () => {
+  const { parseLatestObservation } = await import('../src/utils/forecast.ts');
+  const base = { station_id: 'KARB', observed_at: '2026-12-16T17:53:00+00:00', temp_f: 30, wind_mph: 10 };
+  assert.equal(parseLatestObservation(base).wind_observed_at, null, 'older backend');
+  assert.equal(parseLatestObservation({ ...base, wind_observed_at: '2026-12-16T17:50:00+00:00' }).wind_observed_at, '2026-12-16T17:50:00+00:00');
+  assert.equal(parseLatestObservation({ ...base, wind_observed_at: 'yesterday' }).wind_observed_at, null);
+});
+
+test('hero wind: live report, then a recent database row, never a stale one', async () => {
+  const { heroWind } = await import('../src/utils/forecast.ts');
+  const db = { wind_mph: 6, wind_direction_deg: 250, observed_at: '2026-12-16T17:00:00', hours_ago: 1.3 };
+  const live = { wind_mph: 10, wind_direction_deg: 240, wind_observed_at: null };
+  assert.deepEqual(heroWind(live, db), { mph: 10, directionDeg: 240, observedAt: null });
+  // KARB 17:53Z had no wind group: the backend fills it from 17:50Z and says so.
+  assert.equal(heroWind({ ...live, wind_observed_at: '2026-12-16T17:50:00+00:00' }, db).observedAt, '2026-12-16T17:50:00+00:00');
+  // Live report without wind (older backend, or nothing recent): the database row if <= 2 h old.
+  const noWind = { wind_mph: null, wind_direction_deg: null, wind_observed_at: null };
+  assert.deepEqual(heroWind(noWind, db), { mph: 6, directionDeg: 250, observedAt: '2026-12-16T17:00:00' });
+  assert.deepEqual(heroWind(noWind, { ...db, hours_ago: 3 }), { mph: null, directionDeg: null, observedAt: null });
+  assert.deepEqual(heroWind(noWind, { ...db, wind_mph: null }), { mph: null, directionDeg: null, observedAt: null });
+  // No live report: the database row as before, whatever its age.
+  assert.equal(heroWind(null, { ...db, hours_ago: 5 }).mph, 6);
+});

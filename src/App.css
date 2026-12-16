@@ -1129,7 +1129,6 @@ html, body, #root {
    card glass in sync with CARD_GLASS in src/sky/scene.ts (contrast tests). */
 body:has(.app.sky-on) { background: #1e293b; }
 .app.sky-on { position: relative; z-index: 1; }
-.app.sky-on .app-video-bg { display: none; }
 .app.sky-on .app-main {
   background: transparent;
   backdrop-filter: none;

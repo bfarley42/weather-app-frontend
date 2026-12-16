@@ -13,7 +13,7 @@ import ForecastCard from './ForecastCard';
 import TemperatureBand from './TemperatureBand';
 import ForecastDayView from './ForecastDayCard';
 import { fetchLatestObservation, getDailyForecast, getForecastDaytime } from '../api/forecast';
-import type { LatestObservation } from '../utils/forecast';
+import { heroWind, type LatestObservation } from '../utils/forecast';
 import { estimateNow, heroFooter, isUsableLiveObservation } from '../utils/currentEstimate';
 import { formatStationClock, metarObservedAt } from '../utils/metarTime';
 import StationDayNavigation from './StationDayNavigation';
@@ -802,8 +802,9 @@ useEffect(() => {
   const heroSky = live ? live.sky_code : current.sky_code;
   const heroWx = live ? live.wx_code : current.wx_code;
   const heroCondition = live ? live.condition : current.condition;
-  const heroWind = live ? live.wind_mph : current.wind_mph;
-  const heroWindDir = live ? live.wind_direction_deg : current.wind_direction_deg ?? null;
+  const wind = heroWind(live, current);
+  const heroWindMph = wind.mph;
+  const heroWindDir = wind.directionDeg;
   // Sky on: the hero follows the scrubbed hour (Today's "Now" keeps the live values).
   const hourHero = sky.on && scrub && scrub.kind !== 'now' ? scrub : null;
   const deg = (v: number | null | undefined) => (v != null ? `${Math.round(v)}°` : '--');
@@ -935,14 +936,15 @@ useEffect(() => {
               )}
             </div>
  </>}
-            <div className="wind-display">
+            <div className="wind-display" title={!hourHero && !historicalDay && wind.observedAt && live && wind.observedAt !== live.observed_at
+                ? `Wind from the ${formatStationClock(Date.parse(wind.observedAt), summary.timezone)} report (the latest had none)` : undefined}>
               <Wind size={14} className="wind-icon" />
               <span className="wind-speed">
                 {hourHero
                   ? `${hourHero.windMph != null ? Math.round(hourHero.windMph) : '--'} mph${hourHero.windDir ? ` ${hourHero.windDir}` : ''}`
                   : historicalDay
                     ? historicalDay.avg_wind_mph !== null ? `${Math.round(historicalDay.avg_wind_mph)} mph` : '-- mph'
-                    : heroWind != null ? `${Math.round(heroWind)} mph` : '-- mph'}
+                    : heroWindMph != null ? `${Math.round(heroWindMph)} mph` : '-- mph'}
               </span>
               {historicalDay && !hourHero && <span>AVG</span>}
             </div>
@@ -969,7 +971,7 @@ useEffect(() => {
               onOpenHour={openScrubHour} />
           : <SkyLayer mode="today" stationId={stationId} timezone={summary.timezone} nowMs={nowMs}
               live={{ skyCode: heroSky, wxCode: heroWx, condition: heroCondition ?? null, tempF: heroTemp, feelsLikeF: heroFeels,
-                windMph: heroWind, windDirDeg: heroWindDir }}
+                windMph: heroWindMph, windDirDeg: heroWindDir }}
               sunrise={summary.sun_times?.sunrise ?? null} sunset={summary.sun_times?.sunset ?? null}
               style={sky.style} onScrub={setScrub} onOpenHour={openScrubHour} />}
       </Suspense>}

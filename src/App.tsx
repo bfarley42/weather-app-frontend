@@ -333,17 +333,19 @@ const handleDateRangeChange = (range: string) => {
 
   // Animated sky behind the day view (dark glass cards) unless ?sky=0; off = unchanged.
   const sky = skyFlag().on;
+  const skyView = sky && currentView === 'chart';
 
   // Search and Chart views use normal app layout
   return (
-    <div className={`app${sky && currentView === 'chart' ? ' sky-on' : ''}`}>
-      {/* Video background */}
-      <div className="app-video-bg">
+    <div className={`app${skyView ? ' sky-on' : ''}`}>
+      {/* Video background, only where the canvas sky doesn't replace it: rendering it hidden
+          still downloaded the 7.6 MB clouds.mp4 on every day view. */}
+      {!skyView && <div className="app-video-bg">
         <video autoPlay muted loop playsInline>
           <source src="/clouds.mp4" type="video/mp4" />
         </video>
         <div className="video-overlay" />
-      </div>
+      </div>}
 
       <header className="app-header">
         <h1 onClick={() => setCurrentView('landing')} style={{ cursor: 'pointer' }}>

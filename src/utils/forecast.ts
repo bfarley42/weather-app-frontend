@@ -138,10 +138,28 @@ export interface LatestObservation {
   wind_mph: number | null;
   wind_gust_mph: number | null;
   wind_direction_deg: number | null;
+  /** Set when the latest report had no wind and the wind comes from an earlier report. */
+  wind_observed_at: string | null;
   condition: string | null;
   sky_code: string | null;
   wx_code: string | null;
   hourly_context: { time: string; temp_f: number | null; apparent_f: number | null }[];
+}
+
+export interface HeroWind { mph: number | null; directionDeg: number | null; observedAt: string | null }
+
+/** Today hero wind. The live report's wind (possibly from an earlier report, see wind_observed_at);
+ *  if the live report has none, our latest database row's wind when that row is at most 2 hours old;
+ *  never a guess. Without a live report the database row is used as before. */
+export function heroWind(
+  live: Pick<LatestObservation, 'wind_mph' | 'wind_direction_deg' | 'wind_observed_at'> | null,
+  db: { wind_mph: number | null; wind_direction_deg?: number | null; observed_at?: string | null; hours_ago: number | null },
+): HeroWind {
+  const fromDb = { mph: db.wind_mph, directionDeg: db.wind_direction_deg ?? null, observedAt: db.observed_at ?? null };
+  if (!live) return fromDb;
+  if (live.wind_mph != null) return { mph: live.wind_mph, directionDeg: live.wind_direction_deg, observedAt: live.wind_observed_at };
+  if (db.wind_mph != null && db.hours_ago != null && db.hours_ago <= 2) return fromDb;
+  return { mph: null, directionDeg: null, observedAt: null };
 }
 
 const finiteOrNull = (value: unknown, field: string): number | null => {
@@ -168,6 +186,8 @@ export function parseLatestObservation(data: unknown): LatestObservation {
     feels_like_f: finiteOrNull(row.feels_like_f, 'feels_like_f'), humidity_pct: finiteOrNull(row.humidity_pct, 'humidity_pct'),
     wind_mph: finiteOrNull(row.wind_mph, 'wind_mph'), wind_gust_mph: finiteOrNull(row.wind_gust_mph, 'wind_gust_mph'),
     wind_direction_deg: finiteOrNull(row.wind_direction_deg, 'wind_direction_deg'),
+    // Optional (older backends omit it); a malformed value is dropped rather than failing the hero.
+    wind_observed_at: typeof row.wind_observed_at === 'string' && OFFSET_TIME.test(row.wind_observed_at.replace(/\.\d+/, '')) ? row.wind_observed_at : null,
     condition: textOrNull(row.condition, 'condition'), sky_code: textOrNull(row.sky_code, 'sky_code'), wx_code: textOrNull(row.wx_code, 'wx_code'),
     hourly_context: context.map(value => {
       const point = (value ?? {}) as Record<string, unknown>;
