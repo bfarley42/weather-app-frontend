@@ -848,10 +848,10 @@ useEffect(() => {
   const dashboard = (
     <div className={`summary-cards-wrapper ${darkMode ? 'dark' : ''}`}
       onClickCapture={historicalDay ? event => {
-        if (!(event.target instanceof Element) || !event.target.closest('.sky-scrubber, .sky-motion, .current-temp, .temp-band-wrapper, [data-historical-modal="conditions"], .condition-modal-overlay, .metar-modal-overlay, .hourly-modal-overlay, [data-historical-modal="wind"], .wind-modal-overlay, [data-historical-modal="precip"], .precip-modal-overlay, [data-historical-modal="clouds"], .cloudcover-modal-overlay, [data-historical-modal="humidity"], .humidity-modal-overlay, [data-historical-modal="dewpoint"], .dewpoint-modal-overlay, [data-historical-modal="sunshine"], .sunshine-modal-overlay')) event.stopPropagation();
+        if (!(event.target instanceof Element) || !event.target.closest('.sky-scrubber, .sky-motion, .snowfall-tile, .snowfall-modal-overlay, .current-temp, .temp-band-wrapper, [data-historical-modal="conditions"], .condition-modal-overlay, .metar-modal-overlay, .hourly-modal-overlay, [data-historical-modal="wind"], .wind-modal-overlay, [data-historical-modal="precip"], .precip-modal-overlay, [data-historical-modal="clouds"], .cloudcover-modal-overlay, [data-historical-modal="humidity"], .humidity-modal-overlay, [data-historical-modal="dewpoint"], .dewpoint-modal-overlay, [data-historical-modal="sunshine"], .sunshine-modal-overlay')) event.stopPropagation();
       } : undefined}
       onKeyDownCapture={historicalDay ? event => {
-        if (event.target instanceof Element && event.target.closest('.sky-scrubber, .sky-motion, .condition-modal-overlay, .metar-modal-overlay, .hourly-modal-overlay, .wind-modal-overlay, .precip-modal-overlay, .cloudcover-modal-overlay, .humidity-modal-overlay, .dewpoint-modal-overlay, .sunshine-modal-overlay')) return;
+        if (event.target instanceof Element && event.target.closest('.sky-scrubber, .sky-motion, .snowfall-tile, .snowfall-modal-overlay, .condition-modal-overlay, .metar-modal-overlay, .hourly-modal-overlay, .wind-modal-overlay, .precip-modal-overlay, .cloudcover-modal-overlay, .humidity-modal-overlay, .dewpoint-modal-overlay, .sunshine-modal-overlay')) return;
         if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); }
       } : undefined}>
       {error && locationCalendarView && <div className={`summary-card summary-card-error ${darkMode ? 'dark' : ''}`} role="alert">
