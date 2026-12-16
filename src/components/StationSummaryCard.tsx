@@ -42,6 +42,9 @@ import { API_URL } from '../config';
 import { afterPaint, skyFlag } from '../sky/flag';
 import type { ScrubSample } from '../sky/SkyLayer';
 import { FeelsLikeMeter } from './FeelsLike';
+import SnowfallTile from './SnowfallTile';
+import { fetchSnowfall } from '../api/snowfall';
+import { addDays, hasSnowfall, hasSnowToShow, localDate, type SnowfallResponse } from '../utils/snowfall';
 import type { HourKind } from '../sky/scene';
 // ?sky=1 only: the animated sky loads after the cards have painted.
 const SkyLayer = lazy(() => import('../sky/SkyLayer'));
@@ -57,6 +60,7 @@ const WindModal = lazy(() => import('./WindModal'));
 const HumidityModal = lazy(() => import('./HumidityModal'));
 const DewPointModal = lazy(() => import('./DewPointModal'));
 const DailySummaryModal = lazy(() => import('./DailySummaryModal'));
+const SnowfallModal = lazy(() => import('./SnowfallModal'));
 import './StationSummaryCard.css';
 // import { PiThermometerColdFill, PiThermometerHotFill, PiThermometerFill  } from "react-icons/pi";
 import { LuTrendingUp, LuTrendingDown } from 'react-icons/lu';
@@ -739,6 +743,25 @@ useEffect(() => {
     return () => { active = false; clearInterval(refresh); clearInterval(tick); };
   }, [stationId, historicalDay]);
 
+  // Snowfall (nearby observers + NOAA analysis) for the past day shown, or for yesterday on Today.
+  const snowDate = historicalDay ? historicalDay.local_date
+    : summary?.timezone ? addDays(localDate(summary.timezone), -1) : null;
+  const [snowfall, setSnowfall] = useState<{ key: string; data: SnowfallResponse } | null>(null);
+  const [showSnowfallModal, setShowSnowfallModal] = useState(false);
+  const closeSnowfallModal = useCallback(() => setShowSnowfallModal(false), []);
+  useEffect(() => {
+    if (!snowDate || !stationId) return;
+    let active = true;
+    const key = `${stationId}|${snowDate}`;
+    fetchSnowfall(stationId, snowDate)
+      .then(data => { if (active) setSnowfall({ key, data }); })
+      .catch(() => { if (active) setSnowfall(null); });
+    return () => { active = false; };
+  }, [stationId, snowDate]);
+  const snowDay = snowfall && snowfall.key === `${stationId}|${snowDate}`
+    ? snowfall.data.days.find(d => d.date === snowDate) ?? null : null;
+  const showSnowTile = historicalDay ? hasSnowToShow(snowDay) : hasSnowfall(snowDay);
+
   
   // ----------------------------------------------------------------
   // Loading state
@@ -949,6 +972,9 @@ useEffect(() => {
               sunrise={summary.sun_times?.sunrise ?? null} sunset={summary.sun_times?.sunset ?? null}
               style={sky.style} onScrub={setScrub} onOpenHour={openScrubHour} />}
       </Suspense>}
+
+      {showSnowTile && snowDay && <SnowfallTile day={snowDay} darkMode={darkMode}
+        label={historicalDay ? 'Snowfall' : "Yesterday's snowfall"} onOpen={() => setShowSnowfallModal(true)} />}
       
       {/* ============================================================
           CARD 2: Last 24 Hours
@@ -1814,6 +1840,16 @@ useEffect(() => {
   }}
   dayData={selectedDay}
   sunTimes={summary.sun_times}
+/></Suspense>}
+
+{showSnowfallModal && snowDay && snowfall && <Suspense fallback={null}><SnowfallModal
+  day={snowDay}
+  credits={snowfall.data.credits}
+  note={snowfall.data.note}
+  stationName={displayName}
+  dateLabel={new Date(`${snowDay.date}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}
+  darkMode={darkMode}
+  onClose={closeSnowfallModal}
 /></Suspense>}
 
     </div>
