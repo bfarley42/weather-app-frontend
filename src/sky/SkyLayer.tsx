@@ -108,9 +108,12 @@ function useDayRows(stationId: string, date: string, observed: boolean, forecast
     ]).then(([obs, fc]) => {
       if (controller.signal.aborted) return;
       const obsRows = obs.status === 'fulfilled' && Array.isArray(obs.value) ? obs.value as Row[] : null;
-      const fcBody = fc.status === 'fulfilled' ? fc.value as { hours?: unknown; sunrise?: string | null; sunset?: string | null } | null : null;
+      const fcBody = fc.status === 'fulfilled' ? fc.value as { hours?: unknown; sunrise?: string | null; sunset?: string | null; amounts_shown?: boolean | null } | null : null;
+      // The day's amount horizon rides on each hour (the hour line shows chance, not amounts, beyond it).
+      const amountsShown = typeof fcBody?.amounts_shown === 'boolean' ? fcBody.amounts_shown : null;
       setRows({
-        key, observed: obsRows, forecast: Array.isArray(fcBody?.hours) ? fcBody.hours as Row[] : null,
+        key, observed: obsRows,
+        forecast: Array.isArray(fcBody?.hours) ? (fcBody.hours as Row[]).map(row => ({ ...row, amounts_shown: amountsShown })) : null,
         sunrise: fcBody?.sunrise ?? null, sunset: fcBody?.sunset ?? null,
       });
     });

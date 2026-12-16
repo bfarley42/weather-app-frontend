@@ -12,6 +12,7 @@ import './Forecast.css';
 import { afterPaint, skyFlag } from '../sky/flag';
 import type { ScrubSample } from '../sky/SkyLayer';
 import { FeelsLikeMeter } from './FeelsLike';
+import ForecastPrecipTile from './ForecastPrecipTile';
 
 const SkyLayer = lazy(() => import('../sky/SkyLayer'));
 
@@ -92,6 +93,8 @@ export function ForecastDayCard({ day, stationId, stationName, darkMode = false 
         <SkyLayer mode="forecast" stationId={stationId} date={day.date} condition={conditionLabel} style={sky.style} onScrub={setScrub}
           onOpenHour={openHourly} />
       </Suspense>}
+
+      <ForecastPrecipTile stationId={stationId} date={day.date} darkMode={darkMode} />
 
       <div className={`summary-card history-card ${darkMode ? 'dark' : ''}`}>
         <div className="section-label">FORECAST HIGH / LOW</div>

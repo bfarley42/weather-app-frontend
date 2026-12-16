@@ -43,6 +43,7 @@ import { afterPaint, skyFlag } from '../sky/flag';
 import type { ScrubSample } from '../sky/SkyLayer';
 import { FeelsLikeMeter } from './FeelsLike';
 import SnowfallTile from './SnowfallTile';
+import ForecastPrecipTile from './ForecastPrecipTile';
 import { fetchSnowfall } from '../api/snowfall';
 import { addDays, hasSnowfall, hasSnowToShow, localDate, type SnowfallResponse } from '../utils/snowfall';
 import type { HourKind } from '../sky/scene';
@@ -975,6 +976,9 @@ useEffect(() => {
 
       {showSnowTile && snowDay && <SnowfallTile day={snowDay} darkMode={darkMode}
         label={historicalDay ? 'Snowfall' : "Yesterday's snowfall"} onOpen={() => setShowSnowfallModal(true)} />}
+      {/* Today: snow or rain still expected today (NWS); loads after paint, hidden when nothing meaningful. */}
+      {!historicalDay && stationId && summary?.timezone && <ForecastPrecipTile stationId={stationId}
+        date={localDate(summary.timezone)} darkMode={darkMode} />}
       
       {/* ============================================================
           CARD 2: Last 24 Hours

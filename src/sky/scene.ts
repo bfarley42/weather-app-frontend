@@ -3,6 +3,7 @@
 // No DOM here, so it is unit-tested directly (tests/skyScene.test.mjs).
 
 import { comfortLevel } from '../utils/comfort.ts';
+import { hourPrecipText, rateStrength } from '../utils/forecastPrecip.ts';
 
 export type SkyStyle = 'soft' | 'papercut';
 
@@ -438,6 +439,12 @@ export interface HourSummary {
   windMph: number | null;
   windDirDeg: number | null;
   row: Row;                     // the source row (METAR modal for observed hours)
+  // Forecast hours only: expected liquid precip and snow (inches), chance, and whether the
+  // day is inside the amount horizon (false: show the chance, not amounts).
+  precipIn?: number | null;
+  snowIn?: number | null;
+  popPct?: number | null;
+  amountsShown?: boolean | null;
 }
 
 // NWS feels-like: wind chill at or below 50F with wind of 3 mph or more, heat index
@@ -476,6 +483,10 @@ export function hourSummaries(rows: Row[], mode: 'past' | 'forecast'): HourSumma
       tempF, windMph,
       feelsLikeF: mode === 'past' ? feelsLike(tempF, num(row.relh_pct), windMph) : num(row.feels_like_f) ?? feelsLike(tempF, null, windMph),
       windDirDeg: mode === 'past' ? num(row.drct_deg) : num(row.wind_dir_deg), row,
+      ...(mode === 'forecast' ? {
+        precipIn: num(row.precip_in), snowIn: num(row.snow_in), popPct: num(row.pop_pct),
+        amountsShown: typeof row.amounts_shown === 'boolean' ? row.amounts_shown : null,
+      } : {}),
     }];
   }).sort((a, b) => a.hour - b.hour);
 }
@@ -520,6 +531,9 @@ const RIBBON: Record<string, string> = {
   'Freezing rain': '#22d3ee', 'Thunderstorms': '#a78bfa',
 };
 export const RIBBON_UNKNOWN = '#475569';
+const PRECIP_LABELS = new Set(['drizzle', 'light rain', 'rain', 'heavy rain', 'light snow', 'snow', 'heavy snow',
+  'rain and snow', 'freezing rain', 'thunderstorms']);
+export const isPrecipLabel = (label: string | null) => !!label && PRECIP_LABELS.has(label.toLowerCase());
 const RIBBON_LOWER = Object.fromEntries(Object.entries(RIBBON).map(([k, v]) => [k.toLowerCase(), v]));
 // Case-insensitive: live NWS text ("Mostly Clear") uses title case.
 export const ribbonColor = (label: string | null) => (label && RIBBON_LOWER[label.toLowerCase()]) || RIBBON_UNKNOWN;
@@ -623,8 +637,11 @@ export function ribbonGradient(hours: HourSummary[], sunrise: number | null, sun
   if (mode === 'daylight') return daylightGradient(sun ?? sunTimes(sunrise, sunset));
   const colors = hours.map(h => {
     const mid = h.hour * 60 + 30;
-    const color = mode === 'feels' ? feelsColor(h.feelsLikeF) : ribbonColor(displayLabel(h.label, isDaytime(mid, sunrise, sunset)));
-    return `${withAlpha(color, h.kind === 'forecast' && hours.some(x => x.kind === 'now') ? 0.5 : 1)} ${trackPos(mid)}`;
+    const label = displayLabel(h.label, isDaytime(mid, sunrise, sunset));
+    const color = mode === 'feels' ? feelsColor(h.feelsLikeF) : ribbonColor(label);
+    // Conditions: a forecast hour's precipitation color deepens with its expected rate.
+    const rate = mode === 'conditions' && h.kind === 'forecast' && isPrecipLabel(label) ? rateStrength(h.precipIn ?? null) : 1;
+    return `${withAlpha(color, (h.kind === 'forecast' && hours.some(x => x.kind === 'now') ? 0.5 : 1) * rate)} ${trackPos(mid)}`;
   });
   const shade = 'rgba(15,23,42,0.45)';
   const dim = `linear-gradient(90deg, ${shade} 0, ${shade} ${trackPos(WINDOW_START)}, transparent ${trackPos(WINDOW_START)}, `
@@ -641,6 +658,10 @@ const hourName = (hour: number) => `${hour % 12 || 12} ${hour < 12 ? 'AM' : 'PM'
 // wind); the current hour on Today reads "Now".
 export function hourLine(h: HourSummary, isDay: boolean): string {
   const parts = [h.kind === 'now' ? 'Now' : hourName(h.hour), displayLabel(h.label, isDay) ?? 'No report'];
+  if (h.kind === 'forecast') {
+    const precip = hourPrecipText(h.precipIn ?? null, h.snowIn ?? null, h.popPct ?? null, h.amountsShown ?? null);
+    if (precip) parts.push(precip);
+  }
   if (h.tempF != null) parts.push(`${Math.round(h.tempF)}°`);
   const comfort = comfortLevel(h.feelsLikeF);
   if (comfort) parts.push(comfort.label);

@@ -241,3 +241,10 @@
   .summary-card.snowfall-card { max-width: 300px; border-radius: 16px; }
   .snowfall-tile { padding: 12px 16px 14px; }
 }
+
+/* Forecast precip tile: same card, not interactive */
+.forecast-precip-tile { cursor: default; }
+.forecast-precip-tile:hover .snowfall-amount,
+.dark .forecast-precip-tile:hover .snowfall-amount { color: inherit; }
+.snowfall-amount.forecast-precip-chance { font-size: 1.5rem; }
+

@@ -1,6 +1,7 @@
 import { API_URL } from '../config';
 import { parseForecast, parseForecastDay, parseLatestObservation, type Forecast, type ForecastDayData, type LatestObservation } from '../utils/forecast';
 import { parseDaytimeCondition, type DaytimeCondition } from '../utils/daytimeCondition';
+import { parseForecastPrecip, type ForecastPrecipDay } from '../utils/forecastPrecip';
 
 export class ForecastUnavailableError extends Error {}
 
@@ -63,5 +64,20 @@ export function getForecastDaytime(stationId: string): Promise<Record<string, Fo
   });
   daytimeCache.set(stationId, { expires: Date.now() + DAILY_TTL_MS, promise });
   promise.catch(() => { if (daytimeCache.get(stationId)?.promise === promise) daytimeCache.delete(stationId); });
+  return promise;
+}
+
+// Expected snow/rain, chance and type per local date (today = the hours still ahead), for the
+// precip tile and the 7-day strip. Shared and reused for 5 minutes; failures aren't kept.
+const precipCache = new Map<string, { expires: number; promise: Promise<Record<string, ForecastPrecipDay>> }>();
+export function getForecastPrecip(stationId: string): Promise<Record<string, ForecastPrecipDay>> {
+  const hit = precipCache.get(stationId);
+  if (hit && hit.expires > Date.now()) return hit.promise;
+  const promise = fetch(`${API_URL}/api/stations/${encodeURIComponent(stationId)}/forecast-precip`).then(async response => {
+    if (!response.ok) throw new Error(`Forecast request failed: ${response.status}`);
+    return parseForecastPrecip(await response.json());
+  });
+  precipCache.set(stationId, { expires: Date.now() + DAILY_TTL_MS, promise });
+  promise.catch(() => { if (precipCache.get(stationId)?.promise === promise) precipCache.delete(stationId); });
   return promise;
 }

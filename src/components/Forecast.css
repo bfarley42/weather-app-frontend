@@ -18,6 +18,18 @@
 .forecast-day-label { font-size: 12px; font-weight: 600; color: #475569; white-space: nowrap; }
 .dark .forecast-day-label { color: #cbd5e1; }
 .forecast-day-icon { height: 30px; display: flex; align-items: center; }
+/* 7-day strip: expected amount under the icon */
+.forecast-amount {
+  font-size: 0.68rem;
+  font-weight: 600;
+  line-height: 1;
+  color: #2563eb;
+  white-space: nowrap;
+  min-height: 0.68rem;
+}
+.forecast-amount.snow { color: #0284c7; }
+.dark .forecast-amount { color: #93c5fd; }
+.dark .forecast-amount.snow { color: #7dd3fc; }
 .forecast-icon { color: #64748b; }
 .forecast-icon.icon-clear { color: #f59e0b; }
 .forecast-icon.icon-partly-cloudy { color: #f59e0b; }

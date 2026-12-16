@@ -218,7 +218,10 @@ export function parseForecastDay(data: unknown, date: string): ForecastDayData {
     condition_is_daytime: typeof row.condition_is_daytime === 'boolean' ? row.condition_is_daytime : null,
     max_wind_mph: n('max_wind_mph'), max_wind_direction: textOrNull(row.max_wind_direction, 'max_wind_direction'),
     max_gust_mph: n('max_gust_mph'), precip_probability_max: n('precip_probability_max'),
-    precip_in: n('precip_in'), snow_in: n('snow_in'), cloud_cover_avg_pct: n('cloud_cover_avg_pct'),
+    // Beyond the amount horizon (amounts_shown false) only the chance is shown, as on the precip tile.
+    precip_in: row.amounts_shown === false ? null : n('precip_in'),
+    snow_in: row.amounts_shown === false ? null : n('snow_in'),
+    cloud_cover_avg_pct: n('cloud_cover_avg_pct'),
     hours_in_day: hoursInDay, hours_covered: hoursCovered,
     daytime_condition: parseDaytimeCondition(row.daytime_condition),
   };

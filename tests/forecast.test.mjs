@@ -86,6 +86,8 @@ test('latest observation and forecast-day responses are validated', async () => 
     max_wind_mph: 15, max_wind_direction: 'SW', max_gust_mph: 25, precip_probability_max: 97, precip_in: 0.41, snow_in: 1.2,
     cloud_cover_avg_pct: 95, hours_in_day: 24, hours_covered: 24 };
   assert.equal(parseForecastDay(day, '2026-12-14').precip_in, 0.41);
+  const far = parseForecastDay({ ...day, amounts_shown: false }, '2026-12-14');
+  assert.deepEqual([far.precip_in, far.snow_in, far.precip_probability_max], [null, null, 97], 'beyond the amount horizon: chance only');
   assert.throws(() => parseForecastDay(day, '2026-12-15'));
   assert.throws(() => parseForecastDay({ ...day, high_f: '40' }, '2026-12-14'));
 });
