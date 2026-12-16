@@ -100,16 +100,14 @@ export function historicalNarrative(rows: ConditionObservation[]) {
   const gusts = rows.map(row => row.max_gust_mph).filter((value): value is number => value != null);
   const winds = rows.map(row => row.avg_wspd_mph).filter((value): value is number => value != null);
   const precip = conditionPrecipitation(rows);
-  const parts = [dominant.length ? `Among available hourly observations, conditions were predominantly ${dominant.join(' and ')}.` : 'Available hourly observations had unclassified conditions.'];
-  parts.push(temps.length ? `Hourly temperatures ranged from ${Math.round(Math.min(...temps))}\u00b0F to ${Math.round(Math.max(...temps))}\u00b0F.` : 'Hourly temperatures were unavailable.');
+  const parts = [dominant.length ? `Conditions were mostly ${dominant.join(' and ')}.` : 'Conditions were not reported.'];
+  parts.push(temps.length ? `Temperatures ranged from ${Math.round(Math.min(...temps))}\u00b0F to ${Math.round(Math.max(...temps))}\u00b0F.` : 'Temperatures were not reported.');
   if (gusts.length && Math.max(...gusts) >= 25) {
-    parts.push(`A recorded gust reached ${Math.round(Math.max(...gusts))} mph.`);
+    parts.push(`Gusts reached ${Math.round(Math.max(...gusts))} mph.`);
   } else if (precip.amount != null && (precip.amount > 0 || precip.trace)) {
-    parts.push(precip.amount > 0 ? `Observed precipitation summed to ${precip.amount.toFixed(2)} inches${precip.trace ? ', plus Trace' : ''}.` : 'Trace precipitation was recorded.');
+    parts.push(precip.amount > 0 ? `Precipitation totaled ${precip.amount.toFixed(2)} inches${precip.trace ? ', plus a trace' : ''}.` : 'A trace of precipitation fell.');
   } else if (winds.length && Math.max(...winds) >= 15) {
-    parts.push(`A recorded hourly wind reached ${Math.round(Math.max(...winds))} mph.`);
-  } else {
-    parts.push('These observations do not establish continuous coverage.');
+    parts.push(`Winds reached ${Math.round(Math.max(...winds))} mph.`);
   }
   return parts.join(' ');
 }

@@ -8,6 +8,7 @@
  */
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { formatDayLabel } from '../utils/dayTiles';
 import { Droplets } from 'lucide-react';
 import HumidityChart from './HumidityChart';
 import { API_URL } from '../config';
@@ -235,7 +236,7 @@ export default function HumidityModal({
               <div className="humidity-modal-header">
                 <h2 className="humidity-modal-title">{stationName}</h2>
                 <div className="humidity-modal-subtitle">
-                  {filterDate ? `${filterDate} (${timezone || 'station local time'}) Humidity` : showTodayOnly ? "Today's Humidity" : 'Last 24 Hours Humidity'}
+                  {filterDate ? `${formatDayLabel(filterDate)} · Humidity` : showTodayOnly ? "Today's Humidity" : 'Last 24 Hours Humidity'}
                 </div>
               </div>
 
@@ -277,11 +278,6 @@ export default function HumidityModal({
                   <div className="humidity-card-label">Range</div>
                 </div>
               </div>
-
-              {historicalStats && <p className="humidity-modal-subtitle" role="status">
-                {historicalStats.count}/{filteredData.length} hourly records have humidity readings.
-                {' Missing readings are excluded; observation completeness is not guaranteed.'}
-              </p>}
 
               {/* Chart */}
               <HumidityChart

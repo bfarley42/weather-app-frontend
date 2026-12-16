@@ -4,20 +4,19 @@
  * and 24-hour historical overview for a weather station.
  * 
  * Card 1: Current conditions (temp + icon)
- * Card 2: Last 24 hours (temp band + 5 stats)
+ * Tiles for the shown calendar day: precip/sun/wind under the scrubber, clouds/humidity/dew point lower down
  */
 import { getWeatherIcon, getHistoricalConditionIcon } from '../utils/weatherIcons';
 import { parseDaytimeCondition, daytimeSecondary } from '../utils/daytimeCondition';
 import { windowPhrase } from '../utils/skyWindow';
 import ForecastCard from './ForecastCard';
-import TemperatureBand from './TemperatureBand';
 import ForecastDayView from './ForecastDayCard';
 import { fetchLatestObservation, getDailyForecast, getForecastDaytime } from '../api/forecast';
 import { heroWind, type LatestObservation } from '../utils/forecast';
 import { estimateNow, heroFooter, isUsableLiveObservation } from '../utils/currentEstimate';
 import { formatStationClock, metarObservedAt } from '../utils/metarTime';
 import StationDayNavigation from './StationDayNavigation';
-import { temperatureLabels } from '../utils/locationResolution';
+import { calendarDayAverages } from '../utils/dayTiles';
 import type { HistoricalDay } from '../api/historicalDay';
 import { fetchHistoricalMoisture } from '../api/historicalMoisture';
 import { moistureStatistics, type HourlyMoisture } from '../utils/historicalMoisture';
@@ -26,7 +25,6 @@ import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react'
 import { 
   Droplets, 
   Wind, 
-  CloudRain,
   Snowflake,
   Waves,
 } from 'lucide-react';
@@ -46,7 +44,6 @@ import SnowfallTile from './SnowfallTile';
 import ForecastPrecipTile from './ForecastPrecipTile';
 import { fetchSnowfall } from '../api/snowfall';
 import { addDays, hasSnowfall, hasSnowToShow, localDate, type SnowfallResponse } from '../utils/snowfall';
-import type { HourKind } from '../sky/scene';
 // The animated sky (default; ?sky=0 turns it off) loads after the cards have painted.
 const SkyLayer = lazy(() => import('../sky/SkyLayer'));
 // Detail modals (and their charts) load on first open, keeping them out of the Today bundle.
@@ -60,7 +57,6 @@ const MetarModal = lazy(() => import('./MetarModal'));
 const WindModal = lazy(() => import('./WindModal'));
 const HumidityModal = lazy(() => import('./HumidityModal'));
 const DewPointModal = lazy(() => import('./DewPointModal'));
-const DailySummaryModal = lazy(() => import('./DailySummaryModal'));
 const SnowfallModal = lazy(() => import('./SnowfallModal'));
 import './StationSummaryCard.css';
 // import { PiThermometerColdFill, PiThermometerHotFill, PiThermometerFill  } from "react-icons/pi";
@@ -105,13 +101,6 @@ interface Last24hStats {
   daytime_condition?: unknown;  // Latest 8 AM-6 PM window: today's so far, else yesterday's
   condition_date?: string | null;  // Station-local date of that window
 
-}
-
-interface SunshineStats {
-  sunshineHours: number;
-  sunshinePct: number;
-  cloudCoverPct: number;
-  daylightHours: number;
 }
 
 interface HourlyDataPoint {
@@ -190,20 +179,6 @@ interface DailyHistoryPoint {
   daytime_condition?: unknown;   // 8 AM-6 PM condition (Today: so far)
 }
 
-// ============================================================================
-// Daily Temperature Bar Component (Ghost Bar with Normal comparison)
-// ============================================================================
-
-interface TempBarProps {
-  low: number | null;
-  high: number | null;
-  normalLow: number | null;
-  normalHigh: number | null;
-  currentTemp: number | null | undefined;  // Only for "Today" row
-  globalMin: number;
-  globalMax: number;
-}
-
 interface DailyRecords {
   record_high_f: number | null;
   record_high_year: number | null;
@@ -239,231 +214,6 @@ interface StationRecords {
 }
 
 
-function DailyTempBar({ low, high, normalLow, normalHigh, currentTemp, globalMin, globalMax }: TempBarProps) {
-  if (low === null || high === null) {
-    return <div className="temp-bar-empty">--</div>;
-  }
-  
-  const totalRange = globalMax - globalMin;
-  
-  // Calculate positions as percentages
-  const getPosition = (temp: number) => ((temp - globalMin) / totalRange) * 100;
-  
-  const actualLeft = getPosition(low);
-  const actualWidth = getPosition(high) - actualLeft;
-  
-  // Normal range (for whisker marks)
-  const normalLowPos = normalLow !== null ? getPosition(normalLow) : null;
-  const normalHighPos = normalHigh !== null ? getPosition(normalHigh) : null;
-  
-  // Current temp marker position
-  const currentPos = (currentTemp !== null && currentTemp !== undefined) ? getPosition(currentTemp) : null;
-  
-  // Gradient color based on temps
-  const getGradientColors = () => {
-    const getTempColor = (temp: number): string => {
-      const t = Math.max(0, Math.min(100, temp));
-      const pct = (t - 10) / 80;
-      
-      const colors = [
-        // { pct: 0.00, r: 49,  g: 34,  b: 221 },
-        // { pct: 0.25, r: 59,  g: 130, b: 246 },
-        { pct: 0.2, r: 6,   g: 164, b: 212 },
-        { pct: .8, r: 6,   g: 212, b: 150 },
-        // { pct: 0.50, r: 34,  g: 197, b: 94  },
-        // { pct: 0.65, r: 234, g: 179, b: 8   },
-        // { pct: 0.80, r: 249, g: 115, b: 22  },
-        // { pct: 1.00, r: 214, g: 41,  b: 42  },
-      ];
-      
-      let lower = colors[0];
-      let upper = colors[colors.length - 1];
-      
-      for (let i = 0; i < colors.length - 1; i++) {
-        if (pct >= colors[i].pct && pct <= colors[i + 1].pct) {
-          lower = colors[i];
-          upper = colors[i + 1];
-          break;
-        }
-      }
-      
-      const range = upper.pct - lower.pct;
-      const rangePct = range === 0 ? 0 : (pct - lower.pct) / range;
-      
-      const r = Math.round(lower.r + (upper.r - lower.r) * rangePct);
-      const g = Math.round(lower.g + (upper.g - lower.g) * rangePct);
-      const b = Math.round(lower.b + (upper.b - lower.b) * rangePct);
-      // return 'rgba(6, 164, 212, 0.75)' ;
-      return `rgb(${r}, ${g}, ${b})`;
-    };
-    
-    return `linear-gradient(90deg, ${getTempColor(low)} 0%, ${getTempColor(high)} 100%)`;
-  };
-  
-  return (
-    <div className="daily-temp-bar-container">
-      {/* Low temp label */}
-      <span className="daily-temp-label daily-temp-low">{Math.round(low)}°</span>
-      
-      {/* Bar track */}
-      <div className="daily-temp-track">
-        {/* Normal range whiskers */}
-        {normalLowPos !== null && (
-          <div className="normal-whisker normal-whisker-low" style={{ left: `${normalLowPos}%` }} />
-        )}
-        {normalHighPos !== null && (
-          <div className="normal-whisker normal-whisker-high" style={{ left: `${normalHighPos}%` }} />
-        )}
-        
-        {/* Actual temperature bar */}
-        <div 
-          className="daily-temp-bar-actual"
-          style={{
-            left: `${actualLeft}%`,
-            width: `${actualWidth}%`,
-            background: getGradientColors()
-          }}
-        />
-        
-        {/* Current temp marker (only for Today) */}
-        {currentPos !== null && (
-          <div className="current-temp-marker" style={{ left: `${currentPos}%` }} />
-        )}
-      </div>
-      
-      {/* High temp label */}
-      <span className="daily-temp-label daily-temp-high">{Math.round(high)}°</span>
-    </div>
-  );
-}
-
-function calculateSunshineStats(
-  hourlyHistory: HourlyDataPoint[],
-  sunTimes: SunTimes | null
-): SunshineStats | null {
-
-  if (!hourlyHistory || hourlyHistory.length === 0 || !sunTimes?.sunrise || !sunTimes?.sunset) {
-    
-    return null;
-  }
-
-  // Parse sunrise/sunset times to get hour values
-  const parseTimeToHour = (timeStr: string): number => {
-    // Expects format like "7:15 AM" or "5:30 PM"
-    const match = timeStr.match(/(\d+):(\d+)\s*(AM|PM)/i);
-    if (!match) return 0;
-    let hour = parseInt(match[1]);
-    const minutes = parseInt(match[2]);
-    const period = match[3].toUpperCase();
-    if (period === 'PM' && hour !== 12) hour += 12;
-    if (period === 'AM' && hour === 12) hour = 0;
-    return hour + minutes / 60;
-  };
-
-  const sunriseHour = parseTimeToHour(sunTimes.sunrise);
-  const sunsetHour = parseTimeToHour(sunTimes.sunset);
-  const daylightHours = sunsetHour - sunriseHour;
-
- 
-  // Sky code to cloud cover percentage
-  const skyToCloudPct = (skyCode: string | null): number => {
-    if (!skyCode) return 50; // Unknown - assume 50%
-    const code = skyCode.toUpperCase();
-    switch (code) {
-      case 'CLR':
-      case 'SKC': return 0;
-      case 'FEW': return 18;
-      case 'SCT': return 44;
-      case 'BKN': return 75;
-      case 'OVC': return 100;
-      default: return 50;
-    }
-  };
-
-  // Sky code to sunshine factor (inverse of cloud cover, but not linear)
-  const skyToSunshineFactor = (skyCode: string | null): number => {
-    if (!skyCode) return 0.5;
-    const code = skyCode.toUpperCase();
-    switch (code) {
-      case 'CLR':
-      case 'SKC': return 1.0;
-      case 'FEW': return 0.90;
-      case 'SCT': return 0.55;
-      case 'BKN': return 0.25;
-      case 'OVC': return 0.05;
-      default: return 0.5;
-    }
-  };
-
-  // Precipitation/visibility attenuation factor
-  const wxToAttenuation = (wxCode: string | null): number => {
-    if (!wxCode) return 1.0;
-    const wx = wxCode.toLowerCase();
-    if (wx.includes('ts')) return 0.0;   // Thunderstorm
-    if (wx.includes('+ra')) return 0.05; // Heavy rain
-    if (wx.includes('ra')) return 0.10;  // Rain
-    if (wx.includes('-ra')) return 0.15; // Light rain
-    if (wx.includes('sn')) return 0.05;  // Snow
-    if (wx.includes('fz')) return 0.05;  // Freezing precip
-    if (wx.includes('dz')) return 0.20;  // Drizzle
-    if (wx.includes('fg')) return 0.15;  // Fog
-    if (wx.includes('br')) return 0.70;  // Mist
-    if (wx.includes('hz')) return 0.75;  // Haze
-    return 1.0;
-  };
-
-// Parse hour string to numeric hour (e.g., "6am" -> 6, "1 PM" -> 13, "2pm" -> 14)
-const parseHourLabel = (hourStr: string): number => {
-  const match = hourStr.match(/(\d+)\s*(AM|PM|am|pm)/i);
-  if (!match) {
-    
-    return -1;
-  }
-  let hour = parseInt(match[1]);
-  const period = match[2].toUpperCase();
-  if (period === 'PM' && hour !== 12) hour += 12;
-  if (period === 'AM' && hour === 12) hour = 0;
-  return hour;
-};
-
-  let totalSunshine = 0;
-  let totalCloudCover = 0;
-  let daylightObservations = 0;
-  
-
-  hourlyHistory.forEach(hour => {
-    const hourNum = parseHourLabel(hour.hour);
-    if (hourNum < 0) return;
-
-    // Only count daylight hours for sunshine
-    const isDaylight = hourNum >= Math.floor(sunriseHour) && hourNum < Math.ceil(sunsetHour);
-
-    if (isDaylight) {
-      const sunshineFactor = skyToSunshineFactor(hour.sky_code);
-      const attenuation = wxToAttenuation(hour.wx_code);
-      totalSunshine += sunshineFactor * attenuation;
-      daylightObservations++;
-    }
-
-    // Cloud cover counts all hours
-    totalCloudCover += skyToCloudPct(hour.sky_code);
-  });
-
-  const avgCloudCover = hourlyHistory.length > 0 
-    ? totalCloudCover / hourlyHistory.length 
-    : 0;
-
-const sunshinePct = daylightObservations > 0 
-  ? (totalSunshine / daylightObservations) * 100 
-  : 0;
-
-  return {
-    sunshineHours: Math.round(totalSunshine * 10) / 10, // Round to 1 decimal
-    sunshinePct: Math.round(sunshinePct),
-    cloudCoverPct: Math.round(avgCloudCover),
-    daylightHours: Math.round(daylightHours * 10) / 10,
-  };
-}
 // ============================================================================
 // Unified Weather Icon Function
 // ============================================================================
@@ -598,32 +348,25 @@ export default function StationSummaryCard({
   const [showMetarModal, setShowMetarModal] = useState(false);
   const [showPrecipModal, setShowPrecipModal] = useState(false);
   const [showConditionSummary24H, setShowConditionSummary24H] = useState(false);
-  // Clouds and sunshine tiles cover 8 AM-6 PM from total cover (Today: so far). Before
-  // Today's window has any sky reports they fall back to the rolling 24 hours.
+  // Tiles cover the shown calendar day only. Clouds and sunshine use that day's 8 AM-6 PM
+  // window from total cover (Today: so far; empty until the 8 AM hour is complete).
   const pastDaytime = historicalDay ? parseDaytimeCondition(historicalDay.daytime_condition) : null;
   const todayDaytime = historicalDay ? null : parseDaytimeCondition(summary?.today_daytime);
-  // Today: the latest window, as the 24-hour condition uses (yesterday's before today's has sky).
-  const latestDaytime = historicalDay ? null : parseDaytimeCondition(summary?.last_24h?.daytime_condition);
-  const todayTileDaytime = latestDaytime?.cloud_cover_pct != null ? latestDaytime
-    : todayDaytime?.cloud_cover_pct != null ? todayDaytime : null;
-  const windowTiles = !!historicalDay || todayTileDaytime != null;
-  const tileDaytime = historicalDay ? pastDaytime : todayTileDaytime;
-  const tileDate = historicalDay ? historicalDay.local_date
-    : (todayTileDaytime === latestDaytime ? summary?.last_24h?.condition_date : summary?.local_date) ?? null;
-  const tileIsYesterday = !historicalDay && !!tileDate && !!summary?.local_date && tileDate !== summary.local_date;
+  const tileDaytime = historicalDay ? pastDaytime : todayDaytime;
+  const tileDate = historicalDay ? historicalDay.local_date : summary?.local_date ?? null;
   const tileWindowEnd = tileDaytime?.window_end_hour ?? 18;
-  const tileWindowLabel = windowPhrase(tileWindowEnd, !!tileDaytime?.partial, tileIsYesterday);
+  const tileWindowLabel = windowPhrase(tileWindowEnd, !!tileDaytime?.partial, false);
   const sunshineStats = historicalDay ? {
     sunshineHours: historicalDay.estimated_sunshine_hours,
     sunshinePct: historicalDay.estimated_sunshine_pct,
     cloudCoverPct: historicalDay.cloud_cover_pct,
-  } : windowTiles && todayTileDaytime ? {
-    sunshineHours: todayTileDaytime.sunshine_hours,
-    sunshinePct: todayTileDaytime.sunshine_pct,
-    cloudCoverPct: todayTileDaytime.cloud_cover_pct,
-  } : summary?.hourly_history && summary?.sun_times
-      ? calculateSunshineStats(summary.hourly_history, summary.sun_times)
-      : null;
+  } : todayDaytime ? {
+    sunshineHours: todayDaytime.sunshine_hours,
+    sunshinePct: todayDaytime.sunshine_pct,
+    cloudCoverPct: todayDaytime.cloud_cover_pct,
+  } : null;
+  // Today's wind, humidity and dew point from midnight to now (the summary's hourly rows).
+  const todayAverages = calendarDayAverages(historicalDay ? null : summary?.hourly_history, summary?.local_date);
   const [showSunshineModal, setShowSunshineModal] = useState(false);
   const [showCloudCoverModal, setShowCloudCoverModal] = useState(false);
   const [showWindModal, setShowWindModal] = useState(false);
@@ -631,8 +374,6 @@ export default function StationSummaryCard({
   const [showDewPointModal, setShowDewPointModal] = useState(false);
   const [metarModalData, setMetarModalData] = useState<any>(null);
   const [metarModalIsDay, setMetarModalIsDay] = useState<boolean>(true);
-  const [showDailySummary, setShowDailySummary] = useState(false);
-  const [selectedDay, setSelectedDay] = useState<DailyHistoryPoint | null>(null);
 
   // After the data loads, scroll to the right
 useEffect(() => {
@@ -696,40 +437,9 @@ useEffect(() => {
   const sky = skyFlag();
   const [skyReady, setSkyReady] = useState(false);
   const [scrub, setScrub] = useState<ScrubSample | null>(null);
-  // Scrubber hour line -> the METAR modal for that observed hour (hourly-day row).
-  const openSkyHour = useCallback((row: Record<string, unknown>, isDay: boolean) => {
-    const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-    const str = (v: unknown) => (typeof v === 'string' ? v : null);
-    const metar = str(row.metar);
-    // The hour bucket's local time with the METAR's own minutes (13:00 bucket, 1853Z -> 1:53 PM).
-    const issued = metar?.match(/\b\d{2}(\d{2})(\d{2})Z\b/);
-    const local = str(row.ts_local);
-    const observedAt = local && issued && str(row.ts_utc)?.slice(11, 13) === issued[1]
-      ? `${local.slice(0, 14)}${issued[2]}:00` : local;
-    const altimeter = metar?.split(' RMK')[0].match(/\bA(\d{4})\b/);
-    setMetarModalData({
-      station_id: stationId,
-      observed_at: observedAt,
-      metar_raw: metar,
-      temp_f: num(row.tmpf),
-      dewpoint_f: num(row.dwpf),
-      humidity_pct: num(row.relh_pct),
-      pressure_in: altimeter ? Number(altimeter[1]) / 100 : null,
-      pressure_trend: null,
-      wind_speed_mph: num(row.avg_wspd_mph),
-      wind_gust_mph: num(row.max_gust_mph),
-      wind_direction_deg: num(row.drct_deg),
-      sky_code: str(row.sky_total) ?? str(row.skyc1),
-      wx_code: str(row.wxcodes),
-      visibility_mi: num(row.vsby_mi),
-      precip_in: num(row.precip_in),
-    });
-    setMetarModalIsDay(isDay);
-    setShowMetarModal(true);
-  }, [stationId]);
   useEffect(() => (sky.on && !loading ? afterPaint(() => setSkyReady(true)) : undefined), [sky.on, loading]);
 
-  // Live NWS observation for the Today hero (H/L and "Last 24 hours" stay on our data).
+  // Live NWS observation for the Today hero (H/L and the day tiles stay on our data).
   const [liveObs, setLiveObs] = useState<{ stationId: string; obs: LatestObservation } | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   useEffect(() => {
@@ -791,9 +501,15 @@ useEffect(() => {
   
   const { current, last_24h } = summary;
   const displayName = stationName || summary.station_name || stationId;
-  const temperatureLabel = temperatureLabels(!!historicalDay, historicalDay?.sources);
   const today = summary.daily_history?.find(day => day.day_label === 'Today');
-  // Hero source: the live NWS observation when it is current, else our latest row.
+  // Tile values for the shown calendar day (Today: midnight to now).
+  const precipText = historicalDay
+    ? historicalDay.precip_is_trace || last_24h.precip_in === 0.0001 ? 'Trace'
+      : last_24h.precip_in !== null ? `${last_24h.precip_in.toFixed(2)}"` : '--'
+    : today?.precip_in != null ? `${today.precip_in.toFixed(2)}"` : '--';
+  const dayWindMph = historicalDay ? historicalDay.avg_wind_mph : todayAverages.windMph;
+  const dayHumidity = historicalDay ? last_24h.avg_humidity_pct : todayAverages.humidityPct;
+  const dayDewPoint = historicalDay ? last_24h.avg_dewpoint_f : todayAverages.dewpointF;  // Hero source: the live NWS observation when it is current, else our latest row.
   const live = !historicalDay && liveObs?.stationId === stationId && isUsableLiveObservation(liveObs.obs.observed_at, nowMs) ? liveObs.obs : null;
   const estimate = live ? estimateNow(live, live.hourly_context, nowMs) : null;
   const heroTemp = estimate ? estimate.temp_f : current.temp_f;
@@ -831,12 +547,6 @@ useEffect(() => {
     });
     setMetarModalIsDay(summary.sun_times?.is_day ?? true);
     setShowMetarModal(true);
-  };
-  // Scrubber hour line: observed hour -> its METAR, now -> the current one, forecast -> hourly forecast.
-  const openScrubHour = (row: Record<string, unknown>, isDay: boolean, kind: HourKind) => {
-    if (kind === 'observed') openSkyHour(row, isDay);
-    else if (kind === 'now') openCurrentMetar();
-    else openTemperatureModal();
   };
   const openTemperatureModal = (feelsLike = false) => {
     setTodayHero(!historicalDay);
@@ -886,7 +596,7 @@ useEffect(() => {
   }}
   onClick={() => openTemperatureModal()}
   style={{ cursor: 'pointer' }}
-  title={historicalDay ? temperatureLabel.title : 'View hourly forecast'}
+  title={historicalDay ? "View the day's temperatures" : 'View hourly forecast'}
 >
   {hourHero ? deg(hourHero.tempF)
     : historicalDay
@@ -967,160 +677,88 @@ useEffect(() => {
       {sky.on && skyReady && <Suspense fallback={null}>
         {historicalDay
           ? <SkyLayer mode="past" stationId={stationId} date={historicalDay.local_date} sunrise={historicalDay.sunrise}
-              sunset={historicalDay.sunset} condition={historicalDay.dominant_condition} style={sky.style} onScrub={setScrub}
-              onOpenHour={openScrubHour} />
+              sunset={historicalDay.sunset} condition={historicalDay.dominant_condition} style={sky.style} onScrub={setScrub} />
           : <SkyLayer mode="today" stationId={stationId} timezone={summary.timezone} nowMs={nowMs}
               live={{ skyCode: heroSky, wxCode: heroWx, condition: heroCondition ?? null, tempF: heroTemp, feelsLikeF: heroFeels,
                 windMph: heroWindMph, windDirDeg: heroWindDir }}
               sunrise={summary.sun_times?.sunrise ?? null} sunset={summary.sun_times?.sunset ?? null}
-              style={sky.style} onScrub={setScrub} onOpenHour={openScrubHour} />}
+              style={sky.style} onScrub={setScrub} />}
       </Suspense>}
+
+      {/* The shown calendar day only (Today: midnight to now), straight under the scrubber. */}
+      <div className={`summary-card history-card day-tiles-card ${darkMode ? 'dark' : ''}`}>
+        <div className="stats-scroll-container">
+          <div className="stats-row-horizontal">
+            <div className="stat-item-vertical clickable" onClick={() => setShowPrecipModal(true)} data-historical-modal="precip"
+              title={historicalDay ? 'View daily precipitation' : 'Precipitation since midnight. Tap for the hourly chart.'}>
+              <Droplets size={18} className="stat-icon precip-icon" />
+              <span className="stat-value">{precipText}</span>
+              <span className="stat-label">PRECIP</span>
+            </div>
+            <div className="stat-item-vertical clickable" onClick={() => setShowSunshineModal(true)} data-historical-modal="sunshine"
+              title={`Estimated sunshine, ${tileWindowLabel}. Tap for the breakdown.`}>
+              <Sun size={18} className="stat-icon sunshine-icon" />
+              <span className="stat-value">
+                {sunshineStats?.sunshineHours != null
+                  ? <>{sunshineStats.sunshineHours}<span style={{ fontSize: '0.7em', marginLeft: '1px' }}>hrs</span></>
+                  : '--'}
+              </span>
+              <span className="stat-label">SUN 8–6</span>
+            </div>
+            <div className="stat-item-vertical clickable" onClick={() => setShowWindModal(true)} data-historical-modal="wind"
+              title={historicalDay ? 'Average wind for the day. Tap for details.' : 'Average wind since midnight. Tap for details.'}>
+              <Wind size={18} className="stat-icon" style={{ color: '#0891b2' }} />
+              <span className="stat-value">
+                {dayWindMph != null
+                  ? <>{Math.round(dayWindMph)}<span style={{ fontSize: '0.7em', marginLeft: '1px' }}>mph</span></>
+                  : '--'}
+              </span>
+              <span className="stat-label">WIND</span>
+            </div>
+          </div>
+        </div>
+        {current.hours_ago !== null && (current.hours_ago - 53 / 60) > 2 && (
+          <div className="freshness-warning">
+            ⚠️ Data is {Math.round(current.hours_ago - 53 / 60)} hours old
+          </div>
+        )}
+      </div>
 
       {showSnowTile && snowDay && <SnowfallTile day={snowDay} darkMode={darkMode}
         label={historicalDay ? 'Snowfall' : "Yesterday's snowfall"} onOpen={() => setShowSnowfallModal(true)} />}
       {/* Today: snow or rain still expected today (NWS); loads after paint, hidden when nothing meaningful. */}
       {!historicalDay && stationId && summary?.timezone && <ForecastPrecipTile stationId={stationId}
         date={localDate(summary.timezone)} darkMode={darkMode} />}
-      
-      {/* ============================================================
-          CARD 2: Last 24 Hours
-          ============================================================ */}
-      <div className={`summary-card history-card ${darkMode ? 'dark' : ''}`}>
-        <div className={historicalDay ? undefined : 'today-temperature-entry'}
-          role={historicalDay ? undefined : 'button'} tabIndex={historicalDay ? undefined : 0}
-          onClick={historicalDay ? undefined : () => openTemperatureModal()}
-          onKeyDown={historicalDay ? undefined : event => {
-            if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openTemperatureModal(); }
-          }}>
-        <div className="section-label">{temperatureLabel.range} {!historicalDay && <small>— Preliminary</small>}</div>
-        
-        {/* Temperature band - centered */}
-<div 
-  className="temp-band-wrapper clickable"
-  onClick={historicalDay ? () => { setTodayHero(false); setInitialFeelsLike(false); setShowHourlyChart(true); } : undefined}
-  title="View hourly chart"
->
-  <TemperatureBand 
-    low={historicalDay ? historicalDay.low_f : today?.low_f ?? null}
-    high={historicalDay ? historicalDay.high_f : today?.high_f ?? null}
-    current={heroTemp}
-  />
-</div>
-        </div>
 
-            {/* Apple-style scroll indicator */}
-        <div className="scroll-indicator"></div>    
-<div className="section-label">{historicalDay ? 'DAILY OBSERVATIONS' : 'LAST 24 HOURS'}</div>
-{/* Compact observation statistics */}
-<div className="stats-scroll-container">
-  <div className="stats-row-horizontal">
-
-  {/* 1. Precip */}
-  <div 
-    className="stat-item-vertical clickable"
-    onClick={() => setShowPrecipModal(true)}
-    data-historical-modal="precip"
-    title={historicalDay ? 'View daily precipitation' : 'View 24-hour precipitation'}
-  >
-    <Droplets size={18} className="stat-icon precip-icon" />
-    <span className="stat-value">
-      {historicalDay?.precip_is_trace || (historicalDay && last_24h.precip_in === 0.0001)
-        ? 'Trace' : last_24h.precip_in !== null ? `${last_24h.precip_in.toFixed(2)}"` : '--'}
-    </span>
-    <span className="stat-label">PRECIP</span>
-  </div>
-
-{/* 2. Sunshine Hours */}
-<div 
-  className="stat-item-vertical clickable"
-  onClick={() => setShowSunshineModal(true)}
-  title={windowTiles ? `Estimated sunshine, ${tileWindowLabel}. Tap for the breakdown.` : 'View sunshine breakdown'}
-  data-historical-modal="sunshine"
->
-  <Sun size={18} className="stat-icon sunshine-icon" />
-  <span className="stat-value">
-    {sunshineStats?.sunshineHours != null
-      ? <>{sunshineStats.sunshineHours}<span style={{ fontSize: '0.7em', marginLeft: '1px' }}>hrs</span></>
-      : '--'}
-  </span>
-  <span className="stat-label">
-    {windowTiles ? tileIsYesterday ? 'SUN YDAY' : 'SUN 8–6' : sunshineStats ? `${sunshineStats.sunshinePct}% SUN` : 'SUNSHINE'}
-  </span>
-</div>
-
-{/* 3. Cloud Cover */}
-<div 
-  className="stat-item-vertical clickable"
-  onClick={() => setShowCloudCoverModal(true)}
-  data-historical-modal="clouds"
-  title={windowTiles ? `Average cloud cover, ${tileWindowLabel}. Tap for the breakdown.` : 'View cloud cover breakdown'}
->
-  <Cloud size={18} className="stat-icon cloud-icon" />
-  <span className="stat-value">
-    {sunshineStats?.cloudCoverPct != null ? `${Math.round(sunshineStats.cloudCoverPct)}%` : '--'}
-  </span>
-  <span className="stat-label">{windowTiles ? tileIsYesterday ? 'CLOUDS YDAY' : 'CLOUDS 8–6' : 'CLOUDS'}</span>
-</div>
-
-  {/* 4. Avg Wind */}
-  <div 
-    className="stat-item-vertical clickable"
-    onClick={() => setShowWindModal(true)}
-    data-historical-modal="wind"
-    title="View wind details"
-  >
-    <Wind size={18} className="stat-icon" style={{ color: '#0891b2' }} />
-    <span className="stat-value">
-      {last_24h.avg_wind_mph !== null 
-        ? <>{Math.round(last_24h.avg_wind_mph)}<span style={{ fontSize: '0.7em', marginLeft: '1px' }}>mph</span></>
-        : '--'}
-    </span>
-    <span className="stat-label">WINDS</span>
-  </div>
-
-        {/* 6. Humidity (avg) */}
-        <div 
-          className="stat-item-vertical clickable"
-          onClick={() => setShowHumidityModal(true)}
-          data-historical-modal="humidity"
-          title="View humidity details"
-        >
-          <Waves size={18} className="stat-icon humidity-icon" />
-          <span className="stat-value">
-            {last_24h.avg_humidity_pct !== null ? `${Math.round(last_24h.avg_humidity_pct)}%` : '--'}
-          </span>
-          <span className="stat-label">HUMIDITY</span>
-        </div>
-
-      {/* 7. Dew Point (avg) */}
-      <div 
-        className="stat-item-vertical clickable"
-        onClick={() => setShowDewPointModal(true)}
-        data-historical-modal="dewpoint"
-        title="View dew point details"
-      >
-        <FaThermometerHalf size={18} className="stat-icon dewpoint-icon" />
-        <span className="stat-value">
-          {last_24h.avg_dewpoint_f !== null ? `${Math.round(last_24h.avg_dewpoint_f)}°` : '--'}
-        </span>
-        <span className="stat-label">DEW PT</span>
-      </div>
-
-  </div>
-</div>
-
-      
-      {/* Data freshness warning (if stale) */}
-      
-      {current.hours_ago !== null && (current.hours_ago -53/60)  > 2 && (
-        <div className="freshness-warning">
-          ⚠️ Data is {Math.round(current.hours_ago -53/60)} hours old
-        </div>
-      )}
-      
-    </div>
       {/* NWS 7-day forecast (Today only) */}
       {!historicalDay && <ForecastCard stationId={stationId} darkMode={darkMode} />}
+
+      <div className={`summary-card history-card day-tiles-card ${darkMode ? 'dark' : ''}`}>
+        <div className="stats-scroll-container">
+          <div className="stats-row-horizontal">
+            <div className="stat-item-vertical clickable" onClick={() => setShowCloudCoverModal(true)} data-historical-modal="clouds"
+              title={`Average cloud cover, ${tileWindowLabel}. Tap for the breakdown.`}>
+              <Cloud size={18} className="stat-icon cloud-icon" />
+              <span className="stat-value">
+                {sunshineStats?.cloudCoverPct != null ? `${Math.round(sunshineStats.cloudCoverPct)}%` : '--'}
+              </span>
+              <span className="stat-label">CLOUDS 8–6</span>
+            </div>
+            <div className="stat-item-vertical clickable" onClick={() => setShowHumidityModal(true)} data-historical-modal="humidity"
+              title={historicalDay ? 'Average humidity for the day. Tap for details.' : 'Average humidity since midnight. Tap for details.'}>
+              <Waves size={18} className="stat-icon humidity-icon" />
+              <span className="stat-value">{dayHumidity != null ? `${Math.round(dayHumidity)}%` : '--'}</span>
+              <span className="stat-label">HUMIDITY</span>
+            </div>
+            <div className="stat-item-vertical clickable" onClick={() => setShowDewPointModal(true)} data-historical-modal="dewpoint"
+              title={historicalDay ? 'Average dew point for the day. Tap for details.' : 'Average dew point since midnight. Tap for details.'}>
+              <FaThermometerHalf size={18} className="stat-icon dewpoint-icon" />
+              <span className="stat-value">{dayDewPoint != null ? `${Math.round(dayDewPoint)}°` : '--'}</span>
+              <span className="stat-label">DEW PT</span>
+            </div>
+          </div>
+        </div>
+      </div>
       {/* ============================================================
           CARD 3: Hourly History
           ============================================================ */}
@@ -1183,101 +821,6 @@ useEffect(() => {
         
       </div>}
     
-        {/* ============================================================
-          CARD 4: Daily History (7-day)
-          ============================================================ */}
-    {summary.daily_history && summary.daily_history.length > 0 && (() => {
-  // Filter to only days with temperature data
-  const daysWithData = summary.daily_history.filter(day => day.high_f !== null && day.low_f !== null);
-  
-  if (daysWithData.length === 0) return null;
-  
-  // Calculate global min/max from days WITH data
-  const allTemps = daysWithData.flatMap(d => [
-    d.low_f, d.high_f, d.normal_low_f, d.normal_high_f
-  ]).filter((t): t is number => t !== null);
-  
-  const globalMin = Math.min(...allTemps) - 2;
-  const globalMax = Math.max(...allTemps) + 2;
-  
-  return (
-    <div className={`summary-card daily-card ${darkMode ? 'dark' : ''}`}>
-      <div className="section-label">7-DAY HISTORY</div>
-      
-      <div className="daily-history-list">
-        {daysWithData.map((day, index) => (
-                <div
-                      key={day.date}
-                      className="daily-row clickable"
-                      onClick={() => {
-                        setSelectedDay(day);
-                        setShowDailySummary(true);
-                      }}
-                      title={`View details for ${day.day_label}`}
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          setSelectedDay(day);
-                          setShowDailySummary(true);
-                        }
-                      }}
-                    >
-                  {/* Column 1: Day label */}
-                  <div className="daily-day-label">
-                    {day.day_label}
-                  </div>
-                  
-                  {/* Column 2: Condition + Precip */}
-                  <div className="daily-condition">
-                    {(() => {
-                      // Same 8 AM-6 PM condition as the day view (Today: so far).
-                      const daytime = parseDaytimeCondition(day.daytime_condition);
-                      if (daytime?.label) return getWeatherIcon(daytime.sky_code, daytime.wx_code, 20, true, "daily-icon");
-                      // Show snow icon if it snowed
-                      if (day.snow_in !== null && day.snow_in >= 0.1) {
-                        return <Snowflake size={20} className="daily-icon icon-snow" />;
-                      }
-                      // Show rain icon if it rained (but didn't snow)
-                      if (day.precip_in !== null && day.precip_in >= 0.05) {
-                        return <CloudRain size={20} className="daily-icon icon-rain" />;
-                      }
-                      // Otherwise show sky condition
-                      return getWeatherIcon(day.sky_code, null, 20, true, "daily-icon");
-                    })()}
-                    {/* Show snow total if snowed */}
-                    {day.snow_in !== null && day.snow_in >= 0.1 ? (
-                      <span className="daily-precip daily-snow">{day.snow_in.toFixed(1)}"</span>
-                    ) : day.precip_in !== null && day.precip_in >= 0.05 ? (
-                      <span className="daily-precip">{day.precip_in.toFixed(2)}"</span>
-                    ) : null}
-                  </div>
-                  
-                  {/* Column 3: Temperature bar */}
-                  <DailyTempBar
-                    low={day.low_f}
-                    high={day.high_f}
-                    normalLow={day.normal_low_f}
-                    normalHigh={day.normal_high_f}
-                    currentTemp={index === 0 ? current.temp_f : null}
-                    globalMin={globalMin}
-                    globalMax={globalMax}
-                  />
-                  
-                  {/* Optional: Deviation badge */}
-                  {/* {day.temp_diff_f !== null && (
-                    <span className={`daily-diff ${day.temp_diff_f > 0 ? 'warmer' : day.temp_diff_f < 0 ? 'colder' : 'neutral'}`}>
-                      {day.temp_diff_f > 0 ? '+' : ''}{Math.round(day.temp_diff_f)}°
-                    </span>
-                  )} */}
-                </div>
-              ))}
-            </div>
-          </div>
-        );
-      })()}    
-
 {/* ============================================================
     CARD 5 & 6: Half-width cards - Averages & Records
     NOTE: Add to imports at top of file: 
@@ -1771,10 +1314,10 @@ useEffect(() => {
       sunTimes={summary.sun_times}
       filterDate={historicalDay?.local_date}
       historicalDay={historicalDay}
-      windowDate={windowTiles ? tileDate : null}
+      windowDate={tileDate}
       windowEnd={tileWindowEnd}
       windowLabel={tileWindowLabel}
-      windowStats={windowTiles && sunshineStats ? {
+      windowStats={sunshineStats ? {
         sunshineHours: sunshineStats.sunshineHours ?? null,
         sunshinePct: sunshineStats.sunshinePct ?? null,
         daylightHours: tileDaytime?.sunshine_daylight_hours ?? null,
@@ -1790,10 +1333,10 @@ useEffect(() => {
       onClose={() => setShowCloudCoverModal(false)}
       filterDate={historicalDay?.local_date}
       timezone={historicalDay?.timezone}
-      windowDate={windowTiles ? tileDate : null}
+      windowDate={tileDate}
       windowEnd={tileWindowEnd}
       windowLabel={tileWindowLabel}
-      windowCloudPct={windowTiles ? sunshineStats?.cloudCoverPct ?? null : null}
+      windowCloudPct={sunshineStats?.cloudCoverPct ?? null}
     /></Suspense>}
 
     {/* Wind Modal */}
@@ -1835,20 +1378,8 @@ useEffect(() => {
   onHistoricalData={receiveMoisture}
 /></Suspense>}
 
-{showDailySummary && <Suspense fallback={null}><DailySummaryModal
-  stationId={stationId}
-  stationName={displayName}
-  darkMode={darkMode}
-  isOpen={showDailySummary}
-  onClose={() => {
-    setShowDailySummary(false);
-    setSelectedDay(null);
-  }}
-  dayData={selectedDay}
-  sunTimes={summary.sun_times}
-/></Suspense>}
-
 {showSnowfallModal && snowDay && snowfall && <Suspense fallback={null}><SnowfallModal
+  stationId={stationId}
   day={snowDay}
   credits={snowfall.data.credits}
   note={snowfall.data.note}

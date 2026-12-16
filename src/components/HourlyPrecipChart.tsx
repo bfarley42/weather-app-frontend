@@ -13,6 +13,7 @@ import { Droplets } from 'lucide-react';
 import type { HistoricalDay } from '../api/historicalDay';
 import { observationClock } from '../utils/observationClock';
 import { historicalPrecipitation } from '../utils/historicalPrecipitation';
+import { formatDayLabel } from '../utils/dayTiles';
 // import type { EChartsOption, LineSeriesOption, BarSeriesOption } from 'echarts';
 // import type { ZRFontWeight } from 'zrender';
 
@@ -178,7 +179,7 @@ export default function HourlyPrecipChart({
     
     title: {
       text: shortenStationName(stationName),
-      subtext: filterDate ? `${filterDate} (${historicalDay?.timezone || 'station local time'})` : showTodayOnly ? "Today's Precipitation" : 'Last 24 Hours Precipitation',
+      subtext: filterDate ? formatDayLabel(filterDate) :showTodayOnly ? "Today's Precipitation" : 'Last 24 Hours Precipitation',
       left: 'center',
       top: 5,
       itemGap: 4,
@@ -223,7 +224,7 @@ export default function HourlyPrecipChart({
             ? historical.traces[p.dataIndex]
             : p.value === 0 && historical.traces.slice(0, p.dataIndex + 1).some(Boolean));
           const value = historical
-            ? trace ? 'Trace' : p.value == null ? 'Missing' : `${Number(p.value).toFixed(3)}"`
+            ? trace ? 'Trace' : p.value == null ? 'No report' : `${Number(p.value).toFixed(2)}"`
             : typeof p.value === 'number' ? `${p.value.toFixed(3)}"` : `${p.value}"`;
           html += `
             <div style="display:flex;align-items:center;gap:6px;margin:3px 0">
@@ -420,15 +421,9 @@ export default function HourlyPrecipChart({
           <span className="precip-total-value">
             {historical ? historicalTotal == null ? '--' : traceOnly ? 'Trace' : `${historicalTotal.toFixed(2)}"` : `${displayTotal.toFixed(2)}"`}
           </span>
-          <span className="precip-total-label">{historical ? publishedTotal ? 'published observation' : historicalDay?.evidence?.precipitation.partial ? 'observed partial sum' : 'observed hourly sum' : 'total'}</span>
+          <span className="precip-total-label">total</span>
         </div>
       </div>
-      {historical && <p className="section-label" role="status">
-        {historical.observedCount}/{historicalDay?.coverage.calendar_day_hours ?? 24} hourly buckets have provider-reported precipitation observations. Accumulation periods are unverified; this is not a confirmed daily total.
-        {hasTrace && ' Trace reported; excluded from measured amounts.'}
-        {' Bucket sums are approximate; observation completeness is not guaranteed.'}
-        {publishedTotal && ' Published daily total and hourly bucket sum are separate sources.'}
-      </p>}
 
       {/* Chart */}
       <div style={{

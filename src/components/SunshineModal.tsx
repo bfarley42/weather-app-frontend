@@ -8,6 +8,7 @@
  */
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { formatDayLabel } from '../utils/dayTiles';
 import SunshineChart from './SunshineChart';
 import { API_URL } from '../config';
 import { fetchHistoricalDay, type HistoricalDay } from '../api/historicalDay';
@@ -280,7 +281,7 @@ export default function SunshineModal({
               <div className="sunshine-header">
                 <h2 className="sunshine-title">{stationName}</h2>
                 <div className="sunshine-subtitle">
-                  {filterDate ? `${filterDate} (${historicalContext?.timezone}) Estimated Sunshine` : showTodayOnly ? "Today's Sunshine" : 'Last 24 Hours Sunshine'}
+                  {filterDate ? `${formatDayLabel(filterDate)} · Sunshine` : showTodayOnly ? "Today's Sunshine" : 'Last 24 Hours Sunshine'}
                 </div>
               </div>
 
@@ -295,11 +296,8 @@ export default function SunshineModal({
                   <span className="sunshine-pct">{summary.sunshinePct ?? '--'}%</span>
 <span className="sunshine-pct-label">
   {windowStats
-    ? `of ${summary.daylightHours} daylight hours with known sky, ${windowLabel ?? '8 AM to 6 PM'}`
-    : filterDate && historicalEstimate
-    ? `of ${historicalEstimate.coveredDaylightHours.toFixed(2)} hours with known sky cover`
+    ? `of ${summary.daylightHours} daylight hours, ${windowLabel ?? '8 AM to 6 PM'}`
     : `of ${summary.daylightHours} daylight hours`}
-  {filterDate && <><br />About estimate </>}
   <button
     type="button"
     className="sunshine-info-btn"
@@ -307,10 +305,8 @@ export default function SunshineModal({
   > 
     <span aria-hidden="true"><IoMdInformationCircleOutline /></span>
     <span className="sunshine-tooltip" role="tooltip">
-      Sunshine hours and % sunshine are modeled from METAR sky cover (the most-covered
-      layer) and weather codes (wx_codes) during daylight{windowStats ? ' between 8 AM and 6 PM (the shaded bars)' : ' (sunrise to sunset)'}. 
-      These are estimates and may differ from instrument-measured sunshine duration.
-      {filterDate && ' Partial daylight is weighted; unknown sky is excluded. Gray night bars are display markers, not sunshine. This proxy is uncalibrated.'}
+      Estimated from the reported clouds and weather during daylight{windowStats ? ' between 8 AM and 6 PM' : ''}.
+      Sunshine isn't measured here, so this is an estimate.
     </span>
   </button>
 </span>
@@ -318,10 +314,8 @@ export default function SunshineModal({
               </div>
 
               {filterDate && historicalEstimate && historicalContext && <p className="sunshine-subtitle" role="status">
-                Astronomical daylight: {historicalEstimate.daylightHours.toFixed(2)} hours.
-                {' Sunrise '}{new Intl.DateTimeFormat('en-US', { timeZone: historicalContext.timezone, hour: 'numeric', minute: '2-digit' }).format(new Date(historicalContext.sunrise!))}
-                {'; sunset '}{new Intl.DateTimeFormat('en-US', { timeZone: historicalContext.timezone, hour: 'numeric', minute: '2-digit' }).format(new Date(historicalContext.sunset!))}.
-                {' Sky/weather estimate, not measured sunshine. Missing sky is excluded; observation completeness is not guaranteed.'}
+                {'Sunrise '}{new Intl.DateTimeFormat('en-US', { timeZone: historicalContext.timezone, hour: 'numeric', minute: '2-digit' }).format(new Date(historicalContext.sunrise!))}
+                {' · Sunset '}{new Intl.DateTimeFormat('en-US', { timeZone: historicalContext.timezone, hour: 'numeric', minute: '2-digit' }).format(new Date(historicalContext.sunset!))}
               </p>}
 
 

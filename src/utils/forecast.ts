@@ -218,6 +218,8 @@ export interface ForecastDayData {
   precip_in: number | null;
   snow_in: number | null;
   cloud_cover_avg_pct: number | null;
+  humidity_avg_pct: number | null;   // null from backends without these fields
+  dewpoint_avg_f: number | null;
   hours_in_day: number;
   hours_covered: number;
   daytime_condition: DaytimeCondition | null;
@@ -242,6 +244,7 @@ export function parseForecastDay(data: unknown, date: string): ForecastDayData {
     precip_in: row.amounts_shown === false ? null : n('precip_in'),
     snow_in: row.amounts_shown === false ? null : n('snow_in'),
     cloud_cover_avg_pct: n('cloud_cover_avg_pct'),
+    humidity_avg_pct: n('humidity_avg_pct'), dewpoint_avg_f: n('dewpoint_avg_f'),
     hours_in_day: hoursInDay, hours_covered: hoursCovered,
     daytime_condition: parseDaytimeCondition(row.daytime_condition),
   };

@@ -8,6 +8,7 @@
  */
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { formatDayLabel } from '../utils/dayTiles';
 import { Thermometer } from 'lucide-react';
 import DewPointChart from './DewPointChart';
 import { API_URL } from '../config';
@@ -231,7 +232,7 @@ export default function DewPointModal({
               <div className="dewpoint-modal-header">
                 <h2 className="dewpoint-modal-title">{stationName}</h2>
                 <div className="dewpoint-modal-subtitle">
-                  {filterDate ? `${filterDate} (${timezone || 'station local time'}) Dew Point` : showTodayOnly ? "Today's Dew Point" : 'Last 24 Hours Dew Point'}
+                  {filterDate ? `${formatDayLabel(filterDate)} · Dew Point` : showTodayOnly ? "Today's Dew Point" : 'Last 24 Hours Dew Point'}
                 </div>
               </div>
 
@@ -273,11 +274,6 @@ export default function DewPointModal({
                   <div className="dewpoint-card-label">Range</div>
                 </div>
               </div>
-
-              {historicalStats && <p className="dewpoint-modal-subtitle" role="status">
-                {historicalStats.count}/{filteredData.length} hourly records have dew point readings.
-                {' Missing readings are excluded; observation completeness is not guaranteed.'}
-              </p>}
 
               {/* Chart */}
               <DewPointChart

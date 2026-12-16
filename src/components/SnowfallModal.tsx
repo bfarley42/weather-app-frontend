@@ -1,13 +1,17 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ExternalLink, X } from 'lucide-react';
+import { ExternalLink, Snowflake } from 'lucide-react';
+import * as echarts from '../utils/echarts';
+import { fetchSnowfall } from '../api/snowfall';
 import {
-  confidenceLabel, depthLabel, inches, METHOD_TEXT, NETWORK_LABEL, reportLine, snowAmount, snowRange, sourceLabel,
+  confidenceLabel, inches, NETWORK_LABEL, reportLine, seasonStart, seasonTotal, snowAmount, snowBars, snowRange, sourceLabel,
   STATUS_LABEL, type SnowCredit, type SnowfallDay,
 } from '../utils/snowfall';
+import './HourlyPrecipModal.css';
 import './Snowfall.css';
 
 interface Props {
+  stationId: string;
   day: SnowfallDay;
   credits: SnowCredit[];
   note: string;
@@ -17,85 +21,200 @@ interface Props {
   onClose: () => void;
 }
 
-/** Who measured the snow, how the day's value was decided, and credits. */
-export default function SnowfallModal({ day, credits, note, stationName, dateLabel, darkMode, onClose }: Props) {
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const shortDate = (date: string) => `${MONTHS[Number(date.slice(5, 7)) - 1]} ${Number(date.slice(8, 10))}`;
+
+/** Snowfall for one day, styled like the precipitation modal: the last 14 days, the
+ *  season so far, snow depth, then who measured it and the credits. */
+export default function SnowfallModal({ stationId, day, credits, note, stationName, dateLabel, darkMode, onClose }: Props) {
   const closeRef = useRef<HTMLButtonElement>(null);
+  const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768);
+  const start = seasonStart(day.date);
+  const [season, setSeason] = useState<{ key: string; days: SnowfallDay[] | null } | null>(null);
+  const seasonKey = `${stationId}|${start}|${day.date}`;
+
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
     closeRef.current?.focus();
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const onResize = () => setIsMobile(window.innerWidth < 768);
     document.addEventListener('keydown', onKey);
-    return () => { document.removeEventListener('keydown', onKey); opener?.focus?.(); };
+    window.addEventListener('resize', onResize);
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', onResize);
+      document.body.style.overflow = '';
+      opener?.focus?.();
+    };
   }, [onClose]);
 
+  useEffect(() => {
+    let active = true;
+    fetchSnowfall(stationId, start, day.date)
+      .then(r => { if (active) setSeason({ key: seasonKey, days: r.days }); })
+      .catch(() => { if (active) setSeason({ key: seasonKey, days: null }); });
+    return () => { active = false; };
+  }, [stationId, start, day.date, seasonKey]);
+
+  const seasonDays = season?.key === seasonKey ? season.days : undefined;   // undefined: loading; null: failed
+  const bars = useMemo(() => snowBars(seasonDays ?? [day], day.date), [seasonDays, day]);
+  // No stored days at all means no snowfall recorded this season.
+  const total = seasonDays ? seasonTotal(seasonDays, start, day.date) ?? 0 : null;
   const range = snowRange(day);
-  const depth = depthLabel(day);
   const shown = day.observers.length;
-  const hasObservers = shown > 0;
+
+  const barTop = darkMode ? 'rgba(186, 230, 253, 0.95)' : '#38bdf8';
+  const barBottom = darkMode ? 'rgba(56, 189, 248, 0.55)' : 'rgba(14, 165, 233, 0.45)';
+  const maxValue = Math.max(0, ...bars.map(b => b.inches ?? 0));
+  const option = useMemo<echarts.EChartsOption>(() => ({
+    backgroundColor: 'transparent',
+    title: {
+      text: 'Last 14 days', left: 'center', top: 4,
+      textStyle: { fontSize: isMobile ? 13 : 15, fontWeight: 600, color: darkMode ? '#e2e8f0' : '#1e293b' },
+    },
+    grid: { top: 40, right: 12, bottom: 34, left: 40, containLabel: false },
+    tooltip: {
+      trigger: 'axis',
+      backgroundColor: darkMode ? 'rgba(30, 41, 59, 0.95)' : 'rgba(255, 255, 255, 0.98)',
+      borderColor: darkMode ? '#475569' : '#e2e8f0',
+      textStyle: { color: darkMode ? '#e2e8f0' : '#1e293b', fontSize: 13 },
+      formatter: (params: unknown) => {
+        const p = (Array.isArray(params) ? params[0] : params) as { dataIndex: number } | undefined;
+        const bar = p ? bars[p.dataIndex] : null;
+        if (!bar) return '';
+        const value = bar.trace ? 'Trace' : bar.inches == null ? 'No data' : inches(bar.inches);
+        return `<div style="font-weight:600">${shortDate(bar.date)}</div><div>${value}</div>`;
+      },
+    },
+    xAxis: {
+      type: 'category',
+      data: bars.map(b => b.date),
+      axisTick: { show: false },
+      axisLine: { lineStyle: { color: darkMode ? '#475569' : '#cbd5e1' } },
+      axisLabel: {
+        interval: 0, fontSize: isMobile ? 9 : 11, color: darkMode ? '#94a3b8' : '#64748b',
+        formatter: (value: string, index: number) => (index % 2 === 1 || index === bars.length - 1 ? shortDate(value) : ''),
+      },
+    },
+    yAxis: {
+      type: 'value', min: 0, max: maxValue > 2 ? undefined : 2,
+      axisLine: { show: true, lineStyle: { color: darkMode ? '#475569' : '#cbd5e1' } },
+      splitLine: { lineStyle: { color: darkMode ? 'rgba(71, 85, 105, 0.4)' : 'rgba(203, 213, 225, 0.6)', type: 'dashed' } },
+      axisLabel: { formatter: (v: number) => (v === 0 ? '0' : `${v}"`), fontSize: isMobile ? 9 : 11, color: darkMode ? '#64748b' : '#94a3b8' },
+    },
+    series: [{
+      name: 'Snowfall', type: 'bar', barWidth: '60%',
+      data: bars.map((b, i) => ({
+        value: b.inches ?? 0,
+        itemStyle: i === bars.length - 1 ? { borderColor: darkMode ? '#e0f2fe' : '#0369a1', borderWidth: 1.5 } : undefined,
+      })),
+      itemStyle: {
+        color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: barTop }, { offset: 1, color: barBottom }]),
+        borderRadius: [3, 3, 0, 0],
+      },
+    }],
+    animationDuration: 600,
+  }), [bars, barTop, barBottom, maxValue, darkMode, isMobile]);
+
+  // ECharts directly (not echarts-for-react): that wrapper warns when a chart is disposed
+  // before its first render finishes, which a quickly closed modal does.
+  const chartEl = useRef<HTMLDivElement>(null);
+  const chart = useRef<echarts.ECharts | null>(null);
+  const loaded = seasonDays !== undefined;
+  useEffect(() => {
+    const el = chartEl.current;
+    if (!loaded || !el) return;
+    const instance = echarts.init(el, undefined, { renderer: 'canvas' });
+    chart.current = instance;
+    const observer = new ResizeObserver(() => instance.resize());
+    observer.observe(el);
+    return () => { observer.disconnect(); instance.dispose(); chart.current = null; };
+  }, [loaded]);
+  useEffect(() => { chart.current?.setOption(option, true); }, [option, loaded]);
 
   return createPortal(
-    <div className={`snowfall-modal-overlay ${darkMode ? 'dark' : ''}`} onClick={onClose}>
-      <div className="snowfall-modal" role="dialog" aria-modal="true" aria-labelledby="snowfall-modal-title"
-        onClick={e => e.stopPropagation()}>
-        <button ref={closeRef} type="button" className="snowfall-modal-close" onClick={onClose} aria-label="Close">
-          <X size={18} />
+    <div className={`precip-modal-overlay snowfall-modal-overlay ${darkMode ? 'dark' : ''}`}
+      onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="precip-modal snowfall-modal" role="dialog" aria-modal="true" aria-labelledby="snowfall-modal-title">
+        <button ref={closeRef} type="button" className="precip-modal-close" onClick={onClose} aria-label="Close">
+          ✕
         </button>
-        <h2 id="snowfall-modal-title" className="snowfall-modal-title">Snowfall · {dateLabel}</h2>
-        <div className="snowfall-modal-station">{stationName}</div>
+        <div className="precip-modal-handle" />
+        <div className="precip-modal-content">
+          <div className="snowfall-modal-header">
+            <h2 id="snowfall-modal-title" className="snowfall-modal-title">{stationName}</h2>
+            <div className="snowfall-modal-station">Snowfall · {dateLabel}</div>
+          </div>
 
-        <div className="snowfall-modal-summary">
-          <span className="snowfall-amount">{snowAmount(day)}</span>
-          {range && <span className="snowfall-range">range {range}</span>}
-        </div>
-        <div className="snowfall-modal-facts">
-          <span><span className={`snowfall-dot ${day.confidence}`} aria-hidden="true" />{confidenceLabel(day.confidence)}</span>
-          <span>{sourceLabel(day)}</span>
-          {depth && <span>{depth}</span>}
-          {day.nohrsc_in != null && day.source !== 'nohrsc' && <span>NOAA analysis: {inches(day.nohrsc_in)}</span>}
-        </div>
-        <p className="snowfall-modal-method">
-          {METHOD_TEXT[day.method] ?? ''} Days run midnight to midnight, local standard time.
-        </p>
+          <div className={`precip-summary-header ${darkMode ? 'dark' : ''}`}>
+            <div className="precip-total">
+              <Snowflake size={20} className="snowfall-modal-flake" aria-hidden="true" />
+              <span className="precip-total-value">{snowAmount(day)}</span>
+              <span className="precip-total-label">{range ? `range ${range}` : 'snowfall'}</span>
+            </div>
+          </div>
 
-        {hasObservers && <>
-          <h3 className="snowfall-modal-heading">
-            Nearby observers{day.observers_considered > shown ? ` (nearest ${shown} of ${day.observers_considered})` : ''}
-          </h3>
-          <ul className="snowfall-observers">
-            {day.observers.map(o => (
-              <li key={o.id} className={`snowfall-observer status-${o.status}`}>
-                <div className="snowfall-observer-head">
-                  <span className="snowfall-observer-name">{o.name}</span>
-                  <span className="snowfall-observer-network">{NETWORK_LABEL[o.network] ?? o.network}</span>
-                </div>
-                <div className="snowfall-observer-where">
-                  {o.distance_mi != null && `${o.distance_mi.toFixed(1)} mi ${o.bearing ?? ''}`}
-                  {o.elev_diff_ft != null && Math.abs(o.elev_diff_ft) >= 50 &&
-                    ` · ${Math.abs(o.elev_diff_ft)} ft ${o.elev_diff_ft > 0 ? 'higher' : 'lower'}`}
-                </div>
-                {o.reports.map(r => <div key={r.report_date + r.method} className="snowfall-observer-report">{reportLine(r)}</div>)}
-                <div className="snowfall-observer-result">
-                  {o.assigned_in != null && <span>{inches(o.assigned_in)} on this day</span>}
-                  <span className="snowfall-observer-status">{STATUS_LABEL[o.status] ?? o.status}</span>
-                </div>
-              </li>
-            ))}
-          </ul>
+          <div className={`snowfall-chart-card ${darkMode ? 'dark' : ''}`}>
+            {loaded
+              ? <div ref={chartEl} style={{ height: '100%', width: '100%' }} role="img" aria-label="Daily snowfall for the last 14 days" />
+              : <div className="precip-modal-loading"><div className="loading-spinner" /></div>}
+          </div>
+
+          <div className="snowfall-modal-stats">
+            <div className={`snowfall-modal-stat ${darkMode ? 'dark' : ''}`}>
+              <span className="snowfall-modal-stat-value">{total != null ? inches(total) : '--'}</span>
+              <span className="snowfall-modal-stat-label">Season to date</span>
+            </div>
+            <div className={`snowfall-modal-stat ${darkMode ? 'dark' : ''}`}>
+              <span className="snowfall-modal-stat-value">{day.snow_depth_in != null ? inches(day.snow_depth_in, 0) : '--'}</span>
+              <span className="snowfall-modal-stat-label">Snow on the ground (morning)</span>
+            </div>
+          </div>
+
+          <div className="snowfall-modal-facts">
+            <span><span className={`snowfall-dot ${day.confidence}`} aria-hidden="true" />{confidenceLabel(day.confidence)}</span>
+            <span>{sourceLabel(day)}</span>
+          </div>
+
+          {shown > 0 && <>
+            <h3 className="snowfall-modal-heading">Nearby observers</h3>
+            <ul className="snowfall-observers">
+              {day.observers.map(o => (
+                <li key={o.id} className={`snowfall-observer status-${o.status}`}>
+                  <div className="snowfall-observer-head">
+                    <span className="snowfall-observer-name">{o.name}</span>
+                    <span className="snowfall-observer-network">{NETWORK_LABEL[o.network] ?? o.network}</span>
+                  </div>
+                  <div className="snowfall-observer-where">
+                    {o.distance_mi != null && `${o.distance_mi.toFixed(1)} mi ${o.bearing ?? ''}`}
+                    {o.elev_diff_ft != null && Math.abs(o.elev_diff_ft) >= 50 &&
+                      ` · ${Math.abs(o.elev_diff_ft)} ft ${o.elev_diff_ft > 0 ? 'higher' : 'lower'}`}
+                  </div>
+                  {o.reports.map(r => <div key={r.report_date + r.method} className="snowfall-observer-report">{reportLine(r)}</div>)}
+                  <div className="snowfall-observer-result">
+                    {o.assigned_in != null && <span>{inches(o.assigned_in)} on this day</span>}
+                    <span className="snowfall-observer-status">{STATUS_LABEL[o.status] ?? o.status}</span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </>}
           <p className="snowfall-modal-note">{note}</p>
-        </>}
 
-        {credits.length > 0 && <>
-          <h3 className="snowfall-modal-heading">Sources</h3>
-          <ul className="snowfall-credits">
-            {credits.map(c => (
-              <li key={c.key}>
-                <a href={c.url} target="_blank" rel="noopener noreferrer">{c.name}<ExternalLink size={11} aria-hidden="true" /></a>
-                {c.license && <span className="snowfall-license">{c.license}</span>}
-                <div className="snowfall-credit-detail">{c.detail}</div>
-              </li>
-            ))}
-          </ul>
-        </>}
+          {credits.length > 0 && <>
+            <h3 className="snowfall-modal-heading">Sources</h3>
+            <ul className="snowfall-credits">
+              {credits.map(c => (
+                <li key={c.key}>
+                  <a href={c.url} target="_blank" rel="noopener noreferrer">{c.name}<ExternalLink size={11} aria-hidden="true" /></a>
+                  {c.license && <span className="snowfall-license">{c.license}</span>}
+                  <div className="snowfall-credit-detail">{c.detail}</div>
+                </li>
+              ))}
+            </ul>
+          </>}
+        </div>
       </div>
     </div>,
     document.body,

@@ -280,15 +280,15 @@ export default function SunshineChart({
             <div style="color:${darkMode ? '#94a3b8' : '#64748b'}">🌙 Nighttime</div>
           `;
         }
-        if (filterDate && d.value == null) return `<div style="font-weight:600;margin-bottom:4px">${dayLabel}, ${timeStr}</div><div>Missing or unknown sky observation.</div><div>Sunshine estimate unavailable.</div>`;
+        if (filterDate && d.value == null) return `<div style="font-weight:600;margin-bottom:4px">${dayLabel}, ${timeStr}</div><div>No report</div>`;
         
         return `
           <div style="font-weight:600;margin-bottom:4px">${dayLabel}, ${timeStr}</div>
           <div style="display:flex;align-items:center;gap:6px;margin-top:4px">
             <span>☀️</span>
-            <span style="font-weight:600">${Math.round(d.value ?? 0)}% ${filterDate ? 'estimated proxy during daylight' : 'sunshine'}</span>
+            <span style="font-weight:600">${Math.round(d.value ?? 0)}% sunshine</span>
           </div>
-          ${filterDate && d.historicalBucket ? `<div>Daylight overlap: ${d.historicalBucket.daylightHours.toFixed(2)} hrs</div><div>Estimated sunshine: ${d.historicalBucket.estimatedHours?.toFixed(2) ?? '--'} hrs</div>` : ''}
+          ${filterDate && d.historicalBucket?.estimatedHours != null ? `<div>About ${d.historicalBucket.estimatedHours.toFixed(1)} hrs of sun</div>` : ''}
           <div style="color:${darkMode ? '#94a3b8' : '#64748b'};margin-top:2px;font-size:12px">
             ${d.condition}
           </div>

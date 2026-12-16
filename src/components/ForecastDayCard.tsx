@@ -1,11 +1,10 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { Cloud, Droplets, Snowflake, Wind } from 'lucide-react';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { Cloud, Droplets, Snowflake, Thermometer, Waves, Wind } from 'lucide-react';
 import { fetchForecastDay, ForecastUnavailableError } from '../api/forecast';
 import { forecastIconCodes, type ForecastDayData } from '../utils/forecast';
 import { formatStationClock } from '../utils/metarTime';
 import { getWeatherIcon } from '../utils/weatherIcons';
 import { daytimeSecondary } from '../utils/daytimeCondition';
-import TemperatureBand from './TemperatureBand';
 import ForecastHourlyModal from './ForecastHourlyModal';
 import './StationSummaryCard.css';
 import './Forecast.css';
@@ -13,6 +12,7 @@ import { afterPaint, skyFlag } from '../sky/flag';
 import type { ScrubSample } from '../sky/SkyLayer';
 import { FeelsLikeMeter } from './FeelsLike';
 import ForecastPrecipTile from './ForecastPrecipTile';
+import { forecastPrecipTile } from '../utils/dayTiles';
 
 const SkyLayer = lazy(() => import('../sky/SkyLayer'));
 
@@ -31,7 +31,6 @@ export function ForecastDayCard({ day, stationId, stationName, darkMode = false 
   const sky = skyFlag();
   const [skyReady, setSkyReady] = useState(false);
   const [scrub, setScrub] = useState<ScrubSample | null>(null);
-  const openHourly = useCallback(() => setShowHourly(true), []);
   useEffect(() => (sky.on ? afterPaint(() => setSkyReady(true)) : undefined), [sky.on]);
   const daytime = day.daytime_condition?.label ? day.daytime_condition : null;
   const codes = daytime ? { sky: daytime.sky_code, wx: daytime.wx_code } : forecastIconCodes(day.condition);
@@ -43,7 +42,7 @@ export function ForecastDayCard({ day, stationId, stationName, darkMode = false 
   const feelsLike = day.feels_like_low_f != null && day.feels_like_high_f != null
     ? Math.round(day.feels_like_low_f) === Math.round(day.feels_like_high_f) ? deg(day.feels_like_high_f) : `${deg(day.feels_like_low_f)}–${deg(day.feels_like_high_f)}`
     : '--';
-  const precipAmount = day.precip_in != null ? `${day.precip_in.toFixed(2)}"` : '--';
+  const precip = forecastPrecipTile(day.precip_in, day.precip_probability_max);
 
   return (
     <div className={`summary-cards-wrapper forecast-day-view ${darkMode ? 'dark' : ''}`}>
@@ -54,7 +53,7 @@ export function ForecastDayCard({ day, stationId, stationName, darkMode = false 
         <div className="forecast-badge-row">
           <span className="forecast-badge">Forecast</span>
           {issued && <span className="forecast-issued">issued {issued}</span>}
-          {partial && <span className="forecast-issued">· partial forecast ({day.hours_covered} of {day.hours_in_day} h)</span>}
+          {partial && <span className="forecast-issued">· partial forecast</span>}
         </div>
         <div className="current-content">
           <div className="current-left">
@@ -90,27 +89,17 @@ export function ForecastDayCard({ day, stationId, stationName, darkMode = false 
       </div>
 
       {sky.on && skyReady && <Suspense fallback={null}>
-        <SkyLayer mode="forecast" stationId={stationId} date={day.date} condition={conditionLabel} style={sky.style} onScrub={setScrub}
-          onOpenHour={openHourly} />
+        <SkyLayer mode="forecast" stationId={stationId} date={day.date} condition={conditionLabel} style={sky.style} onScrub={setScrub} />
       </Suspense>}
 
-      <ForecastPrecipTile stationId={stationId} date={day.date} darkMode={darkMode} />
-
-      <div className={`summary-card history-card ${darkMode ? 'dark' : ''}`}>
-        <div className="section-label">FORECAST HIGH / LOW</div>
-        <div className="temp-band-wrapper clickable" onClick={() => setShowHourly(true)} title="View hourly forecast">
-          <TemperatureBand low={day.low_f ?? day.range_low_f} high={day.high_f ?? day.range_high_f} current={null} />
-        </div>
-        <div className="scroll-indicator"></div>
-        <div className="section-label">FORECAST</div>
+      {/* Expected amounts for the day, straight under the scrubber (no sunshine: NWS has no sunshine forecast). */}
+      <div className={`summary-card history-card day-tiles-card ${darkMode ? 'dark' : ''}`}>
         <div className="stats-scroll-container">
           <div className="stats-row-horizontal">
-            <div className="stat-item-vertical" title="Highest chance of precipitation during the day, and the expected total">
+            <div className="stat-item-vertical" title={day.precip_in == null ? 'Highest chance of precipitation during the day' : 'Expected precipitation, and the highest chance during the day'}>
               <Droplets size={18} className="stat-icon precip-icon" />
-              <span className="stat-value">{day.precip_probability_max != null ? `${Math.round(day.precip_probability_max)}%` : '--'}</span>
-              <span className="stat-label" title={day.precip_in == null ? 'NWS forecasts amounts only about 3 days ahead' : undefined}>
-                {day.precip_in != null ? `PRECIP ${precipAmount}` : 'PRECIP CHANCE'}
-              </span>
+              <span className="stat-value">{precip.value}</span>
+              <span className="stat-label">{precip.label}</span>
             </div>
             {day.snow_in != null && day.snow_in > 0 && (
               <div className="stat-item-vertical" title="Expected snowfall">
@@ -119,15 +108,34 @@ export function ForecastDayCard({ day, stationId, stationName, darkMode = false 
                 <span className="stat-label">SNOW</span>
               </div>
             )}
+            <div className="stat-item-vertical" title="Strongest sustained wind and gust">
+              <Wind size={18} className="stat-icon" style={{ color: '#0891b2' }} />
+              <span className="stat-value">{day.max_wind_mph != null ? <>{Math.round(day.max_wind_mph)}<span style={{ fontSize: '0.7em', marginLeft: '1px' }}>mph</span></> : '--'}</span>
+              <span className="stat-label">{day.max_gust_mph != null ? `GUSTS ${Math.round(day.max_gust_mph)}` : 'MAX WIND'}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <ForecastPrecipTile stationId={stationId} date={day.date} darkMode={darkMode} />
+
+      <div className={`summary-card history-card day-tiles-card ${darkMode ? 'dark' : ''}`}>
+        <div className="stats-scroll-container">
+          <div className="stats-row-horizontal">
             <div className="stat-item-vertical" title={daytime ? 'Average sky cover, 8 AM to 6 PM' : 'Average sky cover'}>
               <Cloud size={18} className="stat-icon cloud-icon" />
               <span className="stat-value">{clouds != null ? `${Math.round(clouds)}%` : '--'}</span>
               <span className="stat-label">{daytime ? 'CLOUDS 8–6' : 'CLOUDS'}</span>
             </div>
-            <div className="stat-item-vertical" title="Strongest sustained wind and gust">
-              <Wind size={18} className="stat-icon" style={{ color: '#0891b2' }} />
-              <span className="stat-value">{day.max_wind_mph != null ? <>{Math.round(day.max_wind_mph)}<span style={{ fontSize: '0.7em', marginLeft: '1px' }}>mph</span></> : '--'}</span>
-              <span className="stat-label">{day.max_gust_mph != null ? `GUSTS ${Math.round(day.max_gust_mph)}` : 'MAX WIND'}</span>
+            <div className="stat-item-vertical" title="Average humidity for the day">
+              <Waves size={18} className="stat-icon humidity-icon" />
+              <span className="stat-value">{day.humidity_avg_pct != null ? `${Math.round(day.humidity_avg_pct)}%` : '--'}</span>
+              <span className="stat-label">HUMIDITY</span>
+            </div>
+            <div className="stat-item-vertical" title="Average dew point for the day">
+              <Thermometer size={18} className="stat-icon dewpoint-icon" />
+              <span className="stat-value">{day.dewpoint_avg_f != null ? `${Math.round(day.dewpoint_avg_f)}°` : '--'}</span>
+              <span className="stat-label">DEW PT</span>
             </div>
           </div>
         </div>
