@@ -101,3 +101,6 @@
 
 /* "Forecast · NWS · issued …" under a modal title on forecast days. */
 .forecast-modal-issued { justify-content: center; margin: 6px 0 2px; }
+
+/* Forecast hero wind chip: keep "10 mph" and "MAX WNW" on one line each (phone). */
+.forecast-day-view .wind-display > span { white-space: nowrap; }
