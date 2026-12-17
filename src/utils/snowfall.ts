@@ -165,6 +165,7 @@ export function reportLine(r: SnowReport): string {
 
 export const METHOD_TEXT: Record<string, string> = {
   native: 'Measured at the station.',
+  station_split: "Measured at the station; its 24-hour reports are split across days by when the snow fell.",
   hourly_precip: "Each observer's 24-hour report is split across days by when this station's hourly precipitation fell as snow.",
   nohrsc_6h: "Each observer's 24-hour report is split across days using NOAA's 6-hour snowfall timing.",
   morning_rule: 'Morning reports are counted for the previous day.',
