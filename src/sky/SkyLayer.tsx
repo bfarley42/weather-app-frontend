@@ -11,12 +11,15 @@ import SkyBackground from './SkyBackground';
 import { API_URL } from '../config';
 import {
   buildTimeline, clockLabel, compass, conditionWeather, DAY_END, defaultMinutes, displayLabel, forecastSkyHours,
-  hourAt, hourCaption, hourLine, hourSummaries, isDaytime, moonState, moonTrack, observedHours, parseClock,
+  hourAt, hourCaption, hourSummaries, isDaytime, moonState, moonTrack, observedHours, parseClock,
   parseWxCodes, PLAY_START, ribbonGradient, RIBBON_MODES, sunTimes, type RibbonMode, SKY_CODE_COVER, todayTimeline, trackPos, weatherAt,
   type HourKind, type HourSummary, type MoonTrack, type Row, type SkyHour, type SkyStyle,
 } from './scene';
-import { getWeatherIcon } from '../utils/weatherIcons';
 import { setMotionPref, setRibbonPref, useSkyPrefs } from './prefs';
+
+// The track's color modes (Daylight | Conditions | Feels like) are hidden for now: the ribbon
+// always shows Daylight. Set to true to bring the toggle back (the stored choice then applies).
+const SHOW_RIBBON_MODES = false;
 
 // What the hero shows for the scrubbed hour.
 export interface ScrubSample {
@@ -40,7 +43,6 @@ export interface LiveNow {
 type Common = {
   stationId: string; style?: SkyStyle | null; sunrise?: string | null; sunset?: string | null;
   onScrub: (sample: ScrubSample | null) => void;
-  onOpenHour?: (row: Row, isDay: boolean, kind: HourKind) => void;   // tap on the hour line
 };
 type TodayProps = Common & { mode: 'today'; timezone: string | null; nowMs: number; live: LiveNow };
 type DayProps = Common & { mode: 'past' | 'forecast'; date: string; condition?: string | null };
@@ -165,7 +167,7 @@ const TICKS: [number, string][] = [[0, '12 AM'], [360, '6 AM'], [720, '12 PM'], 
 
 function DaySky(props: TodayProps | DayProps) {
   const prefs = useSkyPrefs();
-  const { stationId, mode, onScrub, onOpenHour } = props;
+  const { stationId, mode, onScrub } = props;
   const today = props.mode === 'today' ? props : null;
   const nowMinutes = today ? stationMinutes(today.nowMs, today.timezone) : null;
   const date = props.mode === 'today' ? stationDate(props.nowMs, props.timezone) : props.date;
@@ -210,8 +212,9 @@ function DaySky(props: TodayProps | DayProps) {
   const scene = { ...weather, minutes: at, sunrise, sunset, moon: moonState(skyDay?.track, at) };
   // Daylight: the sun's own times from /sky (astral) when loaded, else estimated from sunrise/sunset.
   const skySun = skyDay?.sun ?? null;
+  const ribbonMode: RibbonMode = SHOW_RIBBON_MODES ? prefs.ribbon : 'daylight';
   const sun = useMemo(() => (skySun ? sunTimes(skySun.sunrise, skySun.sunset, skySun) : sunTimes(sunrise, sunset)), [skySun, sunrise, sunset]);
-  const ribbon = useMemo(() => ribbonGradient(summaries, sunrise, sunset, prefs.ribbon, sun), [summaries, sunrise, sunset, prefs.ribbon, sun]);
+  const ribbon = useMemo(() => ribbonGradient(summaries, sunrise, sunset, ribbonMode, sun), [summaries, sunrise, sunset, ribbonMode, sun]);
 
   // The scrubbed hour for the hero; changes once per hour, not every frame.
   const hour = Math.min(23, Math.floor(at / 60));
@@ -278,13 +281,7 @@ function DaySky(props: TodayProps | DayProps) {
         </div>
       </div>
       <span className="sky-scrubber-time">{clockLabel(at)}</span>
-      {current && <button type="button" className="sky-scrub-hour" disabled={!onOpenHour}
-        onClick={() => onOpenHour?.(current.row, hourIsDay, current.kind)}
-        title={current.kind === 'observed' ? 'Open this hour\'s observation' : current.kind === 'now' ? 'Open the current observation' : 'Open the hourly forecast'}>
-        {getWeatherIcon(current.skyCode, current.wxCode, 18, hourIsDay, 'sky-scrub-icon')}
-        <span>{hourLine(current, hourIsDay)}</span>
-      </button>}
-      <RibbonModes mode={prefs.ribbon} />
+      {SHOW_RIBBON_MODES && <RibbonModes mode={prefs.ribbon} />}
     </div> : <div className="sky-motion-only"><SkySettings /></div>}
   </>;
 }

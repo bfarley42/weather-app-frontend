@@ -211,7 +211,7 @@ export default function CloudCoverChart({
           <div style="font-weight:600;margin-bottom:4px">${dayLabel}, ${timeStr}</div>
           <div style="display:flex;align-items:center;gap:6px;margin-top:4px">
             <span>☁️</span>
-            <span style="font-weight:600">${filterDate ? d.value == null ? 'Missing or unknown sky observation' : `${d.value}% estimated cloud cover` : `${d.value}% cloud cover`}</span>
+            <span style="font-weight:600">${filterDate && d.value == null ? 'No report' : `${d.value}% cloud cover`}</span>
           </div>
           <div style="color:${darkMode ? '#94a3b8' : '#64748b'};margin-top:2px;font-size:12px">
             ${d.condition}

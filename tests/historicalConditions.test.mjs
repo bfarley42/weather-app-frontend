@@ -9,20 +9,20 @@ test('breakdown excludes Unknown and counts samples only',()=>{const rows=parseC
 test('null readings and observed zeros stay distinct',()=>{const rows=parseConditions([row(0),row(1,{tmpf:0,avg_wspd_mph:0,precip_in:0})],date);assert.equal(rows[0].tmpf,null);assert.equal(rows[1].tmpf,0);assert.equal(conditionPrecipitation([rows[0]]).amount,null);assert.equal(conditionPrecipitation([rows[1]]).amount,0);});
 test('Trace sentinel never contributes a measured amount',()=>{const rows=parseConditions([row(0,{precip_in:0.0001}),row(1,{precip_in:0.1}),row(2,{precip_in:null})],date);assert.deepEqual(conditionPrecipitation(rows),{amount:0.1,trace:true,count:2});assert.equal(conditionPrecipitation(rows.slice(0,1)).amount,0);});
 test('wrong dates and invalid responses are rejected',()=>{assert.throws(()=>parseConditions([row(0,{ts_local:'2026-10-10T00:00:00'})],date));assert.throws(()=>parseConditions([row(0,{ts_local:date+'T25:00:00'})],date));assert.throws(()=>parseConditions({},date));assert.throws(()=>parseConditions([row(0,{tmpf:'70'})],date));});
-test('narrative makes no invented wind or precipitation claims',()=>{const text=historicalNarrative(parseConditions([row(0,{skyc1:null})],date));assert.match(text,/unclassified/);assert.match(text,/do not establish continuous/);assert.doesNotMatch(text,/averaged|inches/);});
+test('narrative makes no invented wind or precipitation claims',()=>{const text=historicalNarrative(parseConditions([row(0,{skyc1:null})],date));assert.match(text,/not reported/);assert.doesNotMatch(text,/averaged|inches/);});
 
 test('brief uses dominant observations, temperature range and a recorded gust without transitions', () => {
   const text = historicalNarrative(parseConditions([row(0,{tmpf:42,skyc1:'OVC'}),row(1,{tmpf:55,skyc1:'OVC',max_gust_mph:32}),row(2,{tmpf:50,skyc1:'CLR'})],date));
-  assert.match(text,/predominantly overcast/);
+  assert.match(text,/mostly overcast/);
   assert.match(text,/42.*55/);
-  assert.match(text,/recorded gust reached 32 mph/);
-  assert.ok(text.split(/\s+/).length >= 20 && text.split(/\s+/).length <= 30);
+  assert.match(text,/Gusts reached 32 mph/);
+  assert.ok(text.split(/\s+/).length >= 10 && text.split(/\s+/).length <= 30);
   assert.doesNotMatch(text,/began|ended|changed|cleared/);
 });
 
 test('brief preserves Trace and qualifies partial precipitation as an observed sum', () => {
   const text=historicalNarrative(parseConditions([row(3,{tmpf:45,precip_in:0.0001}),row(5,{tmpf:50,precip_in:0.1})],date));
-  assert.match(text,/Observed precipitation summed to 0.10 inches, plus Trace/);
+  assert.match(text,/Precipitation totaled 0.10 inches, plus a trace/);
   assert.doesNotMatch(text,/daily total|0.1001/);
 });
 

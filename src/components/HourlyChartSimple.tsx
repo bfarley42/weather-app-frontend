@@ -9,6 +9,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import ReactECharts from '../utils/ReactECharts';
+import { formatDayLabel } from '../utils/dayTiles';
 import * as echarts from '../utils/echarts';
 import { API_URL } from '../config';
 import './HourlyChartSimple.css';
@@ -1150,7 +1151,7 @@ markPoint: lastFeelsLike ? {
             const isColder = periodStats.deviation !== null && periodStats.deviation < 0;
 
             // Format date range for display
-            const periodLabel = filterDate ? `${filterDate} (${timezone || 'station local time'})` : periodStats.days === 1
+            const periodLabel = filterDate ? formatDayLabel(filterDate) : periodStats.days === 1
               ? '24-Hour'
               : `${periodStats.days}-Day`;
 

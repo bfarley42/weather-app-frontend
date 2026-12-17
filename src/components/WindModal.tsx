@@ -8,6 +8,7 @@
  */
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { formatDayLabel } from '../utils/dayTiles';
 import { Wind } from 'lucide-react';
 import WindChart from './WindChart';
 import { API_URL } from '../config';
@@ -225,7 +226,7 @@ export default function WindModal({
               <div className="wind-modal-header">
                 <h2 className="wind-modal-title">{stationName}</h2>
                 <div className="wind-modal-subtitle">
-                  {filterDate ? `${filterDate} (${timezone}) Wind` : showTodayOnly ? "Today's Wind" : 'Last 24 Hours Wind'}
+                  {filterDate ? `${formatDayLabel(filterDate)} · Wind` : showTodayOnly ? "Today's Wind" : 'Last 24 Hours Wind'}
                 </div>
               </div>
 

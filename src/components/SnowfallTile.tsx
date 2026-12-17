@@ -16,8 +16,8 @@ export default function SnowfallTile({ day, label, darkMode, onOpen }: Props) {
   return (
     <div className={`summary-card snowfall-card ${darkMode ? 'dark' : ''}`}>
       <button type="button" className="snowfall-tile" onClick={onOpen} aria-haspopup="dialog"
-        title="View observers and sources">
-        <div className="section-label snowfall-label"><Snowflake size={13} aria-hidden="true" /> {label}</div>
+        title="View snowfall details">
+        <div className="section-label snowfall-label"><Snowflake size={16} aria-hidden="true" /> {label}</div>
         <div className="snowfall-main">
           <span className="snowfall-amount">{snowAmount(day)}</span>
           {range && <span className="snowfall-range">range {range}</span>}

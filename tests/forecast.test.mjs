@@ -86,6 +86,10 @@ test('latest observation and forecast-day responses are validated', async () => 
     max_wind_mph: 15, max_wind_direction: 'SW', max_gust_mph: 25, precip_probability_max: 97, precip_in: 0.41, snow_in: 1.2,
     cloud_cover_avg_pct: 95, hours_in_day: 24, hours_covered: 24 };
   assert.equal(parseForecastDay(day, '2026-12-14').precip_in, 0.41);
+  const moist = parseForecastDay({ ...day, humidity_avg_pct: 81, dewpoint_avg_f: 27 }, '2026-12-14');
+  assert.deepEqual([moist.humidity_avg_pct, moist.dewpoint_avg_f], [81, 27]);
+  const older = parseForecastDay(day, '2026-12-14');
+  assert.deepEqual([older.humidity_avg_pct, older.dewpoint_avg_f], [null, null], 'older backend: fields absent');
   const far = parseForecastDay({ ...day, amounts_shown: false }, '2026-12-14');
   assert.deepEqual([far.precip_in, far.snow_in, far.precip_probability_max], [null, null, 97], 'beyond the amount horizon: chance only');
   assert.throws(() => parseForecastDay(day, '2026-12-15'));
@@ -99,4 +103,28 @@ test('only a 404 with a reason means "no NWS forecast"; a missing endpoint is an
   assert.equal(isNwsNotFound(404, { detail: 'Not Found' }), false, 'FastAPI: no such route');
   assert.equal(isNwsNotFound(404, null), false);
   assert.equal(isNwsNotFound(503, { detail: 'Forecast temporarily unavailable' }), false);
+});
+
+test('latest observation: wind_observed_at is optional and validated', async () => {
+  const { parseLatestObservation } = await import('../src/utils/forecast.ts');
+  const base = { station_id: 'KARB', observed_at: '2026-12-16T17:53:00+00:00', temp_f: 30, wind_mph: 10 };
+  assert.equal(parseLatestObservation(base).wind_observed_at, null, 'older backend');
+  assert.equal(parseLatestObservation({ ...base, wind_observed_at: '2026-12-16T17:50:00+00:00' }).wind_observed_at, '2026-12-16T17:50:00+00:00');
+  assert.equal(parseLatestObservation({ ...base, wind_observed_at: 'yesterday' }).wind_observed_at, null);
+});
+
+test('hero wind: live report, then a recent database row, never a stale one', async () => {
+  const { heroWind } = await import('../src/utils/forecast.ts');
+  const db = { wind_mph: 6, wind_direction_deg: 250, observed_at: '2026-12-16T17:00:00', hours_ago: 1.3 };
+  const live = { wind_mph: 10, wind_direction_deg: 240, wind_observed_at: null };
+  assert.deepEqual(heroWind(live, db), { mph: 10, directionDeg: 240, observedAt: null });
+  // KARB 17:53Z had no wind group: the backend fills it from 17:50Z and says so.
+  assert.equal(heroWind({ ...live, wind_observed_at: '2026-12-16T17:50:00+00:00' }, db).observedAt, '2026-12-16T17:50:00+00:00');
+  // Live report without wind (older backend, or nothing recent): the database row if <= 2 h old.
+  const noWind = { wind_mph: null, wind_direction_deg: null, wind_observed_at: null };
+  assert.deepEqual(heroWind(noWind, db), { mph: 6, directionDeg: 250, observedAt: '2026-12-16T17:00:00' });
+  assert.deepEqual(heroWind(noWind, { ...db, hours_ago: 3 }), { mph: null, directionDeg: null, observedAt: null });
+  assert.deepEqual(heroWind(noWind, { ...db, wind_mph: null }), { mph: null, directionDeg: null, observedAt: null });
+  // No live report: the database row as before, whatever its age.
+  assert.equal(heroWind(null, { ...db, hours_ago: 5 }).mph, 6);
 });

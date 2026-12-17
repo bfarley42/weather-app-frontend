@@ -171,3 +171,29 @@ export const METHOD_TEXT: Record<string, string> = {
   mixed: "Observers' 24-hour reports are split across days by precipitation timing.",
   nohrsc_grid: "Value from NOAA's National Snowfall Analysis for this location.",
 };
+
+/** First day of the snow season containing `date` (July 1). */
+export function seasonStart(date: string): string {
+  const year = Number(date.slice(0, 4));
+  return `${Number(date.slice(5, 7)) >= 7 ? year : year - 1}-07-01`;
+}
+
+export interface SnowBar { date: string; inches: number | null; trace: boolean }
+
+/** The `count` days ending at `end`, oldest first. Only days with something to show are stored,
+ *  so a day with no row had no snowfall recorded (0); a stored day without a value stays null. */
+export function snowBars(days: SnowfallDay[], end: string, count = 14): SnowBar[] {
+  const byDate = new Map(days.map(d => [d.date, d]));
+  return Array.from({ length: count }, (_, i) => {
+    const date = addDays(end, i - count + 1);
+    const day = byDate.get(date);
+    return { date, inches: day ? day.snowfall_in : 0, trace: !!day?.trace && (day.snowfall_in ?? 0) < 0.1 };
+  });
+}
+
+/** Season-to-date snowfall through `end` from the days with a value; null when there are none. */
+export function seasonTotal(days: SnowfallDay[], start: string, end: string): number | null {
+  const known = days.filter(d => d.date >= start && d.date <= end && d.snowfall_in != null);
+  if (!known.length) return null;
+  return Math.round(known.reduce((sum, d) => sum + (d.snowfall_in ?? 0), 0) * 10) / 10;
+}

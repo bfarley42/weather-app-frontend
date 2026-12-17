@@ -10,6 +10,7 @@
  */
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { formatDayLabel } from '../utils/dayTiles';
 import { Droplets, Wind, Thermometer } from 'lucide-react';
 import MetarModal from './MetarModal';
 import { API_URL } from '../config';
@@ -19,7 +20,7 @@ import type { HistoricalDay } from '../api/historicalDay';
 import { getWeatherIcon } from '../utils/weatherIcons';
 import { conditionStyles, getConditionStyle, timelineConditionColor } from '../utils/conditionPresentation';
 import { observationClock } from '../utils/observationClock';
-import { parseConditions, conditionTimeline, conditionHourCoverage,conditionBreakdown, historicalCondition, conditionPrecipitation, historicalNarrative, conditionIsDay } from '../utils/historicalConditions';
+import { parseConditions, conditionTimeline, conditionBreakdown, historicalCondition, conditionPrecipitation, historicalNarrative, conditionIsDay } from '../utils/historicalConditions';
 
 // ============================================================================
 // Types
@@ -315,8 +316,6 @@ export default function ConditionHistoryModal({
   const narrative = date ? historicalNarrative(historicalRows) : generateDayNarrative(hourlyData);
   const historicalPrecip = conditionPrecipitation(historicalRows);
   const dayClock = { timezone: historicalDay?.timezone, calendarDayHours: historicalDay?.coverage.calendar_day_hours };
-  const hourCoverage = conditionHourCoverage(historicalRows, date ?? '', dayClock);
-  const unclassifiedObservations = historicalRows.filter(row => historicalCondition(row.skyc1, row.wxcodes) === 'Unknown').length;
   const historicalGusts = historicalRows.map(row=>row.max_gust_mph).filter((v):v is number=>v!=null);
   const historicalIsDay = (timestamp: string) => conditionIsDay(timestamp, historicalDay!.timezone, historicalDay?.sunrise, historicalDay?.sunset);
   
@@ -377,7 +376,7 @@ export default function ConditionHistoryModal({
               {/* Header */}
               <div className="condition-header">
                 <h2 className="condition-title">{stationName}</h2>
-                <span className="condition-subtitle">{date ? `${date} (${timezone})` : 'Last 24 Hours'}</span>
+                <span className="condition-subtitle">{date ? formatDayLabel(date) : 'Last 24 Hours'}</span>
                 {date && <p className="condition-subtitle">{historicalDay?.dominant_condition ?? 'Unknown'}</p>}
               </div>
 
@@ -413,7 +412,6 @@ export default function ConditionHistoryModal({
               {/* Duration Bars */}
               <div className="duration-section">
                 <div className="section-label">CONDITION BREAKDOWN</div>
-                {date && <p className="condition-subtitle">Percentages use classified observations. {hourCoverage.observed}/{hourCoverage.total} hours observed; {hourCoverage.missing} missing. {unclassifiedObservations} unclassified observations excluded.</p>}
                 <div className="duration-bars">
                   {conditionDurations.map((cd, idx) => (
                     <div key={idx} className="duration-row">

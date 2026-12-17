@@ -1,7 +1,6 @@
 // src/components/HourlyChartModal.tsx
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import PublishedDailyDetails from './PublishedDailyDetails';
 import HourlyChartSimple from './HourlyChartSimple';
 import { stationDate, todayObservations, withStoredFeelsLike } from '../utils/todayTemperature';
 import { API_URL } from '../config';
@@ -26,7 +25,7 @@ interface HourlyChartModalProps {
   onClose: () => void;
   filterDate?: string;  // NEW - optional date like "2026-02-08"
   timezone?: string;
-  publishedStationId?: string;
+  publishedStationId?: string;   // no longer shown; kept so callers need no change
   todayHero?: boolean;
   initialFeelsLike?: boolean;
 }
@@ -46,7 +45,6 @@ export default function HourlyChartModal({
   onClose,
   filterDate,
   timezone,
-  publishedStationId,
   todayHero = false,
   initialFeelsLike = false,
 }: HourlyChartModalProps) {
@@ -181,7 +179,6 @@ export default function HourlyChartModal({
 
         {/* Content */}
         <div className="hourly-modal-content">
-          {filterDate && <><p>Hourly statistics describe observed hourly mean temperatures, not exact daily extrema.</p><PublishedDailyDetails stationId={publishedStationId || stationId} date={filterDate} /></>}
           {loading ? (
             <div className="hourly-modal-loading">
               <div className="loading-spinner" />

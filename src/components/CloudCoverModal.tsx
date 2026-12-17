@@ -13,6 +13,7 @@ import CloudCoverChart from './CloudCoverChart';
 import { API_URL } from '../config';
 import { historicalCloudSummary } from '../utils/historicalCloudCover';
 import { withTotalSky, windowCloudBreakdown, WINDOW_END_HOUR } from '../utils/skyWindow';
+import { formatDayLabel } from '../utils/dayTiles';
 import './CloudCoverModal.css';
 
 interface HourlyData {
@@ -225,7 +226,7 @@ export default function CloudCoverModal({
               <div className="cloudcover-header">
                 <h2 className="cloudcover-title">{stationName}</h2>
                 <div className="cloudcover-subtitle">
-                  {filterDate ? `${filterDate} (${timezone || 'station local time'}) Cloud Cover` : showTodayOnly ? "Today's Cloud Cover" : 'Last 24 Hours Cloud Cover'}
+                  {filterDate ? `${formatDayLabel(filterDate)} · Cloud Cover` : showTodayOnly ? "Today's Cloud Cover" : 'Last 24 Hours Cloud Cover'}
                 </div>
               </div>
 
@@ -237,7 +238,7 @@ export default function CloudCoverModal({
                   <span className="cloudcover-pct-symbol">%</span>
                 </div>
                 <div className="cloudcover-stat-secondary">
-                  <span className="cloudcover-label">{windowSummary ? `average cloud cover, ${windowLabel ?? '8 AM to 6 PM'}` : filterDate ? 'estimated average cloud cover' : 'average cloud cover'}</span>
+                  <span className="cloudcover-label">{windowSummary ? `average cloud cover, ${windowLabel ?? '8 AM to 6 PM'}` : 'average cloud cover'}</span>
                 </div>
                 <div className="cloudcover-breakdown">
                   <div className="breakdown-item">
@@ -256,16 +257,6 @@ export default function CloudCoverModal({
                   </div>
                 </div>
               </div>
-
-              {windowSummary && <p className="cloudcover-subtitle" role="status">
-                Total cover (the most-covered cloud layer) for {windowSummary.hours} hours with known sky, {windowLabel ?? '8 AM to 6 PM'}.
-                {' Sunny counts 0–31% (sunny or mostly sunny), partly cloudy 32–69%, cloudy 70% and up. The shaded bars are that window.'}
-              </p>}
-
-              {historicalSummary && <p className="cloudcover-subtitle" role="status">
-                Estimated from sky categories; {historicalSummary.observedCount}/{filteredData.length} hourly records have known sky cover.
-                {' Missing or unknown sky codes are excluded. Observation completeness is not guaranteed.'}
-              </p>}
 
               {/* Chart */}
               <CloudCoverChart
