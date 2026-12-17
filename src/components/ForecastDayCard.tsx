@@ -1,11 +1,11 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { Cloud, Droplets, Snowflake, Thermometer, Waves, Wind } from 'lucide-react';
-import { fetchForecastDay, ForecastUnavailableError } from '../api/forecast';
+import { fetchForecastDay, ForecastUnavailableError, getForecastDetail } from '../api/forecast';
+import type { ForecastDetail } from '../utils/forecastRows';
 import { forecastIconCodes, type ForecastDayData } from '../utils/forecast';
 import { formatStationClock } from '../utils/metarTime';
 import { getWeatherIcon } from '../utils/weatherIcons';
 import { daytimeSecondary } from '../utils/daytimeCondition';
-import ForecastHourlyModal from './ForecastHourlyModal';
 import './StationSummaryCard.css';
 import './Forecast.css';
 import { afterPaint, skyFlag } from '../sky/flag';
@@ -15,6 +15,16 @@ import ForecastPrecipTile from './ForecastPrecipTile';
 import { forecastPrecipTile } from '../utils/dayTiles';
 
 const SkyLayer = lazy(() => import('../sky/SkyLayer'));
+// The observed-day modals, fed the forecast grid's hours (labelled Forecast); loaded on first open.
+const HourlyChartModal = lazy(() => import('./HourlyChartModal'));
+const WindModal = lazy(() => import('./WindModal'));
+const CloudCoverModal = lazy(() => import('./CloudCoverModal'));
+const HumidityModal = lazy(() => import('./HumidityModal'));
+const DewPointModal = lazy(() => import('./DewPointModal'));
+const ConditionSummary24HModal = lazy(() => import('./ConditionSummary24HModal'));
+const ForecastAmountsModal = lazy(() => import('./ForecastAmountsModal'));
+
+type ModalKind = 'temp' | 'feels' | 'conditions' | 'wind' | 'precip' | 'snow' | 'clouds' | 'humidity' | 'dewpoint';
 
 const deg = (value: number | null) => (value != null ? `${Math.round(value)}°` : '--');
 
@@ -26,7 +36,25 @@ export function ForecastDayCard({ day, stationId, stationName, darkMode = false 
   stationName?: string;
   darkMode?: boolean;
 }) {
-  const [showHourly, setShowHourly] = useState(false);
+  // Every hero element and tile opens a modal built from the day's NWS grid hours.
+  const [modal, setModal] = useState<ModalKind | null>(null);
+  const [detail, setDetail] = useState<{ key: string; data: ForecastDetail | null } | null>(null);
+  const detailKey = `${stationId}|${day.date}`;
+  useEffect(() => {
+    let active = true;
+    getForecastDetail(stationId, day.date)
+      .then(data => { if (active) setDetail({ key: detailKey, data }); })
+      .catch(() => { if (active) setDetail({ key: detailKey, data: null }); });
+    return () => { active = false; };
+  }, [stationId, day.date, detailKey]);
+  const forecast = detail?.key === detailKey ? detail.data : null;
+  const close = useCallback(() => setModal(null), []);
+  const name = stationName || stationId;
+  const openProps = (kind: ModalKind, title: string) => ({
+    role: 'button' as const, tabIndex: 0, title,
+    onClick: () => setModal(kind),
+    onKeyDown: (event: React.KeyboardEvent) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setModal(kind); } },
+  });
   // Sky (default; ?sky=0 off): the forecast day's sky (faded) loads after paint; the hero follows the scrubber.
   const sky = skyFlag();
   const [skyReady, setSkyReady] = useState(false);
@@ -57,23 +85,21 @@ export function ForecastDayCard({ day, stationId, stationName, darkMode = false 
         </div>
         <div className="current-content">
           <div className="current-left">
-            <div className="current-temp clickable" role="button" tabIndex={0} title="View hourly forecast"
-              onClick={() => setShowHourly(true)}
-              onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setShowHourly(true); } }}>
+            <div className="current-temp clickable" {...openProps('temp', 'View the hourly temperature forecast')}>
               {scrub ? deg(scrub.tempF) : deg(day.high_f)}
             </div>
-            {scrub && <div className="sky-scrub-time">{scrub.caption}</div>}
+            <div className="sky-scrub-time">{scrub ? scrub.caption : 'Forecast high'}</div>
             <div className="feels-like" style={{ marginTop: 0, whiteSpace: 'pre' }}>H: {deg(day.high_f)}{'  '}L: {deg(day.low_f)}</div>
           </div>
           <div className="current-right">
-            <div className="weather-icon-container">
+            <div className="weather-icon-container clickable" {...openProps('conditions', 'View the forecast conditions hour by hour')}>
               {scrub
                 ? getWeatherIcon(scrub.skyCode, scrub.wxCode, 56, scrub.isDay, 'weather-icon')
                 : getWeatherIcon(codes.sky, codes.wx, 56, daytime ? true : day.condition_is_daytime ?? true, 'weather-icon')}
               {(scrub ? scrub.label : conditionLabel) && <span className="condition-label">{scrub ? scrub.label : conditionLabel}</span>}
               {!scrub && secondary && <span className="condition-note">{secondary}</span>}
             </div>
-            <div className="wind-display">
+            <div className="wind-display clickable" {...openProps('wind', 'View the hourly wind forecast')}>
               <Wind size={14} className="wind-icon" />
               {scrub ? <span className="wind-speed">{scrub.windMph != null ? Math.round(scrub.windMph) : '--'} mph{scrub.windDir ? ` ${scrub.windDir}` : ''}</span> : <>
                 <span className="wind-speed">{day.max_wind_mph != null ? `${Math.round(day.max_wind_mph)} mph` : '-- mph'}</span>
@@ -85,7 +111,8 @@ export function ForecastDayCard({ day, stationId, stationName, darkMode = false 
         {/* Feels-like line with the comfort pill (no thermometer on forecast days): the scrubbed
             hour, else the day's range with the pill for its warmest feels-like (as on the 7-day strip). */}
         <FeelsLikeMeter thermometer={false} feelsLikeF={scrub ? scrub.feelsLikeF : day.feels_like_high_f}
-          valueText={scrub ? deg(scrub.feelsLikeF) : feelsLike} />
+          valueText={scrub ? deg(scrub.feelsLikeF) : feelsLike}
+          onOpen={() => setModal('feels')} openTitle="View feels-like through the day" />
       </div>
 
       {sky.on && skyReady && <Suspense fallback={null}>
@@ -96,19 +123,19 @@ export function ForecastDayCard({ day, stationId, stationName, darkMode = false 
       <div className={`summary-card history-card day-tiles-card ${darkMode ? 'dark' : ''}`}>
         <div className="stats-scroll-container">
           <div className="stats-row-horizontal">
-            <div className="stat-item-vertical" title={day.precip_in == null ? 'Highest chance of precipitation during the day' : 'Expected precipitation, and the highest chance during the day'}>
+            <div className="stat-item-vertical clickable" {...openProps('precip', day.precip_in == null ? 'Highest chance of precipitation. Tap for the forecast by period.' : 'Expected precipitation and the highest chance. Tap for the forecast by period.')}>
               <Droplets size={18} className="stat-icon precip-icon" />
               <span className="stat-value">{precip.value}</span>
               <span className="stat-label">{precip.label}</span>
             </div>
             {day.snow_in != null && day.snow_in > 0 && (
-              <div className="stat-item-vertical" title="Expected snowfall">
+              <div className="stat-item-vertical clickable" {...openProps('snow', 'Expected snowfall. Tap for the forecast by period.')}>
                 <Snowflake size={18} className="stat-icon" style={{ color: '#38bdf8' }} />
                 <span className="stat-value">{day.snow_in.toFixed(1)}<span style={{ fontSize: '0.7em', marginLeft: '1px' }}>in</span></span>
                 <span className="stat-label">SNOW</span>
               </div>
             )}
-            <div className="stat-item-vertical" title="Strongest sustained wind and gust">
+            <div className="stat-item-vertical clickable" {...openProps('wind', 'Strongest sustained wind and gust. Tap for the hourly wind.')}>
               <Wind size={18} className="stat-icon" style={{ color: '#0891b2' }} />
               <span className="stat-value">{day.max_wind_mph != null ? <>{Math.round(day.max_wind_mph)}<span style={{ fontSize: '0.7em', marginLeft: '1px' }}>mph</span></> : '--'}</span>
               <span className="stat-label">{day.max_gust_mph != null ? `GUSTS ${Math.round(day.max_gust_mph)}` : 'MAX WIND'}</span>
@@ -117,22 +144,22 @@ export function ForecastDayCard({ day, stationId, stationName, darkMode = false 
         </div>
       </div>
 
-      <ForecastPrecipTile stationId={stationId} date={day.date} darkMode={darkMode} />
+      <ForecastPrecipTile stationId={stationId} date={day.date} darkMode={darkMode} onOpen={kind => setModal(kind)} />
 
       <div className={`summary-card history-card day-tiles-card ${darkMode ? 'dark' : ''}`}>
         <div className="stats-scroll-container">
           <div className="stats-row-horizontal">
-            <div className="stat-item-vertical" title={daytime ? 'Average sky cover, 8 AM to 6 PM' : 'Average sky cover'}>
+            <div className="stat-item-vertical clickable" {...openProps('clouds', daytime ? 'Average sky cover, 8 AM to 6 PM. Tap for the hourly forecast.' : 'Average sky cover. Tap for the hourly forecast.')}>
               <Cloud size={18} className="stat-icon cloud-icon" />
               <span className="stat-value">{clouds != null ? `${Math.round(clouds)}%` : '--'}</span>
               <span className="stat-label">{daytime ? 'CLOUDS 8–6' : 'CLOUDS'}</span>
             </div>
-            <div className="stat-item-vertical" title="Average humidity for the day">
+            <div className="stat-item-vertical clickable" {...openProps('humidity', 'Average humidity for the day. Tap for the hourly forecast.')}>
               <Waves size={18} className="stat-icon humidity-icon" />
               <span className="stat-value">{day.humidity_avg_pct != null ? `${Math.round(day.humidity_avg_pct)}%` : '--'}</span>
               <span className="stat-label">HUMIDITY</span>
             </div>
-            <div className="stat-item-vertical" title="Average dew point for the day">
+            <div className="stat-item-vertical clickable" {...openProps('dewpoint', 'Average dew point for the day. Tap for the hourly forecast.')}>
               <Thermometer size={18} className="stat-icon dewpoint-icon" />
               <span className="stat-value">{day.dewpoint_avg_f != null ? `${Math.round(day.dewpoint_avg_f)}°` : '--'}</span>
               <span className="stat-label">DEW PT</span>
@@ -140,7 +167,23 @@ export function ForecastDayCard({ day, stationId, stationName, darkMode = false 
           </div>
         </div>
       </div>
-      {showHourly && <ForecastHourlyModal stationId={stationId} darkMode={darkMode} date={day.date} onClose={() => setShowHourly(false)} />}
+      {modal && forecast && <Suspense fallback={null}>
+        {(modal === 'temp' || modal === 'feels') && <HourlyChartModal stationId={stationId} stationName={name} darkMode={darkMode}
+          isOpen onClose={close} filterDate={day.date} timezone={forecast.timezone} forecast={forecast} initialFeelsLike={modal === 'feels'} />}
+        {modal === 'conditions' && <ConditionSummary24HModal stationId={stationId} stationName={name} darkMode={darkMode}
+          isOpen onClose={close} timezone={forecast.timezone} forecast={forecast} />}
+        {modal === 'wind' && <WindModal stationId={stationId} stationName={name} darkMode={darkMode}
+          isOpen onClose={close} filterDate={day.date} timezone={forecast.timezone} forecast={forecast} />}
+        {(modal === 'precip' || modal === 'snow') && <ForecastAmountsModal kind={modal} detail={forecast} stationName={name}
+          darkMode={darkMode} onClose={close} />}
+        {modal === 'clouds' && <CloudCoverModal stationId={stationId} stationName={name} darkMode={darkMode}
+          isOpen onClose={close} filterDate={day.date} timezone={forecast.timezone} forecast={forecast}
+          windowDate={day.date} windowCloudPct={clouds} windowLabel={daytime ? '8 AM to 6 PM' : undefined} />}
+        {modal === 'humidity' && <HumidityModal stationId={stationId} stationName={name} darkMode={darkMode}
+          isOpen onClose={close} filterDate={day.date} timezone={forecast.timezone} forecast={forecast} />}
+        {modal === 'dewpoint' && <DewPointModal stationId={stationId} stationName={name} darkMode={darkMode}
+          isOpen onClose={close} filterDate={day.date} timezone={forecast.timezone} forecast={forecast} />}
+      </Suspense>}
     </div>
   );
 }

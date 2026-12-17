@@ -15,9 +15,12 @@ import { API_URL } from '../config';
 import { fetchHistoricalMoisture } from '../api/historicalMoisture';
 import { moistureStatistics, type HourlyMoisture } from '../utils/historicalMoisture';
 import './HumidityModal.css';
+import ForecastIssued from './ForecastIssued';
+import type { ForecastDetail } from '../utils/forecastRows';
 
 interface HourlyData {
   ts_local: string;
+  estimated?: boolean;
   relh_pct: number | null;
 }
 
@@ -31,6 +34,7 @@ interface HumidityModalProps {
   timezone?: string;
   onHistoricalData?: (rows: HourlyMoisture[]) => void;
   filterDate?: string;  // NEW - optional date like "2026-02-08"
+  forecast?: ForecastDetail;   // a forecast day: its NWS grid hours instead of observations
 }
 
 export default function HumidityModal({
@@ -42,6 +46,7 @@ export default function HumidityModal({
   currentHumidity,
   filterDate,
   timezone,
+  forecast,
   onHistoricalData,
 }: HumidityModalProps) {
   const [hourlyData, setHourlyData] = useState<HourlyData[]>([]);
@@ -58,6 +63,7 @@ export default function HumidityModal({
     async function fetchData() {
       setLoading(true);
       setError(null);
+      if (forecast) { setHourlyData(forecast.rows); setLoading(false); return; }
 
       try {
         if (filterDate) {
@@ -91,7 +97,7 @@ export default function HumidityModal({
 
     fetchData();
     return () => controller.abort();
-  }, [isOpen, stationId, filterDate, attempt, onHistoricalData]);
+  }, [isOpen, stationId, filterDate, attempt, forecast, onHistoricalData]);
 
   // Handle escape key
   useEffect(() => {
@@ -238,6 +244,7 @@ export default function HumidityModal({
                 <div className="humidity-modal-subtitle">
                   {filterDate ? `${formatDayLabel(filterDate)} · Humidity` : showTodayOnly ? "Today's Humidity" : 'Last 24 Hours Humidity'}
                 </div>
+                {forecast && <ForecastIssued issuedAt={forecast.issuedAt} timezone={forecast.timezone} />}
               </div>
 
               {/* Summary Cards */}

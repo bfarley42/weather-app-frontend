@@ -2,6 +2,7 @@ import { API_URL } from '../config';
 import { isNwsNotFound, parseForecast, parseForecastDay, parseLatestObservation, type Forecast, type ForecastDayData, type LatestObservation } from '../utils/forecast';
 import { parseDaytimeCondition, type DaytimeCondition } from '../utils/daytimeCondition';
 import { parseForecastPrecip, type ForecastPrecipDay } from '../utils/forecastPrecip';
+import { parseForecastDetail, type ForecastDetail } from '../utils/forecastRows';
 
 export class ForecastUnavailableError extends Error {}
 
@@ -86,5 +87,22 @@ export function getForecastPrecip(stationId: string): Promise<Record<string, For
   });
   precipCache.set(stationId, { expires: Date.now() + DAILY_TTL_MS, promise });
   promise.catch(() => { if (precipCache.get(stationId)?.promise === promise) precipCache.delete(stationId); });
+  return promise;
+}
+
+// A forecast day's grid hours in the observed-row shape (utils/forecastRows), for the
+// forecast-day modals. Shared per station-date for 5 minutes; failures aren't kept.
+const detailCache = new Map<string, { expires: number; promise: Promise<ForecastDetail> }>();
+export function getForecastDetail(stationId: string, date: string): Promise<ForecastDetail> {
+  const key = `${stationId}|${date}`;
+  const hit = detailCache.get(key);
+  if (hit && hit.expires > Date.now()) return hit.promise;
+  const promise = fetch(`${API_URL}/api/stations/${encodeURIComponent(stationId)}/forecast-hours?date=${date}`).then(async response => {
+    if (await nwsNotFound(response)) throw new ForecastUnavailableError('No NWS forecast for this date');
+    if (!response.ok) throw new Error(`Forecast request failed: ${response.status}`);
+    return parseForecastDetail(await response.json(), stationId, date);
+  });
+  detailCache.set(key, { expires: Date.now() + DAILY_TTL_MS, promise });
+  promise.catch(() => { if (detailCache.get(key)?.promise === promise) detailCache.delete(key); });
   return promise;
 }

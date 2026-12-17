@@ -98,3 +98,6 @@
 
 .day-forecast-badge { font-size: 0.6em; font-weight: 600; color: #2563eb; }
 .dark .day-forecast-badge { color: #93c5fd; }
+
+/* "Forecast · NWS · issued …" under a modal title on forecast days. */
+.forecast-modal-issued { justify-content: center; margin: 6px 0 2px; }

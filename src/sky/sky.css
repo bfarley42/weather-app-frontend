@@ -208,3 +208,7 @@
   }
   .sky-scrubber .sky-ribbon-mode button { height: 32px; min-height: 32px; padding: 0 12px; font-size: 0.75rem; }
 }
+
+/* Day overview (past and forecast days before any hour is chosen): the thumb waits, faded, at the start. */
+.sky-track.sky-parked input[type='range']::-webkit-slider-thumb { opacity: 0.5; }
+.sky-track.sky-parked input[type='range']::-moz-range-thumb { opacity: 0.5; }

@@ -10,9 +10,11 @@ import { useEffect, useRef, useState } from 'react';
 import ReactECharts from '../utils/ReactECharts';
 import * as echarts from '../utils/echarts';
 import { observationClock } from '../utils/observationClock';
+import { withEstimatedDashes } from '../utils/estimated';
 
 interface HourlyData {
   ts_local: string;
+  estimated?: boolean;
   tmpf: number | null;
   avg_wspd_mph: number | null;
   max_gust_mph: number | null;
@@ -172,10 +174,10 @@ export default function WindChart({
           hour12: true 
         });
         
-        let html = `<div style="font-weight:600;margin-bottom:6px">${dayLabel}, ${timeStr}</div>`;
+        let html = `<div style="font-weight:600;margin-bottom:6px">${dayLabel}, ${timeStr}${sortedData[idx]?.estimated ? ' (est.)' : ''}</div>`;
         
         // Wind speed
-        const windParam = params.find((p: any) => p.seriesName === 'Wind Speed');
+        const windParam = params.find((p: any) => p.seriesName === 'Wind Speed' && p.value != null);
         if (windParam && windParam.value !== null && windParam.value !== undefined) {
           html += `
             <div style="display:flex;align-items:center;gap:6px;margin:3px 0">
@@ -346,6 +348,9 @@ if (gustParam && gustParam.value !== null && gustParam.value !== undefined && !i
     animationDuration: 600,
     animationEasing: 'cubicOut'
   };
+
+  // A single missing hour filled from its neighbours (backend) is drawn dashed.
+  withEstimatedDashes(option, sortedData.map(hour => !!hour.estimated), ['Wind Speed']);
 
   return (
     <div style={{

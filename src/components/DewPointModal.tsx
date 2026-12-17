@@ -15,9 +15,12 @@ import { API_URL } from '../config';
 import { fetchHistoricalMoisture } from '../api/historicalMoisture';
 import { moistureStatistics, type HourlyMoisture } from '../utils/historicalMoisture';
 import './DewPointModal.css';
+import ForecastIssued from './ForecastIssued';
+import type { ForecastDetail } from '../utils/forecastRows';
 
 interface HourlyData {
   ts_local: string;
+  estimated?: boolean;
   dwpf: number | null;
   tmpf: number | null;
 }
@@ -32,6 +35,7 @@ interface DewPointModalProps {
   timezone?: string;
   onHistoricalData?: (rows: HourlyMoisture[]) => void;
   filterDate?: string;  // NEW - optional date like "2026-02-08"
+  forecast?: ForecastDetail;   // a forecast day: its NWS grid hours instead of observations
 }
 
 export default function DewPointModal({
@@ -43,6 +47,7 @@ export default function DewPointModal({
   currentDewPoint,
   filterDate,
   timezone,
+  forecast,
   onHistoricalData,
 }: DewPointModalProps) {
   const [hourlyData, setHourlyData] = useState<HourlyData[]>([]);
@@ -59,6 +64,7 @@ export default function DewPointModal({
     async function fetchData() {
       setLoading(true);
       setError(null);
+      if (forecast) { setHourlyData(forecast.rows); setLoading(false); return; }
 
       try {
         if (filterDate) {
@@ -92,7 +98,7 @@ export default function DewPointModal({
 
     fetchData();
     return () => controller.abort();
-  }, [isOpen, stationId, filterDate, attempt, onHistoricalData]);
+  }, [isOpen, stationId, filterDate, attempt, forecast, onHistoricalData]);
 
   // Handle escape key
   useEffect(() => {
@@ -234,6 +240,7 @@ export default function DewPointModal({
                 <div className="dewpoint-modal-subtitle">
                   {filterDate ? `${formatDayLabel(filterDate)} · Dew Point` : showTodayOnly ? "Today's Dew Point" : 'Last 24 Hours Dew Point'}
                 </div>
+                {forecast && <ForecastIssued issuedAt={forecast.issuedAt} timezone={forecast.timezone} />}
               </div>
 
               {/* Summary Cards */}

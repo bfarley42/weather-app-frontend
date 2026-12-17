@@ -15,6 +15,7 @@ import { API_URL } from '../config';
 import './HourlyChartSimple.css';
 import { observationInstant, stationInstant } from '../utils/todayTemperature';
 import { observationClock } from '../utils/observationClock';
+import { isEstimatedTwin, withEstimatedDashes } from '../utils/estimated';
 import { WiThermometer } from 'react-icons/wi';
 import { LuTrendingUp, LuTrendingDown } from 'react-icons/lu';
 
@@ -45,6 +46,7 @@ interface HourlyWeather {
   relh_pct: number | null;
   max_gust_mph: number | null;
   feelslike_f: number | null;
+  estimated?: boolean;
 }
 
 interface HourlyChartSimpleProps {
@@ -58,6 +60,7 @@ interface HourlyChartSimpleProps {
   timezone?: string;
   todayDate?: string;
   initialFeelsLike?: boolean;
+  forecast?: boolean;   // NWS forecast hours (labels say Forecast)
 }
 
 export default function HourlyChartSimple({
@@ -372,10 +375,11 @@ export default function HourlyChartSimple({
       },
       formatter: (params: any) => {
         const dateIdx = params[0].dataIndex;
-        const timestamp = formatTimestamp(timestamps[dateIdx]);
+        const timestamp = formatTimestamp(timestamps[dateIdx]) + (data[dateIdx]?.estimated ? ' (est.)' : '');
         let html = `<div style="font-weight: 600; margin-bottom: 8px; font-size: 14px;">${timestamp}</div>`;
 
         params.forEach((param: any) => {
+          if (isEstimatedTwin(param)) return;
           const value = todayDate && Array.isArray(param.value) ? param.value[1] : param.value;
           if (value === null || value === undefined) return;
           // Skip the banded background series (no name)
@@ -872,6 +876,9 @@ markPoint: lastFeelsLike ? {
     animationEasing: 'cubicOut'
   };
 
+  // A single missing hour filled from its neighbours (backend) is drawn dashed.
+  withEstimatedDashes(option, data.map(row => !!row.estimated), ['Temperature', 'Feels Like']);
+
   if (todayDate && timezone) {
     let previous = -Infinity;
     const instants = data.map(row => {
@@ -1018,7 +1025,7 @@ markPoint: lastFeelsLike ? {
         />
       </div>
 
-      {todayDate && <p className="today-period-caption">{todayDate} &middot; {timezone}</p>}
+      {todayDate && <p className="today-period-caption">{formatDayLabel(todayDate)}</p>}
       {todayDate ? <div className={`today-temperature-cards ${darkMode ? 'dark' : ''}`}>
         <button type="button" className="today-temperature-card" aria-pressed={showAvgLine} onClick={() => setShowAvgLine(v => !v)}>
           <span className="today-card-heading"><WiThermometer aria-hidden="true" size={18} />Average Temp</span>
