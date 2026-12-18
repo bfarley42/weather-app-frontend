@@ -43,7 +43,9 @@ import { FeelsLikeMeter } from './FeelsLike';
 import SnowfallTile from './SnowfallTile';
 import ForecastPrecipTile from './ForecastPrecipTile';
 import { fetchSnowfall } from '../api/snowfall';
-import { addDays, hasSnowfall, hasSnowToShow, localDate, type SnowfallResponse } from '../utils/snowfall';
+import { fetchSnowSoFar } from '../api/snowSoFar';
+import { todayTileState, type SnowSoFar } from '../utils/snowSoFar';
+import { addDays, hasSnowToShow, localDate, type SnowfallResponse } from '../utils/snowfall';
 // The animated sky (default; ?sky=0 turns it off) loads after the cards have painted.
 const SkyLayer = lazy(() => import('../sky/SkyLayer'));
 // Detail modals (and their charts) load on first open, keeping them out of the Today bundle.
@@ -469,9 +471,36 @@ useEffect(() => {
       .catch(() => { if (active) setSnowfall(null); });
     return () => { active = false; };
   }, [stationId, snowDate]);
-  const snowDay = snowfall && snowfall.key === `${stationId}|${snowDate}`
-    ? snowfall.data.days.find(d => d.date === snowDate) ?? null : null;
-  const showSnowTile = historicalDay ? hasSnowToShow(snowDay) : hasSnowfall(snowDay);
+  const snowLoaded = !!snowfall && snowfall.key === `${stationId}|${snowDate}`;
+  const snowDay = snowLoaded ? snowfall.data.days.find(d => d.date === snowDate) ?? null : null;
+
+  // Today: snow so far (estimated, computed on read), and yesterday's estimate until its measured value is in.
+  const todayDate = !historicalDay && summary?.timezone ? localDate(summary.timezone) : null;
+  const [soFarToday, setSoFarToday] = useState<SnowSoFar | null>(null);
+  const [soFarYesterday, setSoFarYesterday] = useState<SnowSoFar | null>(null);
+  useEffect(() => {
+    if (!todayDate || !stationId) return;
+    let active = true;
+    const load = () => fetchSnowSoFar(stationId)
+      .then(data => { if (active) setSoFarToday(data); })
+      .catch(() => { if (active) setSoFarToday(null); });
+    load();
+    const refresh = setInterval(load, 10 * 60 * 1000);
+    return () => { active = false; clearInterval(refresh); };
+  }, [stationId, todayDate]);
+  const needYesterdayEstimate = !historicalDay && snowLoaded && !snowDay;
+  useEffect(() => {
+    if (!needYesterdayEstimate || !snowDate || !stationId) return;
+    let active = true;
+    fetchSnowSoFar(stationId, snowDate)
+      .then(data => { if (active) setSoFarYesterday(data); })
+      .catch(() => { if (active) setSoFarYesterday(null); });
+    return () => { active = false; };
+  }, [needYesterdayEstimate, stationId, snowDate]);
+  const snowTile = historicalDay ? null : todayTileState(snowDay,
+    soFarYesterday?.station_id === stationId && soFarYesterday.date === snowDate ? soFarYesterday : null,
+    soFarToday?.station_id === stationId && soFarToday.date === todayDate ? soFarToday : null);
+  const showSnowTile = snowTile ? snowTile.visible : hasSnowToShow(snowDay);
 
   
   // ----------------------------------------------------------------
@@ -724,8 +753,10 @@ useEffect(() => {
         )}
       </div>
 
-      {showSnowTile && snowDay && <SnowfallTile day={snowDay} darkMode={darkMode}
-        label={historicalDay ? 'Snowfall' : "Yesterday's snowfall"} onOpen={() => setShowSnowfallModal(true)} />}
+      {showSnowTile && (snowTile
+        ? <SnowfallTile day={snowTile.day} estimate={snowTile.estimate} soFar={snowTile.soFar} darkMode={darkMode}
+            label="Yesterday's snowfall" onOpen={() => setShowSnowfallModal(true)} />
+        : snowDay && <SnowfallTile day={snowDay} darkMode={darkMode} label="Snowfall" onOpen={() => setShowSnowfallModal(true)} />)}
       {/* Today: snow or rain still expected today (NWS); loads after paint, hidden when nothing meaningful. */}
       {!historicalDay && stationId && summary?.timezone && <ForecastPrecipTile stationId={stationId}
         date={localDate(summary.timezone)} darkMode={darkMode} />}
@@ -1378,13 +1409,16 @@ useEffect(() => {
   onHistoricalData={receiveMoisture}
 /></Suspense>}
 
-{showSnowfallModal && snowDay && snowfall && <Suspense fallback={null}><SnowfallModal
+{showSnowfallModal && showSnowTile && snowDate && <Suspense fallback={null}><SnowfallModal
   stationId={stationId}
-  day={snowDay}
-  credits={snowfall.data.credits}
-  note={snowfall.data.note}
+  day={snowTile ? snowTile.day : snowDay}
+  date={snowDate}
+  estimate={snowTile?.estimate}
+  soFar={snowTile?.soFar}
+  credits={snowfall?.data.credits ?? []}
+  note={snowfall?.data.note ?? ''}
   stationName={displayName}
-  dateLabel={new Date(`${snowDay.date}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}
+  dateLabel={new Date(`${snowTile && !snowTile.day && !snowTile.estimate && todayDate ? todayDate : snowDate}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}
   darkMode={darkMode}
   onClose={closeSnowfallModal}
 /></Suspense>}

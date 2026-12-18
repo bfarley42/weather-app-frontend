@@ -7,12 +7,21 @@ import {
   confidenceLabel, inches, NETWORK_LABEL, reportLine, seasonStart, seasonTotal, snowAmount, snowBars, snowRange, sourceLabel,
   STATUS_LABEL, type SnowCredit, type SnowfallDay,
 } from '../utils/snowfall';
+import { estimateAmount, estimateSource, type SnowSoFar } from '../utils/snowSoFar';
+import SnowSoFarChart from './SnowSoFarChart';
 import './HourlyPrecipModal.css';
 import './Snowfall.css';
 
 interface Props {
   stationId: string;
-  day: SnowfallDay;
+  /** The stored (measured) day; null when only an estimate is available. */
+  day: SnowfallDay | null;
+  /** The day shown (YYYY-MM-DD): the 14-day chart and the season total end here. */
+  date: string;
+  /** Yesterday before its measured value is in. */
+  estimate?: SnowSoFar | null;
+  /** Today so far (estimated), with its hour-by-hour chart. */
+  soFar?: SnowSoFar | null;
   credits: SnowCredit[];
   note: string;
   stationName: string;
@@ -26,12 +35,13 @@ const shortDate = (date: string) => `${MONTHS[Number(date.slice(5, 7)) - 1]} ${N
 
 /** Snowfall for one day, styled like the precipitation modal: the last 14 days, the
  *  season so far, snow depth, then who measured it and the credits. */
-export default function SnowfallModal({ stationId, day, credits, note, stationName, dateLabel, darkMode, onClose }: Props) {
+export default function SnowfallModal({ stationId, day, date, estimate = null, soFar = null, credits, note, stationName, dateLabel,
+  darkMode, onClose }: Props) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768);
-  const start = seasonStart(day.date);
+  const start = seasonStart(date);
   const [season, setSeason] = useState<{ key: string; days: SnowfallDay[] | null } | null>(null);
-  const seasonKey = `${stationId}|${start}|${day.date}`;
+  const seasonKey = `${stationId}|${start}|${date}`;
 
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
@@ -51,18 +61,19 @@ export default function SnowfallModal({ stationId, day, credits, note, stationNa
 
   useEffect(() => {
     let active = true;
-    fetchSnowfall(stationId, start, day.date)
+    fetchSnowfall(stationId, start, date)
       .then(r => { if (active) setSeason({ key: seasonKey, days: r.days }); })
       .catch(() => { if (active) setSeason({ key: seasonKey, days: null }); });
     return () => { active = false; };
-  }, [stationId, start, day.date, seasonKey]);
+  }, [stationId, start, date, seasonKey]);
 
   const seasonDays = season?.key === seasonKey ? season.days : undefined;   // undefined: loading; null: failed
-  const bars = useMemo(() => snowBars(seasonDays ?? [day], day.date), [seasonDays, day]);
+  const bars = useMemo(() => snowBars(seasonDays ?? (day ? [day] : []), date), [seasonDays, day, date]);
   // No stored days at all means no snowfall recorded this season.
-  const total = seasonDays ? seasonTotal(seasonDays, start, day.date) ?? 0 : null;
-  const range = snowRange(day);
-  const shown = day.observers.length;
+  const total = seasonDays ? seasonTotal(seasonDays, start, date) ?? 0 : null;
+  const range = day ? snowRange(day) : null;
+  const shown = day?.observers.length ?? 0;
+  const headline = estimate ?? (day ? null : soFar);     // no measured day: the estimate is the headline
 
   const barTop = darkMode ? 'rgba(186, 230, 253, 0.95)' : '#38bdf8';
   const barBottom = darkMode ? 'rgba(56, 189, 248, 0.55)' : 'rgba(14, 165, 233, 0.45)';
@@ -150,10 +161,31 @@ export default function SnowfallModal({ stationId, day, credits, note, stationNa
           <div className={`precip-summary-header ${darkMode ? 'dark' : ''}`}>
             <div className="precip-total">
               <Snowflake size={20} className="snowfall-modal-flake" aria-hidden="true" />
-              <span className="precip-total-value">{snowAmount(day)}</span>
-              <span className="precip-total-label">{range ? `range ${range}` : 'snowfall'}</span>
+              <span className="precip-total-value">{day ? snowAmount(day) : headline ? estimateAmount(headline.total_in) : '--'}</span>
+              <span className="precip-total-label">{day ? (range ? `range ${range}` : 'snowfall') : headline ? 'estimated' : 'snowfall'}</span>
             </div>
           </div>
+
+          {estimate && <>
+            <p className="snowfall-sofar-summary">
+              Estimated until the measured value comes in this morning: {estimateSource(estimate)}.
+            </p>
+            <div className={`snowfall-chart-card snowfall-sofar-chart ${darkMode ? 'dark' : ''}`}>
+              <SnowSoFarChart estimate={estimate} title="Hour by hour (estimated)" darkMode={darkMode} isMobile={isMobile} />
+            </div>
+          </>}
+
+          {soFar && <>
+            <h3 className="snowfall-modal-heading">Snow so far today</h3>
+            <p className="snowfall-sofar-summary">
+              {estimateAmount(soFar.total_in)} so far today · estimated{soFar.snowing_now ? ' · snowing now' : ''}.
+              {' '}{estimateSource(soFar)}; the measured value replaces it tomorrow morning.
+            </p>
+            <div className={`snowfall-chart-card snowfall-sofar-chart ${darkMode ? 'dark' : ''}`}>
+              <SnowSoFarChart estimate={soFar} title="Today, hour by hour" darkMode={darkMode} isMobile={isMobile} />
+            </div>
+            {!day && !estimate && <h3 className="snowfall-modal-heading">Recent days</h3>}
+          </>}
 
           <div className={`snowfall-chart-card ${darkMode ? 'dark' : ''}`}>
             {loaded
@@ -167,17 +199,17 @@ export default function SnowfallModal({ stationId, day, credits, note, stationNa
               <span className="snowfall-modal-stat-label">Season to date</span>
             </div>
             <div className={`snowfall-modal-stat ${darkMode ? 'dark' : ''}`}>
-              <span className="snowfall-modal-stat-value">{day.snow_depth_in != null ? inches(day.snow_depth_in, 0) : '--'}</span>
+              <span className="snowfall-modal-stat-value">{day?.snow_depth_in != null ? inches(day.snow_depth_in, 0) : '--'}</span>
               <span className="snowfall-modal-stat-label">Snow on the ground (morning)</span>
             </div>
           </div>
 
-          <div className="snowfall-modal-facts">
+          {day && <div className="snowfall-modal-facts">
             <span><span className={`snowfall-dot ${day.confidence}`} aria-hidden="true" />{confidenceLabel(day.confidence)}</span>
             <span>{sourceLabel(day)}</span>
-          </div>
+          </div>}
 
-          {shown > 0 && <>
+          {day && shown > 0 && <>
             <h3 className="snowfall-modal-heading">Nearby observers</h3>
             <ul className="snowfall-observers">
               {day.observers.map(o => (

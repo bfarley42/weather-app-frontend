@@ -244,3 +244,26 @@
 .snowfall-amount.forecast-precip-chance { font-size: 1.5rem; }
 
 .snowfall-modal-header .snowfall-modal-title { margin: 0; }
+
+/* Snow so far today (estimated) */
+.snowfall-sofar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 8px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #0369a1;
+  background: rgba(14, 165, 233, 0.1);
+}
+.dark .snowfall-sofar { color: #bae6fd; background: rgba(56, 189, 248, 0.15); }
+.snowfall-sofar-chart { height: 220px; }
+.snowfall-sofar-summary {
+  margin: 0 0 8px;
+  font-size: 0.85rem;
+  color: #334155;
+}
+.snowfall-modal-overlay.dark .snowfall-sofar-summary { color: #cbd5e1; }
