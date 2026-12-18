@@ -57,6 +57,17 @@
 }
 .dark .snowfall-range { color: #94a3b8; }
 
+/* The card's one small tag ("est.", "3″ on ground"). */
+.snowfall-tag {
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+  color: #475569;
+  background: rgba(100, 116, 139, 0.14);
+}
+.dark .snowfall-tag { color: #cbd5e1; background: rgba(148, 163, 184, 0.2); }
+
 .snowfall-meta {
   display: flex;
   flex-direction: column;

@@ -211,7 +211,11 @@ function DaySky(props: TodayProps | DayProps) {
 
   const sunrise = parseClock(props.sunrise ?? data?.sunrise ?? skyDay?.sunrise ?? null);
   const sunset = parseClock(props.sunset ?? data?.sunset ?? skyDay?.sunset ?? null);
-  const weather = frames.length ? weatherAt(frames, at) : conditionWeather(condition);
+  // Today's Now hour is the one current report throughout, as the hero shows it: no blending with
+  // the hour before, so the sky can't show snow the hero says has stopped (or the reverse).
+  const nowFrame = today && nowMinutes != null ? frames.find(f => f.minutes === nowMinutes) ?? null : null;
+  const weather = nowFrame && Math.min(23, Math.floor(at / 60)) === nowHour ? { ...nowFrame.weather }
+    : frames.length ? weatherAt(frames, at) : conditionWeather(condition);
   const scene = { ...weather, minutes: at, sunrise, sunset, moon: moonState(skyDay?.track, at) };
   // Daylight: the sun's own times from /sky (astral) when loaded, else estimated from sunrise/sunset.
   const skySun = skyDay?.sun ?? null;

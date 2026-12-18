@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  estimateAmount, estimateSource, parseSnowSoFar, showSoFar, soFarBars, soFarLabel, todayTileState, yesterdayEstimate,
+  estimateAmount, estimateSource, parseSnowSoFar, pastSnowCard, snowSoFarToday, soFarBars, storedAmount, todaySnowCard,
+  yesterdayEstimate,
 } from '../src/utils/snowSoFar.ts';
 
 const hour = (i, snow, cum, source = 'asos') => ({
@@ -26,18 +27,23 @@ test('parse: needs a total and hours; blocks default to empty', () => {
   assert.throws(() => parseSnowSoFar(null));
 });
 
-test('label: "≈X″ so far today · estimated", trace while snowing', () => {
-  assert.equal(soFarLabel(est()), '≈0.6″ so far today · estimated');
-  assert.equal(soFarLabel(est({ total_in: 0.01 })), 'Trace so far today · estimated');
-  assert.equal(estimateAmount(1.26), '≈1.3″');
+test('amounts: no "≈"; "Trace" below 0.05″', () => {
+  assert.equal(estimateAmount(1.26), '1.3″');
+  assert.equal(estimateAmount(0.3), '0.3″');
   assert.equal(estimateAmount(0.02), 'Trace');
+  assert.equal(estimateAmount(0), 'Trace');
+  assert.equal(storedAmount(stored()), '2.1″');
+  assert.equal(storedAmount(stored({ snowfall_in: 0.0, trace: true })), 'Trace');
+  assert.equal(storedAmount(stored({ snowfall_in: 0.0 })), '0.0″');
 });
 
-test('today: shown only when snow is reported or falling, and only while the day runs', () => {
-  assert.equal(showSoFar(est()), true);
-  assert.equal(showSoFar(est({ show: false })), false);
-  assert.equal(showSoFar(est({ day_complete: true })), false);
-  assert.equal(showSoFar(null), false);
+test('today has snow so far: an amount, or a snow-coded hour, while the day runs', () => {
+  assert.equal(snowSoFarToday(est()), true);
+  assert.equal(snowSoFarToday(est({ total_in: 0, hours: [hour(0, 0, 0)] })), false);
+  const coded = est({ total_in: 0, hours: [{ ...hour(0, 0, 0), snow_coded: true }] });
+  assert.equal(snowSoFarToday(coded), true);
+  assert.equal(snowSoFarToday(est({ day_complete: true })), false);
+  assert.equal(snowSoFarToday(null), false);
 });
 
 test('yesterday: the estimate stands in until the measured value arrives, then disappears', () => {
@@ -49,15 +55,43 @@ test('yesterday: the estimate stands in until the measured value arrives, then d
   assert.equal(yesterdayEstimate(null, est()), null);                          // a running day is not "yesterday"
 });
 
-test('tile state on Today', () => {
-  const y = est({ date: '2026-12-16', day_complete: true });
-  assert.deepEqual(todayTileState(null, null, null), { day: null, estimate: null, soFar: null, visible: false });
-  const a = todayTileState(stored(), y, est());
-  assert.equal(a.day.snowfall_in, 2.1); assert.equal(a.estimate, null); assert.equal(a.soFar.total_in, 0.59); assert.equal(a.visible, true);
-  const b = todayTileState(null, y, est({ show: false }));
-  assert.equal(b.estimate, y); assert.equal(b.soFar, null); assert.equal(b.visible, true);
-  const c = todayTileState(stored({ snowfall_in: 0 }), null, est());           // a stored 0 is not shown, today is
-  assert.equal(c.day, null); assert.equal(c.soFar.total_in, 0.59);
+const none = (over = {}) => est({ total_in: 0, nohrsc_in: 0, asos_in: 0, snowing_now: false, show: false, hours: [hour(0, 0, 0)], ...over });
+const yest = (over = {}) => est({ date: '2026-12-16', day_complete: true, snowing_now: false, ...over });
+const card = c => c && [c.day, c.title, c.amount, c.tag];
+
+test('card: snowing now -> "Today\'s snowfall", amount + est.; Trace when nothing has added up', () => {
+  assert.deepEqual(card(todaySnowCard(stored(), yest(), none(), true)), ['today', "Today's snowfall", 'Trace', 'est.']);
+  assert.deepEqual(card(todaySnowCard(null, null, est({ total_in: 0.31 }), true)), ['today', "Today's snowfall", '0.3″', 'est.']);
+  assert.deepEqual(card(todaySnowCard(null, null, null, true)), ['today', "Today's snowfall", 'Trace', 'est.']);   // so-far not loaded
+});
+
+test('card: snow today but not falling now -> still today\'s', () => {
+  const c = todaySnowCard(stored(), null, est({ snowing_now: false }), false);
+  assert.deepEqual(card(c), ['today', "Today's snowfall", '0.6″', 'est.']);
+  assert.equal(c.estimate.total_in, 0.59); assert.equal(c.stored, null);
+});
+
+test('card: the backend\'s own snowing flag does not decide; the shared now does', () => {
+  // so-far says snowing (from another report) but nothing has fallen and the current report has no snow
+  assert.deepEqual(card(todaySnowCard(stored(), null, none({ snowing_now: true, show: true }), false)),
+    ['yesterday', "Yesterday's snowfall", '2.1″', null]);
+});
+
+test('card: no snow today -> yesterday, measured (no tag) or estimated (est.)', () => {
+  assert.deepEqual(card(todaySnowCard(stored(), yest(), none(), false)), ['yesterday', "Yesterday's snowfall", '2.1″', null]);
+  const e = todaySnowCard(null, yest({ total_in: 0.41 }), none(), false);
+  assert.deepEqual(card(e), ['yesterday', "Yesterday's snowfall", '0.4″', 'est.']);
+  assert.equal(e.estimate.total_in, 0.41);
+  assert.equal(todaySnowCard(null, yest({ measured_final: true }), none(), false), null);   // measured: none fell
+  assert.equal(todaySnowCard(stored({ snowfall_in: 0 }), null, none(), false), null);
+  assert.equal(todaySnowCard(null, null, null, false), null);
+});
+
+test('card: a past day shows its measured amount; snow on the ground only as the tag', () => {
+  assert.deepEqual(card(pastSnowCard(stored())), ['past', 'Snowfall', '2.1″', null]);
+  assert.deepEqual(card(pastSnowCard(stored({ snowfall_in: 0, snow_depth_in: 4.6 }))), ['past', 'Snowfall', '0.0″', '5″ on ground']);
+  assert.equal(pastSnowCard(stored({ snowfall_in: 0, snow_depth_in: 0 })), null);
+  assert.equal(pastSnowCard(null), null);
 });
 
 test('bars: local-standard hour labels with the running total', () => {

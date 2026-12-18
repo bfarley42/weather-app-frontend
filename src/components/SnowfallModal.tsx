@@ -22,6 +22,8 @@ interface Props {
   estimate?: SnowSoFar | null;
   /** Today so far (estimated), with its hour-by-hour chart. */
   soFar?: SnowSoFar | null;
+  /** Snow is falling now, from the one current observation the hero and the card use. */
+  snowingNow?: boolean;
   credits: SnowCredit[];
   note: string;
   stationName: string;
@@ -35,7 +37,7 @@ const shortDate = (date: string) => `${MONTHS[Number(date.slice(5, 7)) - 1]} ${N
 
 /** Snowfall for one day, styled like the precipitation modal: the last 14 days, the
  *  season so far, snow depth, then who measured it and the credits. */
-export default function SnowfallModal({ stationId, day, date, estimate = null, soFar = null, credits, note, stationName, dateLabel,
+export default function SnowfallModal({ stationId, day, date, estimate = null, soFar = null, snowingNow = false, credits, note, stationName, dateLabel,
   darkMode, onClose }: Props) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768);
@@ -178,7 +180,7 @@ export default function SnowfallModal({ stationId, day, date, estimate = null, s
           {soFar && <>
             <h3 className="snowfall-modal-heading">Snow so far today</h3>
             <p className="snowfall-sofar-summary">
-              {estimateAmount(soFar.total_in)} so far today · estimated{soFar.snowing_now ? ' · snowing now' : ''}.
+              {estimateAmount(soFar.total_in)} so far today · estimated{snowingNow ? ' · snowing now' : ''}.
               {' '}{estimateSource(soFar)}; the measured value replaces it tomorrow morning.
             </p>
             <div className={`snowfall-chart-card snowfall-sofar-chart ${darkMode ? 'dark' : ''}`}>
