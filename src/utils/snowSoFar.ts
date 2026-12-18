@@ -38,19 +38,9 @@ export function parseSnowSoFar(json: unknown): SnowSoFar {
   return { ...r, blocks: r.blocks ?? [] };
 }
 
-/** "≈0.6″", or "Trace" below 0.05″ (shown only while it is snowing). */
+/** "0.6″", or "Trace" below 0.05″. */
 export function estimateAmount(total: number): string {
-  return total < 0.05 ? 'Trace' : `≈${total.toFixed(1)}″`;
-}
-
-/** Today: shown only while the day is running and snow has been reported or is falling. */
-export function showSoFar(e: SnowSoFar | null | undefined): e is SnowSoFar {
-  return !!e && e.show && !e.day_complete;
-}
-
-/** "≈0.6″ so far today · estimated" */
-export function soFarLabel(e: SnowSoFar): string {
-  return `${e.total_in < 0.05 ? 'Trace' : estimateAmount(e.total_in)} so far today · estimated`;
+  return total < 0.05 ? 'Trace' : `${total.toFixed(1)}″`;
 }
 
 /** Yesterday, before the measured value is in: show the estimate in its place. Once the worker has
@@ -60,13 +50,59 @@ export function yesterdayEstimate(stored: SnowfallDay | null | undefined, e: Sno
   return e.total_in >= 0.05 ? e : null;
 }
 
-/** The tile on Today: yesterday's measured day, else yesterday's estimate; plus today so far. */
-export function todayTileState(stored: SnowfallDay | null | undefined, yesterday: SnowSoFar | null | undefined,
-                               today: SnowSoFar | null | undefined) {
-  const day = hasSnowfall(stored) ? stored : null;
+/** Today has snow so far: snow reported in an hour of today, or an amount estimated. */
+export function snowSoFarToday(e: SnowSoFar | null | undefined): e is SnowSoFar {
+  return !!e && !e.day_complete && (e.total_in >= 0.05 || e.hours.some(h => h.snow_coded));
+}
+
+/** The snowfall card: a title, the amount, and at most one small tag. */
+export interface SnowCard {
+  day: 'today' | 'yesterday' | 'past';
+  title: string;
+  amount: string;
+  tag: string | null;
+  /** The stored (measured) day behind it, for the modal; null for an estimate. */
+  stored: SnowfallDay | null;
+  /** The estimate behind it (today so far, or yesterday before it is measured). */
+  estimate: SnowSoFar | null;
+}
+
+/** Measured amount: "Trace", "0.0″", "2.1″". */
+export function storedAmount(day: SnowfallDay): string {
+  if (day.snowfall_in == null) return day.trace ? 'Trace' : '--';
+  if (day.snowfall_in < 0.1) return day.trace ? 'Trace' : '0.0″';
+  return `${day.snowfall_in.toFixed(1)}″`;
+}
+
+/** Today's card. "Today's snowfall" while snow is falling now (`snowingNow`, from the one shared
+ *  current observation) or today has snow so far; otherwise "Yesterday's snowfall", measured or,
+ *  until it is, estimated. Null when there is nothing to show. */
+export function todaySnowCard(stored: SnowfallDay | null | undefined, yesterday: SnowSoFar | null | undefined,
+                              today: SnowSoFar | null | undefined, snowingNow: boolean): SnowCard | null {
+  const todayLive = today && !today.day_complete ? today : null;
+  if (snowingNow || snowSoFarToday(todayLive)) {
+    return { day: 'today', title: "Today's snowfall", amount: estimateAmount(todayLive?.total_in ?? 0), tag: 'est.',
+             stored: null, estimate: todayLive };
+  }
+  if (hasSnowfall(stored)) {
+    return { day: 'yesterday', title: "Yesterday's snowfall", amount: storedAmount(stored), tag: null, stored, estimate: null };
+  }
   const estimate = yesterdayEstimate(stored, yesterday);
-  const soFar = showSoFar(today) ? today : null;
-  return { day, estimate, soFar, visible: !!(day || estimate || soFar) };
+  if (estimate) {
+    return { day: 'yesterday', title: "Yesterday's snowfall", amount: estimateAmount(estimate.total_in), tag: 'est.',
+             stored: null, estimate };
+  }
+  return null;
+}
+
+/** A past day's card: the measured amount; when there was none, the snow on the ground is the tag. */
+export function pastSnowCard(stored: SnowfallDay | null | undefined): SnowCard | null {
+  if (!stored) return null;
+  const fell = hasSnowfall(stored);
+  const depth = stored.snow_depth_in ?? 0;
+  if (!fell && depth < 1) return null;
+  return { day: 'past', title: 'Snowfall', amount: storedAmount(stored),
+           tag: fell ? null : `${Math.round(depth)}″ on ground`, stored, estimate: null };
 }
 
 /** Where the estimate comes from, for the tile and the modal. */

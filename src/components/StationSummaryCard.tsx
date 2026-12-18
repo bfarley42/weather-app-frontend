@@ -15,7 +15,8 @@ import { fetchLatestObservation, getDailyForecast, getForecastDaytime, getForeca
 import type { ForecastDetail } from '../utils/forecastRows';
 import { estLabel } from '../utils/estimated';
 import { heroWind, type LatestObservation } from '../utils/forecast';
-import { estimateNow, heroFooter, isUsableLiveObservation } from '../utils/currentEstimate';
+import { estimateNow, heroFooter } from '../utils/currentEstimate';
+import { nowConditions, preferLiveReport, stationLocalIso, stationReport } from '../utils/nowConditions';
 import { formatStationClock, metarObservedAt } from '../utils/metarTime';
 import StationDayNavigation from './StationDayNavigation';
 import { calendarDayAverages } from '../utils/dayTiles';
@@ -46,8 +47,8 @@ import SnowfallTile from './SnowfallTile';
 import ForecastPrecipTile from './ForecastPrecipTile';
 import { fetchSnowfall } from '../api/snowfall';
 import { fetchSnowSoFar } from '../api/snowSoFar';
-import { todayTileState, type SnowSoFar } from '../utils/snowSoFar';
-import { addDays, hasSnowToShow, localDate, type SnowfallResponse } from '../utils/snowfall';
+import { pastSnowCard, todaySnowCard, type SnowSoFar } from '../utils/snowSoFar';
+import { addDays, localDate, type SnowfallResponse } from '../utils/snowfall';
 // The animated sky (default; ?sky=0 turns it off) loads after the cards have painted.
 const SkyLayer = lazy(() => import('../sky/SkyLayer'));
 // Detail modals (and their charts) load on first open, keeping them out of the Today bundle.
@@ -381,6 +382,7 @@ export default function StationSummaryCard({
   const [showDewPointModal, setShowDewPointModal] = useState(false);
   const [metarModalData, setMetarModalData] = useState<any>(null);
   const [metarModalIsDay, setMetarModalIsDay] = useState<boolean>(true);
+  const [metarModalLabel, setMetarModalLabel] = useState<string | undefined>(undefined);
 
   // After the data loads, scroll to the right
 useEffect(() => {
@@ -504,10 +506,8 @@ useEffect(() => {
       .catch(() => { if (active) setSoFarYesterday(null); });
     return () => { active = false; };
   }, [needYesterdayEstimate, stationId, snowDate]);
-  const snowTile = historicalDay ? null : todayTileState(snowDay,
-    soFarYesterday?.station_id === stationId && soFarYesterday.date === snowDate ? soFarYesterday : null,
-    soFarToday?.station_id === stationId && soFarToday.date === todayDate ? soFarToday : null);
-  const showSnowTile = snowTile ? snowTile.visible : hasSnowToShow(snowDay);
+  const yesterdaySoFar = soFarYesterday?.station_id === stationId && soFarYesterday.date === snowDate ? soFarYesterday : null;
+  const todaySoFar = soFarToday?.station_id === stationId && soFarToday.date === todayDate ? soFarToday : null;
 
   
   // ----------------------------------------------------------------
@@ -546,14 +546,20 @@ useEffect(() => {
   const dayWindMph = historicalDay ? historicalDay.avg_wind_mph : todayAverages.windMph;
   const dayHumidity = historicalDay ? last_24h.avg_humidity_pct : todayAverages.humidityPct;
   const dayDewPoint = historicalDay ? last_24h.avg_dewpoint_f : todayAverages.dewpointF;  // Hero source: the live NWS observation when it is current, else our latest row.
-  const live = !historicalDay && liveObs?.stationId === stationId && isUsableLiveObservation(liveObs.obs.observed_at, nowMs) ? liveObs.obs : null;
+  // One "now" for Today: the hero, the scrubber's Now hour, the sky and the snowfall card all read
+  // this one report (the live NWS one unless our own latest report is newer). Same report, same time.
+  const liveCandidate = !historicalDay && liveObs?.stationId === stationId ? liveObs.obs : null;
+  const live = liveCandidate && preferLiveReport(liveCandidate, current, nowMs) ? liveCandidate : null;
+  const now = historicalDay ? null : nowConditions(live, current, nowMs);
   const estimate = live ? estimateNow(live, live.hourly_context, nowMs) : null;
   const heroTemp = estimate ? estimate.temp_f : current.temp_f;
   const heroFeels = estimate ? estimate.feels_like_f : current.feels_like_f;
   const heroTempText = heroTemp != null ? `${Math.round(heroTemp)}°` : '--';
-  const heroSky = live ? live.sky_code : current.sky_code;
-  const heroWx = live ? live.wx_code : current.wx_code;
-  const heroCondition = live ? live.condition : current.condition;
+  const heroSky = now ? now.skyCode : current.sky_code;
+  const heroWx = now ? now.wxCode : current.wx_code;
+  const heroCondition = now ? now.label : current.condition;
+  // Snowfall card: today's while snow is falling now (the same report) or has fallen today.
+  const snowCard = historicalDay ? pastSnowCard(snowDay) : todaySnowCard(snowDay, yesterdaySoFar, todaySoFar, !!now?.snowing);
   const wind = heroWind(live, current);
   const heroWindMph = wind.mph;
   const heroWindDir = wind.directionDeg;
@@ -564,9 +570,13 @@ useEffect(() => {
   const observedLine = heroFooter(estimate, nowMs, dbObservedAt, instant => formatStationClock(instant, summary.timezone))
     ?? `as of ${formatObservedTime(current.observed_at, current.hours_ago)}`;
   const openCurrentMetar = () => {
+    // Our latest report as one observation: codes, label and time from its own METAR (the row's
+    // hour-combined codes can describe an earlier special), matching the hero when it is the same report.
+    const own = stationReport(current, nowMs);
+    setMetarModalLabel(own.label ?? undefined);
     setMetarModalData({
       station_id: stationId,
-      observed_at: current.observed_at,
+      observed_at: own.observedAt != null ? stationLocalIso(own.observedAt, summary.timezone) : current.observed_at,
       metar_raw: current.metar_raw ?? null,
       temp_f: current.temp_f,
       dewpoint_f: current.dewpoint_f ?? null,
@@ -576,8 +586,8 @@ useEffect(() => {
       wind_speed_mph: current.wind_mph,
       wind_gust_mph: current.wind_gust_mph,
       wind_direction_deg: current.wind_direction_deg ?? null,
-      sky_code: current.sky_code,
-      wx_code: current.wx_code,
+      sky_code: own.skyCode,
+      wx_code: own.wxCode,
       visibility_mi: current.visibility_mi ?? null,
       precip_in: null,
     });
@@ -775,10 +785,7 @@ useEffect(() => {
         )}
       </div>
 
-      {showSnowTile && (snowTile
-        ? <SnowfallTile day={snowTile.day} estimate={snowTile.estimate} soFar={snowTile.soFar} darkMode={darkMode}
-            label="Yesterday's snowfall" onOpen={() => setShowSnowfallModal(true)} />
-        : snowDay && <SnowfallTile day={snowDay} darkMode={darkMode} label="Snowfall" onOpen={() => setShowSnowfallModal(true)} />)}
+      {snowCard && <SnowfallTile card={snowCard} darkMode={darkMode} onOpen={() => setShowSnowfallModal(true)} />}
       {/* Today: snow or rain still expected today (NWS); loads after paint, hidden when nothing meaningful. */}
       {!historicalDay && stationId && summary?.timezone && <ForecastPrecipTile stationId={stationId}
         date={localDate(summary.timezone)} darkMode={darkMode} onOpen={openTodayAmounts} />}
@@ -852,6 +859,7 @@ useEffect(() => {
           visibility_mi: hour.visibility_mi,
           precip_in: hour.precip_in,
         });
+        setMetarModalLabel(undefined);
           setMetarModalIsDay(
           isHourDaytime(hour.hour, summary.sun_times?.sunrise ?? null, summary.sun_times?.sunset ?? null)
         );
@@ -1315,6 +1323,7 @@ useEffect(() => {
           setMetarModalData(null);
         }}
       isDay={metarModalIsDay}
+      conditionLabel={metarModalLabel}
       initialData={metarModalData}  // <-- USE THE STATE HERE
       // initialData={{
       //   station_id: stationId,
@@ -1434,16 +1443,17 @@ useEffect(() => {
 
 {todayAmounts && <Suspense fallback={null}><ForecastAmountsModal kind={todayAmounts.kind} detail={todayAmounts.detail}
   stationName={displayName} darkMode={darkMode} onClose={closeTodayAmounts} /></Suspense>}
-{showSnowfallModal && showSnowTile && snowDate && <Suspense fallback={null}><SnowfallModal
+{showSnowfallModal && snowCard && snowDate && <Suspense fallback={null}><SnowfallModal
   stationId={stationId}
-  day={snowTile ? snowTile.day : snowDay}
+  day={snowCard.stored}
   date={snowDate}
-  estimate={snowTile?.estimate}
-  soFar={snowTile?.soFar}
+  estimate={snowCard.day === 'yesterday' ? snowCard.estimate : null}
+  soFar={snowCard.day === 'today' ? snowCard.estimate : null}
+  snowingNow={!!now?.snowing}
   credits={snowfall?.data.credits ?? []}
   note={snowfall?.data.note ?? ''}
   stationName={displayName}
-  dateLabel={new Date(`${snowTile && !snowTile.day && !snowTile.estimate && todayDate ? todayDate : snowDate}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}
+  dateLabel={new Date(`${snowCard.day === 'today' && todayDate ? todayDate : snowDate}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}
   darkMode={darkMode}
   onClose={closeSnowfallModal}
 /></Suspense>}
