@@ -84,12 +84,14 @@ test('virga: a very recent dry report in dry air vetoes the echo', () => {
   assert.equal(rhOnly.radar.effect, 'virga');
 });
 
-test('no echo: a recent report of snow wins (shallow snow under the beam); an older one is cleared', () => {
+test('no echo: a report of snow within the hour wins (shallow snow under the beam); an overdue one is cleared', () => {
   const kept = run({ observed_at: iso(min(20)), wx_code: '-SN BR' }, dryRadar(), 20);
   assert.deepEqual(view(kept), ['Light snow', '-SN BR', 'snow', true, 'surface-kept']);
-  const cleared = run({ observed_at: iso(min(40)), wx_code: '-SN BR' }, dryRadar(), 40);
+  const kept45 = run({ observed_at: iso(min(45)), wx_code: '-SN BR' }, dryRadar(), 45);   // within the hour: still kept
+  assert.equal(kept45.radar.effect, 'surface-kept');
+  const cleared = run({ observed_at: iso(min(80)), wx_code: '-SN BR' }, dryRadar(), 80);
   assert.deepEqual(view(cleared), ['Cloudy', 'BR', null, false, 'removed']);
-  const fog = run({ observed_at: iso(min(40)), wx_code: '-SN FG' }, dryRadar(), 40);
+  const fog = run({ observed_at: iso(min(80)), wx_code: '-SN FG' }, dryRadar(), 80);
   assert.equal(fog.label, 'Fog');
   assert.match(cleared.radar.text, /nothing falling/);
 });
@@ -118,9 +120,9 @@ test('nowConditions: the chosen report plus radar, one result', () => {
 });
 
 test('our own report (read from its METAR) combined with radar', () => {
-  // Row codes say snow (hour-combined); its 40-min-old METAR says light snow too; radar now sees nothing -> cleared.
+  // Row codes say snow (hour-combined); its 80-min-old METAR says light snow too; radar now sees nothing -> cleared.
   const db = { observed_at: '2026-12-18T11:00:00', sky_code: 'FEW', wx_code: '-SN', condition: 'Light Snow',
-    metar_raw: 'KARB 181600Z AUTO 30008KT 3SM -SN BR OVC020 M00/M04 A3008', temp_f: 32, dewpoint_f: 28 };
+    metar_raw: 'KARB 181520Z AUTO 30008KT 3SM -SN BR OVC020 M00/M04 A3008', temp_f: 32, dewpoint_f: 28 };
   const n = nowConditions(null, db, NOW, dryRadar(), clock);
   assert.deepEqual([n.source, n.label, n.wxCode, n.snowing, n.radar.effect], ['station', 'Cloudy', 'BR', false, 'removed']);
   // Same report 20 min old: the report wins over "no echo".

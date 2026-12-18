@@ -241,7 +241,10 @@ export function parseRadarNow(json: unknown): RadarNow {
 export const RADAR_FRESH_MIN = 6;          // radar older than this is not used
 export const RADAR_MIN_RATE_MM_H = 0.1;    // below this radar counts as nothing falling
 export const VIRGA_REPORT_MAX_MIN = 20;    // a dry report this recent can veto a radar echo (virga)
-export const SURFACE_PRECIP_KEEP_MIN = 30; // a report of precipitation this recent beats "no echo"
+// A report of precipitation this recent beats "no echo": radar misses much light precipitation (2026-12-18,
+// 984 stations: 22 of 40 reports of precipitation had no echo at the same minute), and routine reports
+// are hourly, so radar clears a report only once the next one is overdue.
+export const SURFACE_PRECIP_KEEP_MIN = 75;
 export const SURFACE_TYPE_KEEP_MIN = 60;   // a report's precipitation type this recent beats radar's
 const COOL_STRATIFORM = 10;                // MRMS "cool stratiform rain": often wet snow near freezing
 
