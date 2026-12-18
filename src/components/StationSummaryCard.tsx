@@ -16,7 +16,7 @@ import type { ForecastDetail } from '../utils/forecastRows';
 import { estLabel } from '../utils/estimated';
 import { heroWind, type LatestObservation } from '../utils/forecast';
 import { estimateNow, heroFooter } from '../utils/currentEstimate';
-import { nowConditions, preferLiveReport } from '../utils/nowConditions';
+import { nowConditions, preferLiveReport, stationLocalIso, stationReport } from '../utils/nowConditions';
 import { formatStationClock, metarObservedAt } from '../utils/metarTime';
 import StationDayNavigation from './StationDayNavigation';
 import { calendarDayAverages } from '../utils/dayTiles';
@@ -382,6 +382,7 @@ export default function StationSummaryCard({
   const [showDewPointModal, setShowDewPointModal] = useState(false);
   const [metarModalData, setMetarModalData] = useState<any>(null);
   const [metarModalIsDay, setMetarModalIsDay] = useState<boolean>(true);
+  const [metarModalLabel, setMetarModalLabel] = useState<string | undefined>(undefined);
 
   // After the data loads, scroll to the right
 useEffect(() => {
@@ -569,9 +570,13 @@ useEffect(() => {
   const observedLine = heroFooter(estimate, nowMs, dbObservedAt, instant => formatStationClock(instant, summary.timezone))
     ?? `as of ${formatObservedTime(current.observed_at, current.hours_ago)}`;
   const openCurrentMetar = () => {
+    // Our latest report as one observation: codes, label and time from its own METAR (the row's
+    // hour-combined codes can describe an earlier special), matching the hero when it is the same report.
+    const own = stationReport(current, nowMs);
+    setMetarModalLabel(own.label ?? undefined);
     setMetarModalData({
       station_id: stationId,
-      observed_at: current.observed_at,
+      observed_at: own.observedAt != null ? stationLocalIso(own.observedAt, summary.timezone) : current.observed_at,
       metar_raw: current.metar_raw ?? null,
       temp_f: current.temp_f,
       dewpoint_f: current.dewpoint_f ?? null,
@@ -581,8 +586,8 @@ useEffect(() => {
       wind_speed_mph: current.wind_mph,
       wind_gust_mph: current.wind_gust_mph,
       wind_direction_deg: current.wind_direction_deg ?? null,
-      sky_code: current.sky_code,
-      wx_code: current.wx_code,
+      sky_code: own.skyCode,
+      wx_code: own.wxCode,
       visibility_mi: current.visibility_mi ?? null,
       precip_in: null,
     });
@@ -854,6 +859,7 @@ useEffect(() => {
           visibility_mi: hour.visibility_mi,
           precip_in: hour.precip_in,
         });
+        setMetarModalLabel(undefined);
           setMetarModalIsDay(
           isHourDaytime(hour.hour, summary.sun_times?.sunrise ?? null, summary.sun_times?.sunset ?? null)
         );
@@ -1317,6 +1323,7 @@ useEffect(() => {
           setMetarModalData(null);
         }}
       isDay={metarModalIsDay}
+      conditionLabel={metarModalLabel}
       initialData={metarModalData}  // <-- USE THE STATE HERE
       // initialData={{
       //   station_id: stationId,

@@ -143,6 +143,54 @@ export interface StationReport {
   condition: string | null;
 }
 
+const SKY_ORDER = ['CLR', 'FEW', 'SCT', 'BKN', 'OVC'];
+const SKY_LABEL: Record<string, string> = {
+  CLR: 'Clear', SKC: 'Clear', NCD: 'Clear', NSC: 'Clear', FEW: 'Mostly clear', SCT: 'Partly cloudy',
+  BKN: 'Mostly cloudy', OVC: 'Cloudy', VV: 'Cloudy',
+};
+export const skyLabel = (sky: string | null | undefined) => SKY_LABEL[(sky ?? '').toUpperCase()] ?? null;
+
+const METAR_WX = /^(\+|-|VC)?(MI|PR|BC|DR|BL|SH|TS|FZ)*(DZ|RA|SN|SG|IC|PL|GR|GS|UP|BR|FG|FU|VA|DU|SA|HZ|PY|PO|SQ|FC|SS|DS)+$|^(\+|-|VC)?TS$|^VC(SH|FG|PO|SS|DS|FC|BL[A-Z]{2})$/;
+const METAR_SKY = /^(CLR|SKC|NCD|NSC|FEW|SCT|BKN|OVC|VV)(\d{3})?/;
+
+/** Present weather and the most opaque sky cover from a METAR's own text (the report body, before RMK).
+ *  Our hourly row's wx_code/sky_code are combined over the hour (an earlier special's snow, the first
+ *  cloud layer), so they can describe a different moment than the row's latest METAR. */
+export function metarCodes(metar: string | null | undefined): { wxCode: string | null; skyCode: string | null } | null {
+  const tokens = String(metar ?? '').trim().split(/\s+/);
+  if (tokens.length < 3 || !tokens.some(t => /^\d{6}Z$/.test(t))) return null;
+  const body = tokens.slice(1, tokens.includes('RMK') ? tokens.indexOf('RMK') : undefined);
+  const wx = body.filter(t => METAR_WX.test(t));
+  let sky: string | null = null;
+  for (const t of body) {
+    const m = t.match(METAR_SKY);
+    if (!m) continue;
+    const code = m[1] === 'VV' ? 'OVC' : ['SKC', 'NCD', 'NSC'].includes(m[1]) ? 'CLR' : m[1];
+    if (sky == null || SKY_ORDER.indexOf(code) > SKY_ORDER.indexOf(sky)) sky = code;
+  }
+  return { wxCode: wx.length ? wx.join(' ') : null, skyCode: sky };
+}
+
+/** Our own latest report as one observation: codes, label and time all from its METAR when we have it. */
+export function stationReport(db: StationReport, now: number) {
+  const fromMetar = metarCodes(db.metar_raw);
+  const d = fromMetar
+    ? describeReport(fromMetar.skyCode, fromMetar.wxCode, null)
+    : describeReport(db.sky_code, db.wx_code, db.condition);
+  return { ...d, label: d.label ?? skyLabel(d.skyCode), observedAt: stationReportTime(db, now) };
+}
+
+/** An instant as the station's local clock, "YYYY-MM-DDTHH:MM:00" (the form the observation modal shows). */
+export function stationLocalIso(ms: number, timezone: string | null | undefined): string {
+  const parts = (opts: Intl.DateTimeFormatOptions) => {
+    try { return new Intl.DateTimeFormat('en-CA', { ...opts, timeZone: timezone || undefined }).formatToParts(ms); }
+    catch { return new Intl.DateTimeFormat('en-CA', opts).formatToParts(ms); }
+  };
+  const p = Object.fromEntries(parts({ year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .map(x => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:00`;
+}
+
 /** The report time of our own latest row: its METAR's DDHHMMZ, else the row's hour. */
 export function stationReportTime(db: StationReport, now: number): number | null {
   const fromMetar = metarObservedAt(db.metar_raw, now);
@@ -164,5 +212,5 @@ export function nowConditions(live: LiveReport | null | undefined, db: StationRe
   if (live && preferLiveReport(live, db, now)) {
     return { source: 'nws', observedAt: Date.parse(live.observed_at), ...describeReport(live.sky_code, live.wx_code, live.condition) };
   }
-  return { source: 'station', observedAt: stationReportTime(db, now), ...describeReport(db.sky_code, db.wx_code, db.condition) };
+  return { source: 'station', ...stationReport(db, now) };
 }

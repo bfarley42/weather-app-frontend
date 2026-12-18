@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  codesFromText, describeReport, labelFromCodes, nowConditions, precipFromCodes, preferLiveReport, stationReportTime,
+  codesFromText, describeReport, labelFromCodes, metarCodes, nowConditions, precipFromCodes, preferLiveReport, skyLabel,
+  stationLocalIso, stationReport, stationReportTime,
 } from '../src/utils/nowConditions.ts';
 
 const NOW = Date.parse('2026-12-18T15:40:00Z');
@@ -99,6 +100,39 @@ test('one now: every field comes from the same report', () => {
     ['station', Date.parse('2026-12-18T15:08:00Z'), 'Light snow', '-SN', true]);
   const c = nowConditions(live({ wx_code: '-SN', condition: 'Cloudy' }), db({ wx_code: null, condition: 'Overcast' }), NOW);
   assert.deepEqual([c.source, c.label, c.precip, c.snowing], ['nws', 'Light snow', 'snow', true]);
-  const d = nowConditions(null, db({ wx_code: null, condition: 'Overcast' }), NOW);
+  const d = nowConditions(null, db({ metar_raw: null, wx_code: null, condition: 'Overcast' }), NOW);
   assert.deepEqual([d.source, d.label, d.snowing], ['station', 'Overcast', false]);
+});
+
+test('METAR text -> weather and the most opaque layer', () => {
+  assert.deepEqual(metarCodes('KARB 181615Z AUTO 30008KT 10SM FEW025 OVC060 M00/M04 A3008 RMK T10001040 MADISHF'),
+    { wxCode: null, skyCode: 'OVC' });
+  assert.deepEqual(metarCodes('KARB 181508Z AUTO 36008KT 3SM -SN BR BKN012 OVC020 M02/M04 A3001 RMK AO2'),
+    { wxCode: '-SN BR', skyCode: 'OVC' });
+  assert.deepEqual(metarCodes('KBUF 181554Z 24015G25KT 1/2SM +SN BLSN VV005 M06/M08 A2990'), { wxCode: '+SN BLSN', skyCode: 'OVC' });
+  assert.deepEqual(metarCodes('KDEN 181553Z 18005KT 10SM CLR 02/M10 A3020 RMK AO2 SNE10'), { wxCode: null, skyCode: 'CLR' });
+  assert.deepEqual(metarCodes('KXYZ 181553Z VCSH SCT040 10/05'), { wxCode: 'VCSH', skyCode: 'SCT' });
+  assert.equal(metarCodes(null), null);
+  assert.equal(metarCodes('garbage'), null);
+});
+
+test('our report as one observation: the METAR wins over the hour-combined row (KARB 2026-12-18 16:15Z)', () => {
+  // The row's wx_code/sky_code/condition came from earlier in the hour; its latest METAR had no weather.
+  const row = { observed_at: '2026-12-18T11:00:00', sky_code: 'FEW', wx_code: '-SN', condition: 'Light Snow',
+    metar_raw: 'KARB 181615Z AUTO 30008KT 10SM FEW025 OVC060 M00/M04 A3008 RMK T10001040 MADISHF' };
+  const r = stationReport(row, NOW);
+  assert.deepEqual([r.label, r.wxCode, r.skyCode, r.precip, r.snowing, r.observedAt],
+    ['Cloudy', null, 'OVC', null, false, Date.parse('2026-12-18T16:15:00Z')]);
+  const n = nowConditions(null, row, NOW);
+  assert.deepEqual([n.source, n.label, n.snowing], ['station', 'Cloudy', false]);
+  // Without METAR text the row's own fields are all there is.
+  const bare = stationReport({ ...row, metar_raw: null }, NOW);
+  assert.deepEqual([bare.label, bare.snowing], ['Light snow', true]);
+});
+
+test('sky labels and station-local times', () => {
+  assert.deepEqual(['CLR', 'FEW', 'SCT', 'BKN', 'OVC', 'VV', null].map(skyLabel),
+    ['Clear', 'Mostly clear', 'Partly cloudy', 'Mostly cloudy', 'Cloudy', 'Cloudy', null]);
+  assert.equal(stationLocalIso(Date.parse('2026-12-18T16:15:00Z'), 'America/Detroit'), '2026-12-18T11:15:00');
+  assert.equal(stationLocalIso(Date.parse('2026-12-18T16:15:00Z'), 'America/Denver'), '2026-12-18T09:15:00');
 });
