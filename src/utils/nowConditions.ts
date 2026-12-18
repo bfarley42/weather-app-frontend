@@ -20,6 +20,8 @@ export interface NowConditions {
   precip: PrecipKind | null;
   /** Snow is part of what is falling (snow, or rain and snow). */
   snowing: boolean;
+  /** What radar contributed (for the observation modal); the hero never names it. */
+  radar: RadarUse;
 }
 
 interface Flags {
@@ -137,10 +139,12 @@ export function describeReport(skyCode: string | null | undefined, wxCode: strin
 
 export interface LiveReport {
   observed_at: string; sky_code: string | null; wx_code: string | null; condition: string | null;
+  temp_f?: number | null; dewpoint_f?: number | null; humidity_pct?: number | null;
 }
 export interface StationReport {
   observed_at: string | null; metar_raw?: string | null; sky_code: string | null; wx_code: string | null;
   condition: string | null;
+  temp_f?: number | null; dewpoint_f?: number | null; humidity_pct?: number | null;
 }
 
 const SKY_ORDER = ['CLR', 'FEW', 'SCT', 'BKN', 'OVC'];
@@ -207,10 +211,170 @@ export function preferLiveReport(live: LiveReport | null | undefined, db: Statio
   return dbAt == null || Date.parse(live.observed_at) >= dbAt;
 }
 
-/** The one "now" for Today. */
-export function nowConditions(live: LiveReport | null | undefined, db: StationReport, now: number): NowConditions {
-  if (live && preferLiveReport(live, db, now)) {
-    return { source: 'nws', observedAt: Date.parse(live.observed_at), ...describeReport(live.sky_code, live.wx_code, live.condition) };
+// ---------------------------------------------------------------------------
+// Radar (GET /api/stations/{id}/radar-now: NOAA MRMS at the station's 1 km cell)
+// ---------------------------------------------------------------------------
+export interface RadarNow {
+  status: 'ok' | 'stale' | 'no_coverage' | 'unavailable';
+  valid_at: string | null;
+  precip_flag: number | null;
+  precip_type: 'none' | 'rain' | 'snow' | 'hail' | 'unknown' | null;
+  rate_mm_h: number | null;
+}
+
+const RADAR_STATUSES = new Set(['ok', 'stale', 'no_coverage', 'unavailable']);
+const RADAR_TYPES = new Set(['none', 'rain', 'snow', 'hail', 'unknown']);
+
+export function parseRadarNow(json: unknown): RadarNow {
+  const r = (json ?? {}) as Record<string, unknown>;
+  if (typeof r.status !== 'string' || !RADAR_STATUSES.has(r.status)) throw new Error('Unexpected radar-now response');
+  const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  return {
+    status: r.status as RadarNow['status'],
+    valid_at: typeof r.valid_at === 'string' ? r.valid_at : null,
+    precip_flag: num(r.precip_flag),
+    precip_type: typeof r.precip_type === 'string' && RADAR_TYPES.has(r.precip_type) ? r.precip_type as RadarNow['precip_type'] : null,
+    rate_mm_h: num(r.rate_mm_h),
+  };
+}
+
+export const RADAR_FRESH_MIN = 6;          // radar older than this is not used
+export const RADAR_MIN_RATE_MM_H = 0.1;    // below this radar counts as nothing falling
+export const VIRGA_REPORT_MAX_MIN = 20;    // a dry report this recent can veto a radar echo (virga)
+// A report of precipitation this recent beats "no echo": radar misses much light precipitation (2026-12-18,
+// 984 stations: 22 of 40 reports of precipitation had no echo at the same minute), and routine reports
+// are hourly, so radar clears a report only once the next one is overdue.
+export const SURFACE_PRECIP_KEEP_MIN = 75;
+export const SURFACE_TYPE_KEEP_MIN = 60;   // a report's precipitation type this recent beats radar's
+const COOL_STRATIFORM = 10;                // MRMS "cool stratiform rain": often wet snow near freezing
+
+/** What the radar contributed: shown in the observation modal, never in the hero. */
+export type RadarEffect = 'confirmed' | 'added' | 'removed' | 'intensity' | 'virga' | 'surface-kept' | 'not-used';
+export interface RadarUse { effect: RadarEffect; validAt: number | null; text: string }
+
+/** Liquid rate -> METAR intensity sign. Snow is heavier for the same liquid rate. */
+export function intensitySign(rateMmH: number, snow: boolean): '-' | '' | '+' {
+  const [light, moderate] = snow ? [1.0, 2.5] : [2.5, 7.6];
+  return rateMmH < light ? '-' : rateMmH < moderate ? '' : '+';
+}
+
+/** Radar's type, checked against the surface temperature (MRMS can't see freezing level details). */
+export function radarKind(radar: RadarNow, tempF: number | null | undefined): 'snow' | 'rain' | 'mixed' | 'hail' | 'unknown' {
+  const t = tempF ?? null;
+  const type = radar.precip_type;
+  if (type === 'hail') return 'hail';
+  if (type === 'snow') return t != null && t >= 38 ? 'rain' : 'snow';
+  if (type === 'rain') {
+    if (t == null) return 'rain';
+    if (radar.precip_flag === COOL_STRATIFORM) return t <= 34 ? 'snow' : t <= 37 ? 'mixed' : 'rain';
+    return t <= 30 ? 'snow' : t <= 33 ? 'mixed' : 'rain';
   }
-  return { source: 'station', ...stationReport(db, now) };
+  return 'unknown';
+}
+
+/** Codes for what radar says is falling. */
+export function radarCodes(radar: RadarNow, tempF: number | null | undefined): string {
+  const kind = radarKind(radar, tempF);
+  const rate = radar.rate_mm_h ?? 0;
+  if (kind === 'unknown') return 'UP';
+  const sign = intensitySign(rate, kind === 'snow' || kind === 'mixed');
+  return kind === 'snow' ? `${sign}SN` : kind === 'mixed' ? `${sign}RASN` : kind === 'hail' ? `${sign}RA GR` : `${sign}RA`;
+}
+
+const PRECIP_TOKEN = /^[+-]?(?!VC|BL|DR)[A-Z]*(DZ|RA|SN|SG|PL|GR|GS|UP)/;
+
+/** The report's codes with precipitation removed (mist, fog, haze stay). */
+export function withoutPrecip(codes: string | null): string | null {
+  const kept = String(codes ?? '').split(/\s+/).filter(t => t && !PRECIP_TOKEN.test(t.toUpperCase()));
+  return kept.length ? kept.join(' ') : null;
+}
+
+/** The report's precipitation codes with radar's intensity (radar is fresher). */
+export function withIntensity(codes: string | null, sign: '-' | '' | '+'): string | null {
+  return String(codes ?? '').split(/\s+/).filter(Boolean)
+    .map(t => (PRECIP_TOKEN.test(t.toUpperCase()) && !t.toUpperCase().startsWith('TS') ? sign + t.replace(/^[+-]/, '') : t))
+    .join(' ') || null;
+}
+
+
+function dryAir(r: LiveReport | StationReport): boolean {
+  const t = r.temp_f ?? null, td = r.dewpoint_f ?? null, rh = r.humidity_pct ?? null;
+  if (t != null && td != null) return t - td > 5;
+  return rh != null && rh < 70;
+}
+
+type Described = ReturnType<typeof describeReport>;
+
+function describeRadar(radar: RadarNow, validAt: number, tempF: number | null | undefined, clock: (ms: number) => string): string {
+  const rate = radar.rate_mm_h ?? 0;
+  const falling = radar.precip_type && radar.precip_type !== 'none' && rate >= RADAR_MIN_RATE_MM_H;
+  if (!falling) return `Radar ${clock(validAt)}: nothing falling`;
+  const label = labelFromCodes(radarCodes(radar, tempF)) ?? 'Precipitation';
+  return `Radar ${clock(validAt)}: ${label.toLowerCase()} (${(rate / 25.4).toFixed(2)} in/h)`;
+}
+
+/** Combine the chosen surface report with radar. Radar only counts when it is fresh and newer than
+ *  the report. Then: radar decides whether something is falling, except that a very recent dry report
+ *  in dry air vetoes an echo (virga) and a recent report of precipitation beats "no echo" (shallow
+ *  snow under the beam). When both see precipitation, a recent report keeps its type (radar's
+ *  rain/snow split near freezing is unreliable) and radar sets the intensity. */
+export function applyRadar(base: Described, report: LiveReport | StationReport, reportAt: number | null,
+                           radar: RadarNow | null | undefined, now: number,
+                           clock: (ms: number) => string = ms => new Date(ms).toISOString().slice(11, 16) + 'Z'): Described & { radar: RadarUse } {
+  const validAt = radar?.valid_at ? Date.parse(radar.valid_at) : NaN;
+  const unavailable = (text: string) => ({ ...base, radar: { effect: 'not-used' as const, validAt: Number.isFinite(validAt) ? validAt : null, text } });
+  if (!radar || radar.status === 'unavailable') return unavailable('Radar unavailable');
+  if (radar.status === 'no_coverage') return unavailable('No radar coverage here');
+  if (radar.status !== 'ok' || !Number.isFinite(validAt) || now - validAt > RADAR_FRESH_MIN * 60000) return unavailable('Radar data is out of date');
+  const text = describeRadar(radar, validAt, report.temp_f, clock);
+  if (reportAt != null && validAt <= reportAt) return { ...base, radar: { effect: 'not-used', validAt, text } };
+
+  const reportAge = reportAt == null ? Infinity : (now - reportAt) / 60000;
+  const rate = radar.rate_mm_h ?? 0;
+  const radarFalling = !!radar.precip_type && radar.precip_type !== 'none' && rate >= RADAR_MIN_RATE_MM_H;
+  const surfaceFalling = base.precip != null;
+  const radarUse = (effect: RadarEffect) => ({ effect, validAt, text });
+  const rebuild = (codes: string | null, effect: RadarEffect, labelWhenDry: string | null) => {
+    const p = precipFromCodes(codes);
+    return {
+      skyCode: base.skyCode, wxCode: codes,
+      label: p.any ? labelFromCodes(codes) : labelWhenDry,
+      precip: p.any ? kindOf(p.flags) : null, snowing: p.any && p.flags.snow,
+      radar: radarUse(effect),
+    };
+  };
+
+  if (radarFalling && !surfaceFalling) {
+    if (reportAge <= VIRGA_REPORT_MAX_MIN && dryAir(report)) return { ...base, radar: radarUse('virga') };
+    const codes = [radarCodes(radar, report.temp_f), base.wxCode].filter(Boolean).join(' ');
+    return rebuild(codes, 'added', null);
+  }
+  if (!radarFalling && surfaceFalling) {
+    if (reportAge <= SURFACE_PRECIP_KEEP_MIN) return { ...base, radar: radarUse('surface-kept') };
+    const codes = withoutPrecip(base.wxCode);
+    const dryLabel = /FG/.test(codes ?? '') ? 'Fog' : skyLabel(base.skyCode);
+    return rebuild(codes, 'removed', dryLabel);
+  }
+  if (radarFalling && surfaceFalling) {
+    if (reportAge <= SURFACE_TYPE_KEEP_MIN) {
+      const codes = withIntensity(base.wxCode, intensitySign(rate, base.snowing));
+      return codes === base.wxCode ? { ...base, radar: radarUse('confirmed') } : rebuild(codes, 'intensity', base.label);
+    }
+    const codes = [radarCodes(radar, report.temp_f), withoutPrecip(base.wxCode)].filter(Boolean).join(' ');
+    return rebuild(codes, 'intensity', base.label);
+  }
+  return { ...base, radar: radarUse('confirmed') };
+}
+
+/** The one "now" for Today: one surface report (see preferLiveReport; ours is read from its METAR),
+ *  combined with radar. */
+export function nowConditions(live: LiveReport | null | undefined, db: StationReport, now: number,
+                              radar?: RadarNow | null, clock?: (ms: number) => string): NowConditions {
+  if (live && preferLiveReport(live, db, now)) {
+    const observedAt = Date.parse(live.observed_at);
+    return { source: 'nws', observedAt,
+             ...applyRadar(describeReport(live.sky_code, live.wx_code, live.condition), live, observedAt, radar, now, clock) };
+  }
+  const { observedAt, ...own } = stationReport(db, now);
+  return { source: 'station', observedAt, ...applyRadar(own, db, observedAt, radar, now, clock) };
 }

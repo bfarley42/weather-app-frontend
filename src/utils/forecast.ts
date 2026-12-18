@@ -135,6 +135,8 @@ export interface LatestObservation {
   temp_f: number;
   feels_like_f: number | null;
   humidity_pct: number | null;
+  /** Optional (older backends omit it). */
+  dewpoint_f?: number | null;
   wind_mph: number | null;
   wind_gust_mph: number | null;
   wind_direction_deg: number | null;
@@ -184,6 +186,7 @@ export function parseLatestObservation(data: unknown): LatestObservation {
   return {
     station_id: row.station_id, observed_at: row.observed_at, temp_f: temp,
     feels_like_f: finiteOrNull(row.feels_like_f, 'feels_like_f'), humidity_pct: finiteOrNull(row.humidity_pct, 'humidity_pct'),
+    dewpoint_f: typeof row.dewpoint_f === 'number' && Number.isFinite(row.dewpoint_f) ? row.dewpoint_f : null,
     wind_mph: finiteOrNull(row.wind_mph, 'wind_mph'), wind_gust_mph: finiteOrNull(row.wind_gust_mph, 'wind_gust_mph'),
     wind_direction_deg: finiteOrNull(row.wind_direction_deg, 'wind_direction_deg'),
     // Optional (older backends omit it); a malformed value is dropped rather than failing the hero.

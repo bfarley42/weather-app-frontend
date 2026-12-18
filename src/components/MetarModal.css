@@ -199,3 +199,11 @@
 .metar-modal-error button:hover {
   background: #2563eb;
 }
+/* Today: what radar shows at the station now */
+.metar-radar-note {
+  margin: 12px 0 0;
+  font-size: 0.85rem;
+  text-align: center;
+  color: #475569;
+}
+.metar-modal-overlay.dark .metar-radar-note { color: #cbd5e1; }

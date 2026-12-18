@@ -38,6 +38,8 @@ interface MetarModalProps {
   isDay?: boolean;
   timezone?: string;
   conditionLabel?: string;
+  /** Today: what radar shows at the station now ("Radar 10:42 AM: light snow (0.04 in/h)"). */
+  radarNote?: string | null;
   initialData?: {
     station_id?: string;
     observed_at?: string | null;
@@ -67,6 +69,7 @@ export default function MetarModal({
   initialData,
   timezone,
   conditionLabel,
+  radarNote = null,
 }: MetarModalProps) {
   
   // Convert initialData to MetarData format
@@ -150,6 +153,7 @@ export default function MetarModal({
               <span>No observation data available</span>
             </div>
           )}
+          {radarNote && <p className="metar-radar-note">{radarNote}</p>}
         </div>
       </div>
     </div>

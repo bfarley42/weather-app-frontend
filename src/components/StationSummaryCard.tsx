@@ -47,6 +47,8 @@ import SnowfallTile from './SnowfallTile';
 import ForecastPrecipTile from './ForecastPrecipTile';
 import { fetchSnowfall } from '../api/snowfall';
 import { fetchSnowSoFar } from '../api/snowSoFar';
+import { fetchRadarNow } from '../api/radarNow';
+import type { RadarNow } from '../utils/nowConditions';
 import { pastSnowCard, todaySnowCard, type SnowSoFar } from '../utils/snowSoFar';
 import { addDays, localDate, type SnowfallResponse } from '../utils/snowfall';
 // The animated sky (default; ?sky=0 turns it off) loads after the cards have painted.
@@ -451,16 +453,21 @@ useEffect(() => {
   // Live NWS observation for the Today hero (H/L and the day tiles stay on our data).
   const [liveObs, setLiveObs] = useState<{ stationId: string; obs: LatestObservation } | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  // Radar at the station's grid cell (NOAA MRMS); it only adjusts the one "now" below.
+  const [radarNow, setRadarNow] = useState<{ stationId: string; radar: RadarNow } | null>(null);
   useEffect(() => {
     if (historicalDay) return;
     let active = true;
+    const loadRadar = () => fetchRadarNow(stationId).then(radar => { if (active) setRadarNow({ stationId, radar }); });
+    loadRadar();
+    const radarRefresh = setInterval(loadRadar, 2 * 60 * 1000);
     const load = () => fetchLatestObservation(stationId)
       .then(obs => { if (active) setLiveObs({ stationId, obs }); })
       .catch(() => { if (active) setLiveObs(null); });
     load();
     const refresh = setInterval(load, 5 * 60 * 1000);
     const tick = setInterval(() => setNowMs(Date.now()), 60 * 1000);
-    return () => { active = false; clearInterval(refresh); clearInterval(tick); };
+    return () => { active = false; clearInterval(refresh); clearInterval(tick); clearInterval(radarRefresh); };
   }, [stationId, historicalDay]);
 
   // Snowfall (nearby observers + NOAA analysis) for the past day shown, or for yesterday on Today.
@@ -550,7 +557,9 @@ useEffect(() => {
   // this one report (the live NWS one unless our own latest report is newer). Same report, same time.
   const liveCandidate = !historicalDay && liveObs?.stationId === stationId ? liveObs.obs : null;
   const live = liveCandidate && preferLiveReport(liveCandidate, current, nowMs) ? liveCandidate : null;
-  const now = historicalDay ? null : nowConditions(live, current, nowMs);
+  const radar = radarNow?.stationId === stationId ? radarNow.radar : null;
+  const now = historicalDay ? null : nowConditions(live, current, nowMs, radar,
+    instant => formatStationClock(instant, summary.timezone));
   const estimate = live ? estimateNow(live, live.hourly_context, nowMs) : null;
   const heroTemp = estimate ? estimate.temp_f : current.temp_f;
   const heroFeels = estimate ? estimate.feels_like_f : current.feels_like_f;
@@ -1324,6 +1333,7 @@ useEffect(() => {
         }}
       isDay={metarModalIsDay}
       conditionLabel={metarModalLabel}
+      radarNote={historicalDay ? null : now?.radar.text ?? null}
       initialData={metarModalData}  // <-- USE THE STATE HERE
       // initialData={{
       //   station_id: stationId,
