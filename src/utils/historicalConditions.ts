@@ -111,6 +111,22 @@ export function historicalNarrative(rows: ConditionObservation[]) {
   }
   return parts.join(' ');
 }
+// The same summary for a forecast day, in the future tense.
+export function forecastNarrative(rows: ConditionObservation[]) {
+  if (!rows.length) return 'No forecast hours available.';
+  const breakdown = conditionBreakdown(rows);
+  const dominant = breakdown.filter(item => item.count === breakdown[0]?.count).map(item => item.condition.toLowerCase()).slice(0, 2);
+  const temps = rows.map(row => row.tmpf).filter((value): value is number => value != null);
+  const gusts = rows.map(row => row.max_gust_mph).filter((value): value is number => value != null);
+  const winds = rows.map(row => row.avg_wspd_mph).filter((value): value is number => value != null);
+  const precip = conditionPrecipitation(rows);
+  const parts = [dominant.length ? `Expect mostly ${dominant.join(' and ')}.` : 'Conditions are not forecast.'];
+  if (temps.length) parts.push(`Temperatures from ${Math.round(Math.min(...temps))}\u00b0F to ${Math.round(Math.max(...temps))}\u00b0F.`);
+  if (gusts.length && Math.max(...gusts) >= 25) parts.push(`Gusts up to ${Math.round(Math.max(...gusts))} mph.`);
+  else if (precip.amount != null && precip.amount >= 0.01) parts.push(`About ${precip.amount.toFixed(2)} inches of precipitation.`);
+  else if (winds.length && Math.max(...winds) >= 15) parts.push(`Winds up to ${Math.round(Math.max(...winds))} mph.`);
+  return parts.join(' ');
+}
 export function conditionIsDay(timestamp: string, timezone: string, sunrise?: string | null, sunset?: string | null): boolean | null {
   if (!sunrise || !sunset) return null;
   const seconds = (value: string) => {

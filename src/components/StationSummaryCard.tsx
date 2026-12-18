@@ -11,7 +11,9 @@ import { parseDaytimeCondition, daytimeSecondary } from '../utils/daytimeConditi
 import { windowPhrase } from '../utils/skyWindow';
 import ForecastCard from './ForecastCard';
 import ForecastDayView from './ForecastDayCard';
-import { fetchLatestObservation, getDailyForecast, getForecastDaytime } from '../api/forecast';
+import { fetchLatestObservation, getDailyForecast, getForecastDaytime, getForecastDetail } from '../api/forecast';
+import type { ForecastDetail } from '../utils/forecastRows';
+import { estLabel } from '../utils/estimated';
 import { heroWind, type LatestObservation } from '../utils/forecast';
 import { estimateNow, heroFooter, isUsableLiveObservation } from '../utils/currentEstimate';
 import { formatStationClock, metarObservedAt } from '../utils/metarTime';
@@ -60,6 +62,7 @@ const WindModal = lazy(() => import('./WindModal'));
 const HumidityModal = lazy(() => import('./HumidityModal'));
 const DewPointModal = lazy(() => import('./DewPointModal'));
 const SnowfallModal = lazy(() => import('./SnowfallModal'));
+const ForecastAmountsModal = lazy(() => import('./ForecastAmountsModal'));
 import './StationSummaryCard.css';
 // import { PiThermometerColdFill, PiThermometerHotFill, PiThermometerFill  } from "react-icons/pi";
 import { LuTrendingUp, LuTrendingDown } from 'react-icons/lu';
@@ -120,6 +123,8 @@ interface HourlyDataPoint {
   pressure_in: number | null;  // NEW
   precip_in: number | null;  // NEW
   metar_raw: string | null;  // NEW
+  feels_like_f?: number | null;
+  estimated?: boolean;       // a single missing hour filled from its neighbours (backend)
 }
 
 interface Comparison {
@@ -462,6 +467,8 @@ useEffect(() => {
   const [snowfall, setSnowfall] = useState<{ key: string; data: SnowfallResponse } | null>(null);
   const [showSnowfallModal, setShowSnowfallModal] = useState(false);
   const closeSnowfallModal = useCallback(() => setShowSnowfallModal(false), []);
+  const [todayAmounts, setTodayAmounts] = useState<{ kind: 'precip' | 'snow'; detail: ForecastDetail } | null>(null);
+  const closeTodayAmounts = useCallback(() => setTodayAmounts(null), []);
   useEffect(() => {
     if (!snowDate || !stationId) return;
     let active = true;
@@ -579,9 +586,21 @@ useEffect(() => {
   };
   const openTemperatureModal = (feelsLike = false) => {
     setTodayHero(!historicalDay);
-    setInitialFeelsLike(!historicalDay && feelsLike);
+    setInitialFeelsLike(feelsLike);
     setShowHourlyChart(true);
   };
+  // Today's forecast precipitation tile: the rest of today by NWS period.
+  const openTodayAmounts = (kind: 'precip' | 'snow') => {
+    if (!summary.timezone) return;
+    getForecastDetail(stationId, localDate(summary.timezone))
+      .then(detail => setTodayAmounts({ kind, detail }))
+      .catch(() => setTodayAmounts(null));
+  };
+  // Half-cards and other tiles that open a modal: button semantics on a card.
+  const opens = (open: () => void, title: string) => ({
+    role: 'button' as const, tabIndex: 0, title, onClick: open,
+    onKeyDown: (event: React.KeyboardEvent) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); open(); } },
+  });
   
   // ----------------------------------------------------------------
   // Render - Two Cards
@@ -589,10 +608,10 @@ useEffect(() => {
   const dashboard = (
     <div className={`summary-cards-wrapper ${darkMode ? 'dark' : ''}`}
       onClickCapture={historicalDay ? event => {
-        if (!(event.target instanceof Element) || !event.target.closest('.sky-scrubber, .sky-motion, .snowfall-tile, .snowfall-modal-overlay, .current-temp, .temp-band-wrapper, [data-historical-modal="conditions"], .condition-modal-overlay, .metar-modal-overlay, .hourly-modal-overlay, [data-historical-modal="wind"], .wind-modal-overlay, [data-historical-modal="precip"], .precip-modal-overlay, [data-historical-modal="clouds"], .cloudcover-modal-overlay, [data-historical-modal="humidity"], .humidity-modal-overlay, [data-historical-modal="dewpoint"], .dewpoint-modal-overlay, [data-historical-modal="sunshine"], .sunshine-modal-overlay')) event.stopPropagation();
+        if (!(event.target instanceof Element) || !event.target.closest('.sky-scrubber, .sky-motion, .snowfall-tile, .snowfall-modal-overlay, .current-temp, .feels-meter-value, .temp-band-wrapper, [data-historical-modal="conditions"], .condition-modal-overlay, .metar-modal-overlay, .hourly-modal-overlay, [data-historical-modal="wind"], .wind-modal-overlay, [data-historical-modal="precip"], .precip-modal-overlay, [data-historical-modal="clouds"], .cloudcover-modal-overlay, [data-historical-modal="humidity"], .humidity-modal-overlay, [data-historical-modal="dewpoint"], .dewpoint-modal-overlay, [data-historical-modal="sunshine"], .sunshine-modal-overlay')) event.stopPropagation();
       } : undefined}
       onKeyDownCapture={historicalDay ? event => {
-        if (event.target instanceof Element && event.target.closest('.sky-scrubber, .sky-motion, .snowfall-tile, .snowfall-modal-overlay, .condition-modal-overlay, .metar-modal-overlay, .hourly-modal-overlay, .wind-modal-overlay, .precip-modal-overlay, .cloudcover-modal-overlay, .humidity-modal-overlay, .dewpoint-modal-overlay, .sunshine-modal-overlay')) return;
+        if (event.target instanceof Element && event.target.closest('.sky-scrubber, .sky-motion, .snowfall-tile, .snowfall-modal-overlay, .feels-meter-value, [data-historical-modal], .condition-modal-overlay, .metar-modal-overlay, .hourly-modal-overlay, .wind-modal-overlay, .precip-modal-overlay, .cloudcover-modal-overlay, .humidity-modal-overlay, .dewpoint-modal-overlay, .sunshine-modal-overlay')) return;
         if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); }
       } : undefined}>
       {error && locationCalendarView && <div className={`summary-card summary-card-error ${darkMode ? 'dark' : ''}`} role="alert">
@@ -632,7 +651,8 @@ useEffect(() => {
       ? historicalDay.high_f !== null ? `${Math.round(historicalDay.high_f)}°` : '--'
       : heroTempText}
 </div>
-        {sky.on && scrub && <div className="sky-scrub-time">{scrub.caption}</div>}
+        {sky.on && scrub ? <div className="sky-scrub-time">{scrub.caption}</div>
+          : historicalDay ? <div className="sky-scrub-time">Day high</div> : null}
         {!historicalDay && <div className="feels-like" data-observed-extrema
           style={{ marginTop: 0, whiteSpace: 'pre' }}>
           H: {today?.high_f != null ? `${Math.round(today.high_f)}°` : '--'}{'  '}
@@ -675,8 +695,10 @@ useEffect(() => {
               )}
             </div>
  </>}
-            <div className="wind-display" title={!hourHero && !historicalDay && wind.observedAt && live && wind.observedAt !== live.observed_at
-                ? `Wind from the ${formatStationClock(Date.parse(wind.observedAt), summary.timezone)} report (the latest had none)` : undefined}>
+            <div className="wind-display clickable" data-historical-modal="wind" {...opens(() => setShowWindModal(true),
+                !hourHero && !historicalDay && wind.observedAt && live && wind.observedAt !== live.observed_at
+                  ? `Wind from the ${formatStationClock(Date.parse(wind.observedAt), summary.timezone)} report (the latest had none). Tap for the hourly wind.`
+                  : 'View the hourly wind')}>
               <Wind size={14} className="wind-icon" />
               <span className="wind-speed">
                 {hourHero
@@ -694,7 +716,7 @@ useEffect(() => {
         
         {/* Feels-like thermometer: Today always (follows the scrubber), past days for a scrubbed hour. */}
         {(!historicalDay || hourHero) && <FeelsLikeMeter feelsLikeF={hourHero ? hourHero.feelsLikeF : heroFeels}
-          onOpen={historicalDay ? undefined : () => openTemperatureModal(true)} openTitle="View feels-like through the day" />}
+          onOpen={() => openTemperatureModal(true)} openTitle="View feels-like through the day" />}
 
         {/* Hidden, not removed, while another hour is scrubbed so the card keeps its height. */}
         {!historicalDay && <div className="observed-time" style={hourHero ? { visibility: 'hidden' } : undefined}
@@ -759,7 +781,7 @@ useEffect(() => {
         : snowDay && <SnowfallTile day={snowDay} darkMode={darkMode} label="Snowfall" onOpen={() => setShowSnowfallModal(true)} />)}
       {/* Today: snow or rain still expected today (NWS); loads after paint, hidden when nothing meaningful. */}
       {!historicalDay && stationId && summary?.timezone && <ForecastPrecipTile stationId={stationId}
-        date={localDate(summary.timezone)} darkMode={darkMode} />}
+        date={localDate(summary.timezone)} darkMode={darkMode} onOpen={openTodayAmounts} />}
 
       {/* NWS 7-day forecast (Today only) */}
       {!historicalDay && <ForecastCard stationId={stationId} darkMode={darkMode} />}
@@ -841,8 +863,8 @@ useEffect(() => {
       <div className="hourly-icon-wrapper">
         {getWeatherIcon(hour.sky_code, hour.wx_code, 24, isDay, "hourly-icon")}
       </div>
-      <span className="hourly-temp">
-        {hour.temp_f !== null ? `${Math.round(hour.temp_f)}°` : '--'}
+      <span className={`hourly-temp${hour.estimated ? ' hourly-estimated' : ''}`} title={hour.estimated ? 'Estimated from the hours before and after (no report this hour)' : undefined}>
+        {hour.temp_f !== null ? estLabel(`${Math.round(hour.temp_f)}°`, hour.estimated) : '--'}
       </span>
     </div>
   );
@@ -863,7 +885,7 @@ useEffect(() => {
 <div className="half-cards-row">
   
   {/* CARD 5: Averages (vs Normal) */}
-  <div className={`summary-card half-card averages-card ${darkMode ? 'dark' : ''}`}>
+  <div className={`summary-card half-card averages-card clickable ${darkMode ? 'dark' : ''}`} {...opens(() => openTemperatureModal(), "View today's temperatures")}>
     
     {(() => {
       const today = summary.daily_history?.find(d => d.day_label === "Today");
@@ -930,7 +952,7 @@ useEffect(() => {
   </div>
 
 {/* CARD 6: Precipitation */}
-  <div className={`summary-card half-card precip-card ${darkMode ? 'dark' : ''}`}>
+  <div className={`summary-card half-card precip-card clickable ${darkMode ? 'dark' : ''}`} {...opens(() => setShowPrecipModal(true), 'View hourly precipitation')}>
     
     {(() => {
       const today = summary.daily_history?.find(d => d.day_label === "Today");
@@ -997,7 +1019,8 @@ useEffect(() => {
       
       {/* Snow Card - conditional */}
       {showSnowCard && (
-        <div className={`summary-card half-card snow-card ${darkMode ? 'dark' : ''}`}>
+        <div className={`summary-card half-card snow-card${snowDay ? ' clickable' : ''} ${darkMode ? 'dark' : ''}`}
+          {...(snowDay ? opens(() => setShowSnowfallModal(true), "View yesterday's snowfall details") : {})}>
           <div className="snow-content">
             <div className="snow-title-row">
               <Snowflake className={`snow-title-icon ${hasSnowYesterday ? 'active' : ''}`} size={14} />
@@ -1024,7 +1047,7 @@ useEffect(() => {
       )}
 
 {/* Wind Card */}
-<div className={`summary-card half-card wind-card ${!showSnowCard ? 'wind-card-expanded' : ''} ${darkMode ? 'dark' : ''}`}>
+<div className={`summary-card half-card wind-card clickable ${!showSnowCard ? 'wind-card-expanded' : ''} ${darkMode ? 'dark' : ''}`} {...opens(() => setShowWindModal(true), 'View the hourly wind')}>
   
   {/* Top section: speed + compass side by side */}
   <div className="wind-content">
@@ -1409,6 +1432,8 @@ useEffect(() => {
   onHistoricalData={receiveMoisture}
 /></Suspense>}
 
+{todayAmounts && <Suspense fallback={null}><ForecastAmountsModal kind={todayAmounts.kind} detail={todayAmounts.detail}
+  stationName={displayName} darkMode={darkMode} onClose={closeTodayAmounts} /></Suspense>}
 {showSnowfallModal && showSnowTile && snowDate && <Suspense fallback={null}><SnowfallModal
   stationId={stationId}
   day={snowTile ? snowTile.day : snowDay}

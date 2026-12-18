@@ -14,9 +14,12 @@ import WindChart from './WindChart';
 import { API_URL } from '../config';
 import { observationClock } from '../utils/observationClock';
 import './WindModal.css';
+import ForecastIssued from './ForecastIssued';
+import type { ForecastDetail } from '../utils/forecastRows';
 
 interface HourlyData {
   ts_local: string;
+  estimated?: boolean;
   tmpf: number | null;
   avg_wspd_mph: number | null;
   max_gust_mph: number | null;
@@ -31,6 +34,7 @@ interface WindModalProps {
   currentWind?: number | null;
   currentGust?: number | null;
   filterDate?: string;  // NEW - optional date like "2026-02-08"
+  forecast?: ForecastDetail;   // a forecast day: its NWS grid hours instead of observations
   timezone?: string;
 }
 
@@ -43,6 +47,7 @@ export default function WindModal({
   currentWind,
   filterDate,
   timezone,
+  forecast,
 //   currentGust,
 }: WindModalProps) {
   const [hourlyData, setHourlyData] = useState<HourlyData[]>([]);
@@ -59,6 +64,7 @@ export default function WindModal({
     async function fetchData() {
       setLoading(true);
       setError(null);
+      if (forecast) { setHourlyData(forecast.rows); setLoading(false); return; }
 
       try {
       // Use date-specific endpoint if filterDate provided
@@ -86,7 +92,7 @@ export default function WindModal({
 
     fetchData();
     return () => controller.abort();
-  }, [isOpen, stationId, filterDate, attempt]);
+  }, [isOpen, stationId, filterDate, attempt, forecast]);
 
   // Handle escape key
   useEffect(() => {
@@ -228,6 +234,7 @@ export default function WindModal({
                 <div className="wind-modal-subtitle">
                   {filterDate ? `${formatDayLabel(filterDate)} · Wind` : showTodayOnly ? "Today's Wind" : 'Last 24 Hours Wind'}
                 </div>
+                {forecast && <ForecastIssued issuedAt={forecast.issuedAt} timezone={forecast.timezone} />}
               </div>
 
               {/* Summary Cards */}

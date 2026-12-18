@@ -16,11 +16,13 @@ import MetarModal from './MetarModal';
 import { API_URL } from '../config';
 import { withTotalSky } from '../utils/skyWindow';
 import './ConditionSummary24HModal.css';
+import ForecastIssued from './ForecastIssued';
+import type { ForecastDetail } from '../utils/forecastRows';
 import type { HistoricalDay } from '../api/historicalDay';
 import { getWeatherIcon } from '../utils/weatherIcons';
 import { conditionStyles, getConditionStyle, timelineConditionColor } from '../utils/conditionPresentation';
 import { observationClock } from '../utils/observationClock';
-import { parseConditions, conditionTimeline, conditionBreakdown, historicalCondition, conditionPrecipitation, historicalNarrative, conditionIsDay } from '../utils/historicalConditions';
+import { parseConditions, conditionTimeline, conditionBreakdown, historicalCondition, conditionPrecipitation, historicalNarrative, forecastNarrative, conditionIsDay } from '../utils/historicalConditions';
 
 // ============================================================================
 // Types
@@ -48,6 +50,7 @@ interface ConditionHistoryModalProps {
   onClose: () => void;
   timezone?: string;
   historicalDay?: HistoricalDay;
+  forecast?: ForecastDetail;   // a forecast day: NWS grid hours, no observation details
 }
 
 interface ConditionSummary {
@@ -226,7 +229,7 @@ export default function ConditionHistoryModal({
   onClose,
   timezone,
   historicalDay,
-
+  forecast,
 }: ConditionHistoryModalProps) {
   const [hourlyData, setHourlyData] = useState<HourlyCondition[]>([]);
   const [loading, setLoading] = useState(true);
@@ -235,7 +238,11 @@ export default function ConditionHistoryModal({
   const [showMetarModal, setShowMetarModal] = useState(false);
 
   const [attempt, setAttempt] = useState(0);
-  const date = historicalDay?.local_date;
+  const date = historicalDay?.local_date ?? forecast?.date;
+  // The day's clock: a past day's, or a forecast day's (sun times from the forecast grid request).
+  const zone = historicalDay?.timezone ?? forecast?.timezone ?? timezone ?? 'America/New_York';
+  const sunrise = historicalDay ? historicalDay.sunrise : forecast?.sunrise;
+  const sunset = historicalDay ? historicalDay.sunset : forecast?.sunset;
   const nestedHistoricalOpen = !!date && showMetarModal;
 
   // Fetch hourly data
@@ -250,6 +257,10 @@ export default function ConditionHistoryModal({
       setError(null);
 
       try {
+        if (forecast) {
+          setHourlyData(parseConditions(forecast.rows, forecast.date));
+          return;
+        }
         const response = await fetch(
           date ? `${API_URL}/api/weather/hourly-day?station=${encodeURIComponent(stationId)}&date=${date}` : `${API_URL}/api/weather/hourly-hours?station=${stationId}&hours=24`,
           { signal: controller.signal }
@@ -274,7 +285,7 @@ export default function ConditionHistoryModal({
 
     fetchData();
     return () => controller.abort();
-  }, [isOpen, stationId, date, attempt]);
+  }, [isOpen, stationId, date, attempt, forecast]);
 
   // Handle escape key
   useEffect(() => {
@@ -313,11 +324,11 @@ export default function ConditionHistoryModal({
     const style = getConditionStyle(sample.skyc1, sample.wxcodes, darkMode);
     return {condition:item.condition,hours:item.count,percentage:item.percentage,color:darkMode?style.colorDark:style.color,icon:style.icon};
   }) : calculateConditionDurations(hourlyData, darkMode);
-  const narrative = date ? historicalNarrative(historicalRows) : generateDayNarrative(hourlyData);
+  const narrative = forecast ? forecastNarrative(historicalRows) : date ? historicalNarrative(historicalRows) : generateDayNarrative(hourlyData);
   const historicalPrecip = conditionPrecipitation(historicalRows);
-  const dayClock = { timezone: historicalDay?.timezone, calendarDayHours: historicalDay?.coverage.calendar_day_hours };
+  const dayClock = { timezone: date ? zone : undefined, calendarDayHours: historicalDay?.coverage.calendar_day_hours };
   const historicalGusts = historicalRows.map(row=>row.max_gust_mph).filter((v):v is number=>v!=null);
-  const historicalIsDay = (timestamp: string) => conditionIsDay(timestamp, historicalDay!.timezone, historicalDay?.sunrise, historicalDay?.sunset);
+  const historicalIsDay = (timestamp: string) => conditionIsDay(timestamp, zone, sunrise, sunset);
   
   // Notable stats
   const totalPrecip = hourlyData.reduce((sum, h) => sum + (h.precip_in || 0), 0);
@@ -328,9 +339,8 @@ export default function ConditionHistoryModal({
 
   // Format hour for display
   const formatHour = (ts: string): string => {
-    if (historicalDay) return observationClock(ts, historicalDay.timezone).time;
-    const date = new Date(ts);
-    const hour = date.getHours();
+    if (date) return observationClock(ts, zone).time;
+    const hour = new Date(ts).getHours();
     if (hour === 0) return '12a';
     if (hour === 12) return '12p';
     return hour < 12 ? `${hour}a` : `${hour - 12}p`;
@@ -377,7 +387,8 @@ export default function ConditionHistoryModal({
               <div className="condition-header">
                 <h2 className="condition-title">{stationName}</h2>
                 <span className="condition-subtitle">{date ? formatDayLabel(date) : 'Last 24 Hours'}</span>
-                {date && <p className="condition-subtitle">{historicalDay?.dominant_condition ?? 'Unknown'}</p>}
+                {historicalDay && <p className="condition-subtitle">{historicalDay.dominant_condition ?? 'Unknown'}</p>}
+                {forecast && <ForecastIssued issuedAt={forecast.issuedAt} timezone={forecast.timezone} />}
               </div>
 
               {/* Timeline Strip */}
@@ -391,7 +402,7 @@ export default function ConditionHistoryModal({
                       <div
                         key={idx}
                         className="timeline-hour"
-                        onClick={() => handleHourClick(hour)}
+                        onClick={forecast ? undefined : () => handleHourClick(hour)}
                         title={`${hourLabel(hour)}: ${date ? historicalCondition(hour.skyc1, hour.wxcodes) : getConditionLabel(hour.skyc1, hour.wxcodes)}`}
                       >
                         <div 
@@ -406,7 +417,7 @@ export default function ConditionHistoryModal({
                     );
                   })}
                 </div>
-                <div className="timeline-hint">{date ? 'Scroll for more hours; tap an observation for details' : 'Tap any hour for details'}</div>
+                <div className="timeline-hint">{forecast ? 'Scroll for more hours' : date ? 'Scroll for more hours; tap an observation for details' : 'Tap any hour for details'}</div>
               </div>
 
               {/* Duration Bars */}
@@ -429,7 +440,7 @@ export default function ConditionHistoryModal({
                         />
                       </div>
                       <div className="duration-stats">
-                        <span className="duration-hours">{cd.hours} {date ? cd.hours === 1 ? 'observation' : 'observations' : 'hrs'}</span>
+                        <span className="duration-hours">{cd.hours} {date && !forecast ? cd.hours === 1 ? 'observation' : 'observations' : cd.hours === 1 ? 'hr' : 'hrs'}</span>
                         <span className="duration-pct">{cd.percentage}%</span>
                       </div>
                     </div>
@@ -439,7 +450,7 @@ export default function ConditionHistoryModal({
 
               {/* Narrative */}
               <div className="narrative-section">
-                <div className="section-label">THE DAY IN BRIEF</div>
+                <div className="section-label">{forecast ? 'THE DAY AHEAD' : 'THE DAY IN BRIEF'}</div>
                 <p className="narrative-text">{narrative}</p>
               </div>
 
@@ -460,7 +471,7 @@ export default function ConditionHistoryModal({
                   <div className="stat-card">
                     <Droplets size={18} className="stat-icon precip-icon" />
                     <span className="stat-value">{date ? historicalPrecip.amount == null ? '--' : historicalPrecip.trace && historicalPrecip.amount === 0 ? 'Trace' : historicalPrecip.amount.toFixed(2) + '"' + (historicalPrecip.trace ? ' + Trace' : '') : totalPrecip.toFixed(2) + '"'}</span>
-                    <span className="stat-label">{date ? 'OBSERVED HOURLY SUM' : 'PRECIP'}</span>
+                    <span className="stat-label">{forecast ? 'EXPECTED' : date ? 'OBSERVED HOURLY SUM' : 'PRECIP'}</span>
                   </div>
                   
                   <div className="stat-card">
@@ -487,7 +498,7 @@ export default function ConditionHistoryModal({
             setSelectedHour(null);
           }}
           isDay={date ? historicalIsDay(selectedHour.ts_local) ?? true : true}
-          timezone={date ? timezone : undefined}
+          timezone={date ? zone : undefined}
           conditionLabel={date ? historicalCondition(selectedHour.skyc1, selectedHour.wxcodes) : undefined}
           initialData={{
             station_id: stationId,

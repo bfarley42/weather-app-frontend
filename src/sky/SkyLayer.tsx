@@ -203,6 +203,9 @@ function DaySky(props: TodayProps | DayProps) {
   const [chosen, setChosen] = useState<{ key: string; minutes: number } | null>(null);
   const fallback = nowMinutes ?? (frames.length ? defaultMinutes(frames, condition) : 12 * 60);
   const at = chosen?.key === dayKey ? chosen.minutes : fallback;
+  // Past and forecast days open on the day overview: no hour is selected (the hero shows the
+  // whole day) until the thumb is dragged or Play starts. The sky still shows the day's look.
+  const overview = mode !== 'today' && chosen?.key !== dayKey;
   const [playing, setPlaying] = useState(false);
   const resumable = useRef(false);      // paused mid-play: Play continues instead of restarting at 8 AM
 
@@ -223,14 +226,14 @@ function DaySky(props: TodayProps | DayProps) {
   const hourTemp = frames.length ? weatherAt(frames, hour * 60 + 30).tempF : null;
   const kind: HourKind = current?.kind ?? (mode === 'forecast' || (nowMinutes != null && hour > nowHour) ? 'forecast' : 'observed');
   const sample = useMemo<ScrubSample | null>(() => {
-    if (!frames.length) return null;
+    if (!frames.length || overview) return null;
     return {
-      kind, caption: hourCaption({ hour, kind }),
+      kind, caption: hourCaption({ hour, kind, estimated: current?.kind === 'observed' && current?.estimated }),
       tempF: current?.tempF ?? hourTemp, feelsLikeF: current?.feelsLikeF ?? null,
       label: displayLabel(current?.label ?? null, hourIsDay), skyCode: current?.skyCode ?? null, wxCode: current?.wxCode ?? null,
       isDay: hourIsDay, windMph: current?.windMph ?? null, windDir: compass(current?.windDirDeg ?? null),
     };
-  }, [frames.length, kind, hour, current, hourTemp, hourIsDay]);
+  }, [frames.length, overview, kind, hour, current, hourTemp, hourIsDay]);
   useEffect(() => { onScrub(sample); }, [sample, onScrub]);
   useEffect(() => () => onScrub(null), [onScrub]);
 
@@ -271,16 +274,16 @@ function DaySky(props: TodayProps | DayProps) {
         </button>
         <SkySettings />
       </div>
-      <div className="sky-track" style={{ '--sky-ribbon': ribbon } as CSSProperties}>
-        <input type="range" min={0} max={DAY_END} step={5} value={Math.round(at)}
-          aria-label="Time of day" aria-valuetext={clockLabel(at)}
+      <div className={`sky-track${overview ? ' sky-parked' : ''}`} style={{ '--sky-ribbon': ribbon } as CSSProperties}>
+        <input type="range" min={0} max={DAY_END} step={5} value={overview ? 0 : Math.round(at)}
+          aria-label="Time of day" aria-valuetext={overview ? 'Whole day' : clockLabel(at)}
           onChange={event => { resumable.current = false; setPlaying(false); setChosen({ key: dayKey, minutes: Number(event.target.value) }); }} />
         {nowMinutes != null && <span className="sky-now" style={{ left: trackPos(nowMinutes) }} aria-hidden="true">Now</span>}
         <div className="sky-ticks" aria-hidden="true">
           {TICKS.map(([m, text], i) => <span key={i} style={{ left: trackPos(m) }}>{text}</span>)}
         </div>
       </div>
-      <span className="sky-scrubber-time">{clockLabel(at)}</span>
+      <span className="sky-scrubber-time">{overview ? 'Whole day' : clockLabel(at)}</span>
       {SHOW_RIBBON_MODES && <RibbonModes mode={prefs.ribbon} />}
     </div> : <div className="sky-motion-only"><SkySettings /></div>}
   </>;

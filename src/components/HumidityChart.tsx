@@ -9,9 +9,11 @@ import { useEffect, useRef, useState } from 'react';
 import ReactECharts from '../utils/ReactECharts';
 import * as echarts from '../utils/echarts';
 import { observationClock } from '../utils/observationClock';
+import { withEstimatedDashes } from '../utils/estimated';
 
 interface HourlyData {
   ts_local: string;
+  estimated?: boolean;
   relh_pct: number | null;
 }
 
@@ -149,17 +151,17 @@ export default function HumidityChart({
           hour12: true 
         });
         
-        const humidity = filterDate ? d.humidity : params[0].value;
+        const humidity = d.humidity as number;   // null checked below
         let comfortLabel = 'Dry';
         let comfortColor = '#f59e0b';
         if (humidity >= 30 && humidity < 50) { comfortLabel = 'Comfortable'; comfortColor = '#22c55e'; }
         else if (humidity >= 50 && humidity < 70) { comfortLabel = 'Moderate'; comfortColor = '#3b82f6'; }
         else if (humidity >= 70) { comfortLabel = 'Humid'; comfortColor = '#8b5cf6'; }
         
-        if (filterDate && humidity == null) { comfortLabel = '--'; comfortColor = '#666'; }
+        if (humidity == null) { comfortLabel = '--'; comfortColor = '#666'; }
 
         return `
-          <div style="font-weight:600;margin-bottom:6px">${dayLabel}, ${timeStr}</div>
+          <div style="font-weight:600;margin-bottom:6px">${dayLabel}, ${timeStr}${sortedData[idx]?.estimated ? ' (est.)' : ''}</div>
           <div style="display:flex;align-items:center;gap:6px;margin:3px 0">
             <span style="display:inline-block;width:10px;height:2px;background:${lineColor};border-radius:1px"></span>
             <span>Humidity:</span>
@@ -323,6 +325,9 @@ series: [
     animationDuration: 600,
     animationEasing: 'cubicOut'
   };
+
+  // A single missing hour filled from its neighbours (backend) is drawn dashed.
+  withEstimatedDashes(option, sortedData.map(hour => !!hour.estimated), ['Humidity']);
 
   return (
     <div style={{

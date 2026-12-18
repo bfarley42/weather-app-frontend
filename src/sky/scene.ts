@@ -439,6 +439,7 @@ export interface HourSummary {
   windMph: number | null;
   windDirDeg: number | null;
   row: Row;                     // the source row (METAR modal for observed hours)
+  estimated?: boolean;          // observed hour filled from its neighbours (backend; not a report)
   // Forecast hours only: expected liquid precip and snow (inches), chance, and whether the
   // day is inside the amount horizon (false: show the chance, not amounts).
   precipIn?: number | null;
@@ -481,7 +482,8 @@ export function hourSummaries(rows: Row[], mode: 'past' | 'forecast'): HourSumma
       hour, kind: mode === 'past' ? 'observed' as const : 'forecast' as const,
       label: str(c?.label), skyCode: str(c?.sky_code), wxCode: str(c?.wx_code),
       tempF, windMph,
-      feelsLikeF: mode === 'past' ? feelsLike(tempF, num(row.relh_pct), windMph) : num(row.feels_like_f) ?? feelsLike(tempF, null, windMph),
+      feelsLikeF: mode === 'past' ? num(row.feelslike_f) ?? feelsLike(tempF, num(row.relh_pct), windMph) : num(row.feels_like_f) ?? feelsLike(tempF, null, windMph),
+      ...(mode === 'past' && row.estimated === true ? { estimated: true } : {}),
       windDirDeg: mode === 'past' ? num(row.drct_deg) : num(row.wind_dir_deg), row,
       ...(mode === 'forecast' ? {
         precipIn: num(row.precip_in), snowIn: num(row.snow_in), popPct: num(row.pop_pct),
@@ -669,8 +671,10 @@ export function hourLine(h: HourSummary, isDay: boolean): string {
 }
 
 // Hero caption for the scrubbed hour.
-export function hourCaption(h: Pick<HourSummary, 'hour' | 'kind'>): string {
-  return h.kind === 'now' ? 'Now' : h.kind === 'forecast' ? `Forecast for ${hourName(h.hour)}` : `Observed at ${hourName(h.hour)}`;
+export function hourCaption(h: Pick<HourSummary, 'hour' | 'kind'> & { estimated?: boolean }): string {
+  if (h.kind === 'now') return 'Now';
+  if (h.kind === 'forecast') return `Forecast for ${hourName(h.hour)}`;
+  return h.estimated ? `Estimated for ${hourName(h.hour)}` : `Observed at ${hourName(h.hour)}`;
 }
 
 const COMPASS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];

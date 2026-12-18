@@ -239,6 +239,7 @@
 
 /* Forecast precip tile: same card, not interactive */
 .forecast-precip-tile { cursor: default; }
+.forecast-precip-tile.forecast-precip-open { cursor: pointer; }
 .forecast-precip-tile:hover .snowfall-amount,
 .dark .forecast-precip-tile:hover .snowfall-amount { color: inherit; }
 .snowfall-amount.forecast-precip-chance { font-size: 1.5rem; }

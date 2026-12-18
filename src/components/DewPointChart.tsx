@@ -9,9 +9,11 @@ import { useEffect, useRef, useState } from 'react';
 import ReactECharts from '../utils/ReactECharts';
 import * as echarts from '../utils/echarts';
 import { observationClock } from '../utils/observationClock';
+import { withEstimatedDashes } from '../utils/estimated';
 
 interface HourlyData {
   ts_local: string;
+  estimated?: boolean;
   dwpf: number | null;
   tmpf: number | null;
 }
@@ -168,11 +170,11 @@ export default function DewPointChart({
           hour12: true 
         });
         
-        const dewPoint = filterDate ? d.dewPoint : params[0].value;
+        const dewPoint = d.dewPoint;
         const comfort = dewPoint !== null ? getComfortInfo(dewPoint) : { label: '--', color: '#666' };
         
         return `
-          <div style="font-weight:600;margin-bottom:6px">${dayLabel}, ${timeStr}</div>
+          <div style="font-weight:600;margin-bottom:6px">${dayLabel}, ${timeStr}${sortedData[idx]?.estimated ? ' (est.)' : ''}</div>
           <div style="display:flex;align-items:center;gap:6px;margin:3px 0">
             <span style="display:inline-block;width:10px;height:2px;background:${lineColor};border-radius:1px"></span>
             <span>Dew Point:</span>
@@ -340,6 +342,9 @@ markPoint: {
     animationDuration: 600,
     animationEasing: 'cubicOut'
   };
+
+  // A single missing hour filled from its neighbours (backend) is drawn dashed.
+  withEstimatedDashes(option, sortedData.map(hour => !!hour.estimated), ['Dew Point']);
 
   return (
     <div style={{

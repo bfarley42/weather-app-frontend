@@ -5,6 +5,8 @@ import HourlyChartSimple from './HourlyChartSimple';
 import { stationDate, todayObservations, withStoredFeelsLike } from '../utils/todayTemperature';
 import { API_URL } from '../config';
 import './HourlyChartModal.css';
+import ForecastIssued from './ForecastIssued';
+import type { ForecastDetail } from '../utils/forecastRows';
 
 interface HourlyWeather {
   ts_local: string;
@@ -15,6 +17,7 @@ interface HourlyWeather {
   relh_pct: number | null;
   max_gust_mph: number | null;
   feelslike_f: number | null;
+  estimated?: boolean;
 }
 
 interface HourlyChartModalProps {
@@ -28,6 +31,7 @@ interface HourlyChartModalProps {
   publishedStationId?: string;   // no longer shown; kept so callers need no change
   todayHero?: boolean;
   initialFeelsLike?: boolean;
+  forecast?: ForecastDetail;   // a forecast day: its NWS grid hours (temperature and apparent temperature)
 }
 
 // Map range labels to hours
@@ -47,6 +51,7 @@ export default function HourlyChartModal({
   timezone,
   todayHero = false,
   initialFeelsLike = false,
+  forecast,
 }: HourlyChartModalProps) {
   const [hourlyData, setHourlyData] = useState<HourlyWeather[]>([]);
   const [loading, setLoading] = useState(true);
@@ -71,6 +76,11 @@ export default function HourlyChartModal({
       setError(null);
 
       try {
+      if (forecast) {
+        setHourlyData(forecast.rows);
+        setTimeout(() => { if (!controller.signal.aborted) setChartReady(true); }, 150);
+        return;
+      }
       // Use date-specific endpoint if filterDate provided
       if (todayHero && !timezone) throw new Error('Station timezone unavailable');
       const url = todayHero
@@ -116,7 +126,7 @@ export default function HourlyChartModal({
 
     fetchHourlyData();
     return () => controller.abort();
-  }, [isOpen, stationId, hours, filterDate, attempt, todayHero, todayDate, timezone]);
+  }, [isOpen, stationId, hours, filterDate, attempt, todayHero, todayDate, timezone, forecast]);
 
   // Reset to 1D when modal opens
   useEffect(() => {
@@ -199,6 +209,8 @@ export default function HourlyChartModal({
               <span>Preparing chart...</span>
             </div>
           ) : (
+            <>
+            {forecast && <ForecastIssued issuedAt={forecast.issuedAt} timezone={forecast.timezone} />}
             <HourlyChartSimple
               data={hourlyData}
               stationId={stationId}
@@ -210,7 +222,9 @@ export default function HourlyChartModal({
               timezone={timezone}
               todayDate={todayDate}
               initialFeelsLike={initialFeelsLike}
+              forecast={!!forecast}
             />
+            </>
           )}
         </div>
       </div>

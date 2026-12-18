@@ -3,6 +3,7 @@ export interface HourlyMoisture {
   relh_pct: number | null;
   dwpf: number | null;
   tmpf: number | null;
+  estimated?: boolean;   // a single missing hour filled from its neighbours (backend api/hour_gaps.py)
 }
 
 export function parseHistoricalMoisture(rows: unknown, date: string): HourlyMoisture[] {
@@ -19,7 +20,8 @@ export function parseHistoricalMoisture(rows: unknown, date: string): HourlyMois
       }
       return number;
     };
-    return { ts_local: row.ts_local, relh_pct: value('relh_pct'), dwpf: value('dwpf'), tmpf: value('tmpf') };
+    return { ts_local: row.ts_local, relh_pct: value('relh_pct'), dwpf: value('dwpf'), tmpf: value('tmpf'),
+      estimated: (row as Record<string, unknown>).estimated === true };
   });
 }
 

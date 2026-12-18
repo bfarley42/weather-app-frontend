@@ -15,9 +15,12 @@ import { historicalCloudSummary } from '../utils/historicalCloudCover';
 import { withTotalSky, windowCloudBreakdown, WINDOW_END_HOUR } from '../utils/skyWindow';
 import { formatDayLabel } from '../utils/dayTiles';
 import './CloudCoverModal.css';
+import ForecastIssued from './ForecastIssued';
+import type { ForecastDetail } from '../utils/forecastRows';
 
 interface HourlyData {
   ts_local: string;
+  estimated?: boolean;
   tmpf: number | null;
   skyc1: string | null;
   wxcodes: string | null;
@@ -31,6 +34,7 @@ interface CloudCoverModalProps {
   isOpen: boolean;
   onClose: () => void;
   filterDate?: string;  // NEW - optional date like "2026-02-08"
+  forecast?: ForecastDetail;   // a forecast day: its NWS grid hours instead of observations
   timezone?: string;
   // The tile's 8 AM-6 PM window: its station-local date, end hour, value and wording.
   windowDate?: string | null;
@@ -47,6 +51,7 @@ export default function CloudCoverModal({
   onClose,
   filterDate,
   timezone,
+  forecast,
   windowDate,
   windowEnd = WINDOW_END_HOUR,
   windowCloudPct,
@@ -66,6 +71,7 @@ export default function CloudCoverModal({
     async function fetchData() {
       setLoading(true);
       setError(null);
+      if (forecast) { setHourlyData(withTotalSky(forecast.rows)); setLoading(false); return; }
 
       try {
       // Use date-specific endpoint if filterDate provided
@@ -96,7 +102,7 @@ export default function CloudCoverModal({
 
     fetchData();
     return () => controller.abort();
-  }, [isOpen, stationId, filterDate, attempt]);
+  }, [isOpen, stationId, filterDate, attempt, forecast]);
 
   // Handle escape key
   useEffect(() => {
@@ -228,6 +234,7 @@ export default function CloudCoverModal({
                 <div className="cloudcover-subtitle">
                   {filterDate ? `${formatDayLabel(filterDate)} · Cloud Cover` : showTodayOnly ? "Today's Cloud Cover" : 'Last 24 Hours Cloud Cover'}
                 </div>
+                {forecast && <ForecastIssued issuedAt={forecast.issuedAt} timezone={forecast.timezone} />}
               </div>
 
               {/* Summary Stats */}
