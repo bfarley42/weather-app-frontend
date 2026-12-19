@@ -3,6 +3,7 @@
 // contradict another. Pure functions; tested in tests/nowConditions.test.mjs.
 
 import { isUsableLiveObservation } from './currentEstimate.ts';
+import { metarSkySensorLimited, withAllLevelSky } from './allLevelSky.ts';
 import { metarObservedAt } from './metarTime.ts';
 
 /** What is falling now; null when nothing is. */
@@ -22,6 +23,8 @@ export interface NowConditions {
   snowing: boolean;
   /** What radar contributed (for the observation modal); the hero never names it. */
   radar: RadarUse;
+  /** The sky came from the NWS grid (all levels), not the station's ceilometer (see allLevelSky.ts). */
+  skyAnalysis: boolean;
 }
 
 interface Flags {
@@ -139,6 +142,7 @@ export function describeReport(skyCode: string | null | undefined, wxCode: strin
 
 export interface LiveReport {
   observed_at: string; sky_code: string | null; wx_code: string | null; condition: string | null;
+  sky_sensor_limited?: boolean | null;
   temp_f?: number | null; dewpoint_f?: number | null; humidity_pct?: number | null;
 }
 export interface StationReport {
@@ -367,14 +371,18 @@ export function applyRadar(base: Described, report: LiveReport | StationReport, 
 }
 
 /** The one "now" for Today: one surface report (see preferLiveReport; ours is read from its METAR),
- *  combined with radar. */
+ *  its sky raised to the NWS grid's all-level cover when an automated sensor could not see it
+ *  (`gridSkyPct`: the current hour's grid sky cover, see allLevelSky.ts), combined with radar. */
 export function nowConditions(live: LiveReport | null | undefined, db: StationReport, now: number,
-                              radar?: RadarNow | null, clock?: (ms: number) => string): NowConditions {
+                              radar?: RadarNow | null, clock?: (ms: number) => string,
+                              gridSkyPct?: number | null): NowConditions {
   if (live && preferLiveReport(live, db, now)) {
     const observedAt = Date.parse(live.observed_at);
-    return { source: 'nws', observedAt,
-             ...applyRadar(describeReport(live.sky_code, live.wx_code, live.condition), live, observedAt, radar, now, clock) };
+    const { skyAnalysis, ...base } = withAllLevelSky(describeReport(live.sky_code, live.wx_code, live.condition),
+                                                     live.sky_sensor_limited, gridSkyPct, skyLabel);
+    return { source: 'nws', observedAt, skyAnalysis, ...applyRadar(base, live, observedAt, radar, now, clock) };
   }
   const { observedAt, ...own } = stationReport(db, now);
-  return { source: 'station', observedAt, ...applyRadar(own, db, observedAt, radar, now, clock) };
+  const { skyAnalysis, ...base } = withAllLevelSky(own, metarSkySensorLimited(db.metar_raw), gridSkyPct, skyLabel);
+  return { source: 'station', observedAt, skyAnalysis, ...applyRadar(base, db, observedAt, radar, now, clock) };
 }

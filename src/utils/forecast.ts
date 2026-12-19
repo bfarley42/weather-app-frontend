@@ -145,7 +145,10 @@ export interface LatestObservation {
   condition: string | null;
   sky_code: string | null;
   wx_code: string | null;
-  hourly_context: { time: string; temp_f: number | null; apparent_f: number | null }[];
+  /** The report's sky is only what a ceilometer sees (below 12,000 ft). Optional (older backends omit it). */
+  sky_sensor_limited?: boolean | null;
+  /** sky_cover_pct: NWS grid total sky cover (all levels) for the hour. Optional (older backends omit it). */
+  hourly_context: { time: string; temp_f: number | null; apparent_f: number | null; sky_cover_pct?: number | null }[];
 }
 
 export interface HeroWind { mph: number | null; directionDeg: number | null; observedAt: string | null }
@@ -192,10 +195,14 @@ export function parseLatestObservation(data: unknown): LatestObservation {
     // Optional (older backends omit it); a malformed value is dropped rather than failing the hero.
     wind_observed_at: typeof row.wind_observed_at === 'string' && OFFSET_TIME.test(row.wind_observed_at.replace(/\.\d+/, '')) ? row.wind_observed_at : null,
     condition: textOrNull(row.condition, 'condition'), sky_code: textOrNull(row.sky_code, 'sky_code'), wx_code: textOrNull(row.wx_code, 'wx_code'),
+    // Optional; anything but a boolean is "unknown" (the sky is then left as reported).
+    sky_sensor_limited: typeof row.sky_sensor_limited === 'boolean' ? row.sky_sensor_limited : null,
     hourly_context: context.map(value => {
       const point = (value ?? {}) as Record<string, unknown>;
       if (typeof point.time !== 'string') throw new Error('Invalid hourly_context');
-      return { time: point.time, temp_f: finiteOrNull(point.temp_f, 'temp_f'), apparent_f: finiteOrNull(point.apparent_f, 'apparent_f') };
+      // sky_cover_pct is optional: a malformed value is dropped rather than failing the hero.
+      const sky = typeof point.sky_cover_pct === 'number' && Number.isFinite(point.sky_cover_pct) ? point.sky_cover_pct : null;
+      return { time: point.time, temp_f: finiteOrNull(point.temp_f, 'temp_f'), apparent_f: finiteOrNull(point.apparent_f, 'apparent_f'), sky_cover_pct: sky };
     }),
   };
 }

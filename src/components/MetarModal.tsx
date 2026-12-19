@@ -40,6 +40,8 @@ interface MetarModalProps {
   conditionLabel?: string;
   /** Today: what radar shows at the station now ("Radar 10:42 AM: light snow (0.04 in/h)"). */
   radarNote?: string | null;
+  /** Today: set when the shown sky is the NWS all-level analysis, not the station's ceilometer. */
+  skyNote?: string | null;
   initialData?: {
     station_id?: string;
     observed_at?: string | null;
@@ -70,6 +72,7 @@ export default function MetarModal({
   timezone,
   conditionLabel,
   radarNote = null,
+  skyNote = null,
 }: MetarModalProps) {
   
   // Convert initialData to MetarData format
@@ -153,6 +156,7 @@ export default function MetarModal({
               <span>No observation data available</span>
             </div>
           )}
+          {skyNote && <p className="metar-radar-note">{skyNote}</p>}
           {radarNote && <p className="metar-radar-note">{radarNote}</p>}
         </div>
       </div>
