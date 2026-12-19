@@ -5,6 +5,7 @@
 import { comfortLevel } from '../utils/comfort.ts';
 import { hourPrecipText, rateStrength } from '../utils/forecastPrecip.ts';
 import { anchoredTemp, anchorOffset } from '../utils/todayRange.ts';
+import { feelsLikeF } from '../utils/feelsLike.ts';
 
 export type SkyStyle = 'soft' | 'papercut';
 
@@ -449,25 +450,19 @@ export interface HourSummary {
   amountsShown?: boolean | null;
 }
 
-// NWS feels-like: wind chill at or below 50F with wind of 3 mph or more, heat index
-// at 80F and above (Rothfusz with the NWS adjustments), otherwise the temperature.
-export function feelsLike(tempF: number | null, rh: number | null, windMph: number | null): number | null {
-  if (tempF == null) return null;
-  const T = tempF;
-  if (T <= 50 && windMph != null && windMph >= 3) {
-    const v = windMph ** 0.16;
-    return 35.74 + 0.6215 * T - 35.75 * v + 0.4275 * T * v;
-  }
-  if (T >= 80 && rh != null) {
-    const R = rh;
-    let hi = -42.379 + 2.04901523 * T + 10.14333127 * R - 0.22475541 * T * R - 0.00683783 * T * T
-      - 0.05481717 * R * R + 0.00122874 * T * T * R + 0.00085282 * T * R * R - 0.00000199 * T * T * R * R;
-    if (R < 13 && T <= 112) hi -= ((13 - R) / 4) * Math.sqrt((17 - Math.abs(T - 95)) / 17);
-    else if (R > 85 && T <= 87) hi += ((R - 85) / 10) * ((87 - T) / 5);
-    const simple = 0.5 * (T + 61 + (T - 68) * 1.2 + R * 0.094);
-    return (simple + T) / 2 < 80 ? simple : hi;
-  }
-  return T;
+// NWS feels-like: the one formula, shared with the backend (utils/feelsLike.ts).
+export const feelsLike = (tempF: number | null, rh: number | null, windMph: number | null): number | null =>
+  feelsLikeF(tempF, rh, windMph);
+
+/** The scrubbed hour's numbers as the hero shows them. The temperature falls back to the sky
+ *  timeline's (interpolated) value when the hour has none, and the feels-like always comes from the
+ *  temperature shown, so "Feels like --" appears only when there is no temperature at all. */
+export function scrubValues(current: Pick<HourSummary, 'tempF' | 'feelsLikeF' | 'windMph' | 'windDirDeg'> | null,
+                            timelineTempF: number | null) {
+  const tempF = current?.tempF ?? timelineTempF;
+  const windMph = current?.windMph ?? null;
+  const own = current?.tempF != null ? current.feelsLikeF : null;
+  return { tempF, windMph, windDirDeg: current?.windDirDeg ?? null, feelsLikeF: own ?? feelsLike(tempF, null, windMph) };
 }
 
 export function hourSummaries(rows: Row[], mode: 'past' | 'forecast'): HourSummary[] {
@@ -483,7 +478,8 @@ export function hourSummaries(rows: Row[], mode: 'past' | 'forecast'): HourSumma
       hour, kind: mode === 'past' ? 'observed' as const : 'forecast' as const,
       label: str(c?.label), skyCode: str(c?.sky_code), wxCode: str(c?.wx_code),
       tempF, windMph,
-      feelsLikeF: mode === 'past' ? num(row.feelslike_f) ?? feelsLike(tempF, num(row.relh_pct), windMph) : num(row.feels_like_f) ?? feelsLike(tempF, null, windMph),
+      feelsLikeF: mode === 'past' ? num(row.feelslike_f) ?? feelsLike(tempF, num(row.relh_pct), windMph)
+        : num(row.feels_like_f) ?? feelsLike(tempF, num(row.humidity_pct), windMph),
       ...(mode === 'past' && row.estimated === true ? { estimated: true } : {}),
       windDirDeg: mode === 'past' ? num(row.drct_deg) : num(row.wind_dir_deg), row,
       ...(mode === 'forecast' ? {

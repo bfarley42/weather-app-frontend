@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 // import { FaThermometerHalf } from 'react-icons/fa';
 import { API_URL } from '../config';
+import { completeHourRows } from '../utils/skyWindow';
 import './DailySummaryModal.css';
 
 // Sub-modals (we'll pass date to filter their data)
@@ -114,7 +115,7 @@ export default function DailySummaryModal({
         }
 
         const data = await response.json();
-        setHourlyData(data);
+        setHourlyData(Array.isArray(data) ? completeHourRows(data) : data);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load data');
       } finally {
