@@ -2,18 +2,39 @@
 // (backend api/daytime_condition.py). Hourly rows carry sky_total, the most-covered METAR
 // layer; skyc1 is only the lowest layer, so charts and counts use sky_total when present.
 import { estimatedCloudCover } from './historicalCloudCover.ts';
+import { feelsLikeF } from './feelsLike.ts';
+import { metarCodes } from './nowConditions.ts';
 
 export const WINDOW_START_HOUR = 8;
 export const WINDOW_END_HOUR = 18;
 
 type SkyRow = { ts_local: string; skyc1: string | null };
 
-// Replace skyc1 with total cover, keeping the lowest layer as skyc1_lowest.
-export function withTotalSky<T extends SkyRow>(rows: T[]): T[] {
-  return rows.map(row => {
-    const total = (row as { sky_total?: unknown }).sky_total;
-    return typeof total === 'string' && total ? { ...row, skyc1: total, skyc1_lowest: row.skyc1 } : row;
+// Hourly rows (/api/weather/hourly, /hourly-hours, /hourly-day) completed on the frontend too, the
+// same way the backend's api/hour_rows.py does on read, so an older or partial response can't show
+// the lowest layer as the hour's sky or a temperature without a feels-like:
+// - skyc1 becomes the hour's total cover: sky_total, else the most-covered layer of the row's METAR
+//   (the lowest layer is kept as skyc1_lowest);
+// - feelslike_f, when missing, from the row's temperature, humidity and wind (utils/feelsLike.ts).
+export function completeHourRows<T extends object>(rows: T[]): T[] {
+  return rows.map(raw => {
+    const row = raw as Record<string, unknown>;
+    const str = (v: unknown) => (typeof v === 'string' && v ? v : null);
+    const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+    const out: Record<string, unknown> = { ...row };
+    const total = str(row.sky_total) ?? metarCodes(str(row.metar))?.skyCode ?? null;
+    if (total && total !== row.skyc1) Object.assign(out, { skyc1: total, skyc1_lowest: row.skyc1 ?? null });
+    if (num(row.feelslike_f) == null) {
+      const feels = feelsLikeF(num(row.tmpf), num(row.relh_pct), num(row.avg_wspd_mph));
+      if (feels != null) out.feelslike_f = Math.round(feels * 10) / 10;
+    }
+    return out as T;
   });
+}
+
+// Replace skyc1 with total cover, keeping the lowest layer as skyc1_lowest (and fill feels-like).
+export function withTotalSky<T extends SkyRow>(rows: T[]): T[] {
+  return completeHourRows(rows);
 }
 
 // ts_local is station-local wall time ("2026-12-13T08:00:00").

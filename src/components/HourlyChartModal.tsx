@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import HourlyChartSimple from './HourlyChartSimple';
 import { stationDate, todayObservations, withStoredFeelsLike } from '../utils/todayTemperature';
+import { completeHourRows } from '../utils/skyWindow';
 import { API_URL } from '../config';
 import './HourlyChartModal.css';
 import ForecastIssued from './ForecastIssued';
@@ -113,7 +114,7 @@ export default function HourlyChartModal({
           throw new Error('Hourly observations do not match the selected local date');
         }
         if (controller.signal.aborted) return;
-        setHourlyData(todayHero ? todayObservations(data, todayDate!) : data);
+        setHourlyData(completeHourRows(todayHero ? todayObservations(data, todayDate!) : data));
         
         // Delay chart render to let modal animation complete
         setTimeout(() => { if (!controller.signal.aborted) setChartReady(true); }, 150);

@@ -31,7 +31,8 @@ export function withStoredFeelsLike<T extends TemperatureObservation>(day: T[], 
     entries.push(row.feelslike_f ?? null);
     values.set(key(row), entries);
   }
-  return day.map(row => ({ ...row, feelslike_f: values.get(key(row))?.shift() ?? null }));
+  // Never blank a value the row already has: stored, else the row's own (the backend computes one).
+  return day.map(row => ({ ...row, feelslike_f: values.get(key(row))?.shift() ?? row.feelslike_f ?? null }));
 }
 
 export function observationInstant(row: { ts_utc?: string; ts_local: string }, timezone: string, after = -Infinity) {

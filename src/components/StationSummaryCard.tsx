@@ -131,6 +131,8 @@ interface HourlyDataPoint {
   metar_raw: string | null;  // NEW
   feels_like_f?: number | null;
   estimated?: boolean;       // a single missing hour filled from its neighbours (backend)
+  // 'nws_grid': the hour's sky is the NWS all-level analysis (backend api/hour_rows.py).
+  sky_source?: string | null;
 }
 
 interface Comparison {
@@ -911,7 +913,7 @@ useEffect(() => {
           precip_in: hour.precip_in,
         });
         setMetarModalLabel(undefined);
-        setMetarModalSkyNote(null);
+        setMetarModalSkyNote(hour.sky_source === 'nws_grid' ? SKY_ANALYSIS_NOTE : null);
           setMetarModalIsDay(
           isHourDaytime(hour.hour, summary.sun_times?.sunrise ?? null, summary.sun_times?.sunset ?? null)
         );

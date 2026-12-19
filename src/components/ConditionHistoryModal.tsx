@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { API_URL } from '../config';
+import { completeHourRows } from '../utils/skyWindow';
 import './HourlyChartModal.css'; // Reuse the modal styling
 
 interface HourlyWeather {
@@ -122,7 +123,7 @@ export default function ConditionHistoryModal({
         }
 
         const data = await response.json();
-        setHourlyData(data);
+        setHourlyData(Array.isArray(data) ? completeHourRows(data) : data);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load hourly data');
       } finally {

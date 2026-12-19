@@ -12,10 +12,11 @@ import { API_URL } from '../config';
 import {
   buildTimeline, clockLabel, compass, conditionWeather, DAY_END, defaultMinutes, displayLabel, forecastSkyHours,
   hourAt, hourCaption, hourSummaries, isDaytime, moonState, moonTrack, observedHours, parseClock,
-  parseWxCodes, PLAY_START, ribbonGradient, RIBBON_MODES, sunTimes, type RibbonMode, SKY_CODE_COVER, todayTimeline, trackPos, weatherAt,
+  parseWxCodes, PLAY_START, ribbonGradient, scrubValues, RIBBON_MODES, sunTimes, type RibbonMode, SKY_CODE_COVER, todayTimeline, trackPos, weatherAt,
   type HourKind, type HourSummary, type MoonTrack, type Row, type SkyHour, type SkyStyle,
 } from './scene';
 import { setMotionPref, setRibbonPref, useSkyPrefs } from './prefs';
+import { completeHourRows } from '../utils/skyWindow';
 
 // The track's color modes (Daylight | Conditions | Feels like) are hidden for now: the ribbon
 // always shows Daylight. Set to true to bring the toggle back (the stored choice then applies).
@@ -109,7 +110,7 @@ function useDayRows(stationId: string, date: string, observed: boolean, forecast
       forecast ? getJson(`${API_URL}/api/stations/${id}/forecast-hours?date=${date}`, controller.signal) : Promise.resolve(null),
     ]).then(([obs, fc]) => {
       if (controller.signal.aborted) return;
-      const obsRows = obs.status === 'fulfilled' && Array.isArray(obs.value) ? obs.value as Row[] : null;
+      const obsRows = obs.status === 'fulfilled' && Array.isArray(obs.value) ? completeHourRows(obs.value as Row[]) : null;
       const fcBody = fc.status === 'fulfilled' ? fc.value as { hours?: unknown; sunrise?: string | null; sunset?: string | null; amounts_shown?: boolean | null } | null : null;
       // The day's amount horizon rides on each hour (the hour line shows chance, not amounts, beyond it).
       const amountsShown = typeof fcBody?.amounts_shown === 'boolean' ? fcBody.amounts_shown : null;
@@ -231,11 +232,13 @@ function DaySky(props: TodayProps | DayProps) {
   const kind: HourKind = current?.kind ?? (mode === 'forecast' || (nowMinutes != null && hour > nowHour) ? 'forecast' : 'observed');
   const sample = useMemo<ScrubSample | null>(() => {
     if (!frames.length || overview) return null;
+    // Feels-like from the temperature shown, so it is missing only when the temperature is.
+    const values = scrubValues(current, hourTemp);
     return {
       kind, caption: hourCaption({ hour, kind, estimated: current?.kind === 'observed' && current?.estimated }),
-      tempF: current?.tempF ?? hourTemp, feelsLikeF: current?.feelsLikeF ?? null,
+      tempF: values.tempF, feelsLikeF: values.feelsLikeF, windMph: values.windMph, windDir: compass(values.windDirDeg),
       label: displayLabel(current?.label ?? null, hourIsDay), skyCode: current?.skyCode ?? null, wxCode: current?.wxCode ?? null,
-      isDay: hourIsDay, windMph: current?.windMph ?? null, windDir: compass(current?.windDirDeg ?? null),
+      isDay: hourIsDay,
     };
   }, [frames.length, overview, kind, hour, current, hourTemp, hourIsDay]);
   useEffect(() => { onScrub(sample); }, [sample, onScrub]);
