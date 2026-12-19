@@ -48,6 +48,7 @@ import ForecastPrecipTile from './ForecastPrecipTile';
 import { fetchSnowfall } from '../api/snowfall';
 import { fetchSnowSoFar } from '../api/snowSoFar';
 import { fetchRadarNow } from '../api/radarNow';
+import { currentSummaryPath, hourlyStationId, nowStationLabel, type NowStation } from '../utils/locationSelection';
 import type { RadarNow } from '../utils/nowConditions';
 import { pastSnowCard, todaySnowCard, type SnowSoFar } from '../utils/snowSoFar';
 import { addDays, localDate, type SnowfallResponse } from '../utils/snowfall';
@@ -149,6 +150,7 @@ interface StationSummary {
   vs_yesterday: Comparison | null;
   vs_normal: Comparison | null;
   data_freshness_minutes: number | null;
+  now_station?: NowStation | null;   // set when the server used ?now_station=
   generated_at: string;
   sun_times: SunTimes | null;
   daily_history?: DailyHistoryPoint[];  // Optional with ?
@@ -165,6 +167,8 @@ interface StationSummaryCardProps {
   historicalStationId?: string;
   publishedStationId?: string;
   locationCalendarView?: boolean;
+  // Live ASOS station for Today's hourly data when stationId has none (e.g. a COOP observer).
+  nowStation?: NowStation | null;
 }
 
 interface SunTimes {
@@ -309,7 +313,11 @@ export default function StationSummaryCard({
   historicalStationId,
   publishedStationId,
   locationCalendarView = false,
+  nowStation = null,
 }: StationSummaryCardProps) {
+  // Today's hourly data (hero, last 24 hours, hourly strip, sky, radar and the hourly modals)
+  // comes from hourlyId; daily history, normals, records, snowfall and the forecast from stationId.
+  const hourlyId = hourlyStationId(stationId, nowStation, !!historicalDay);
   const [liveSummary, setSummary] = useState<StationSummary | null>(null);
   const [moistureRows, setMoistureRows] = useState<HourlyMoisture[]>([]);
   const [moistureError, setMoistureError] = useState<string | null>(null);
@@ -424,7 +432,7 @@ useEffect(() => {
     setError(null);
     const recordsDone = loadRecords();
     try {
-      const response = await fetch(`${API_URL}/api/stations/${stationId}/current-summary`);
+      const response = await fetch(`${API_URL}${currentSummaryPath(stationId, hourlyId)}`);
       if (!response.ok) {
         throw new Error(`Failed to fetch summary: ${response.status}`);
       }
@@ -443,7 +451,7 @@ useEffect(() => {
   // Refresh every 5 minutes
   const interval = setInterval(() => fetchSummary(false), 5 * 60 * 1000);
   return () => { active = false; clearInterval(interval); };
-}, [stationId, historicalDay]);
+}, [stationId, hourlyId, historicalDay]);
 
   // Sky on: mount the sky once the card has painted; past days scrub the hero temperature.
   const sky = skyFlag();
@@ -459,17 +467,17 @@ useEffect(() => {
   useEffect(() => {
     if (historicalDay) return;
     let active = true;
-    const loadRadar = () => fetchRadarNow(stationId).then(radar => { if (active) setRadarNow({ stationId, radar }); });
+    const loadRadar = () => fetchRadarNow(hourlyId).then(radar => { if (active) setRadarNow({ stationId: hourlyId, radar }); });
     loadRadar();
     const radarRefresh = setInterval(loadRadar, 2 * 60 * 1000);
-    const load = () => fetchLatestObservation(stationId)
-      .then(obs => { if (active) setLiveObs({ stationId, obs }); })
+    const load = () => fetchLatestObservation(hourlyId)
+      .then(obs => { if (active) setLiveObs({ stationId: hourlyId, obs }); })
       .catch(() => { if (active) setLiveObs(null); });
     load();
     const refresh = setInterval(load, 5 * 60 * 1000);
     const tick = setInterval(() => setNowMs(Date.now()), 60 * 1000);
     return () => { active = false; clearInterval(refresh); clearInterval(tick); clearInterval(radarRefresh); };
-  }, [stationId, historicalDay]);
+  }, [hourlyId, historicalDay]);
 
   // Snowfall (nearby observers + NOAA analysis) for the past day shown, or for yesterday on Today.
   const snowDate = historicalDay ? historicalDay.local_date
@@ -562,6 +570,7 @@ useEffect(() => {
   
   const { current, last_24h } = summary;
   const displayName = stationName || summary.station_name || stationId;
+  const nowLabel = historicalDay ? null : nowStationLabel(summary.now_station);
   const today = summary.daily_history?.find(day => day.day_label === 'Today');
   // Tile values for the shown calendar day (Today: midnight to now).
   const precipText = historicalDay
@@ -573,9 +582,9 @@ useEffect(() => {
   const dayDewPoint = historicalDay ? last_24h.avg_dewpoint_f : todayAverages.dewpointF;  // Hero source: the live NWS observation when it is current, else our latest row.
   // One "now" for Today: the hero, the scrubber's Now hour, the sky and the snowfall card all read
   // this one report (the live NWS one unless our own latest report is newer). Same report, same time.
-  const liveCandidate = !historicalDay && liveObs?.stationId === stationId ? liveObs.obs : null;
+  const liveCandidate = !historicalDay && liveObs?.stationId === hourlyId ? liveObs.obs : null;
   const live = liveCandidate && preferLiveReport(liveCandidate, current, nowMs) ? liveCandidate : null;
-  const radar = radarNow?.stationId === stationId ? radarNow.radar : null;
+  const radar = radarNow?.stationId === hourlyId ? radarNow.radar : null;
   const now = historicalDay ? null : nowConditions(live, current, nowMs, radar,
     instant => formatStationClock(instant, summary.timezone));
   const estimate = live ? estimateNow(live, live.hourly_context, nowMs) : null;
@@ -606,7 +615,7 @@ useEffect(() => {
     const own = stationReport(current, nowMs);
     setMetarModalLabel(own.label ?? undefined);
     setMetarModalData({
-      station_id: stationId,
+      station_id: hourlyId,
       observed_at: own.observedAt != null ? stationLocalIso(own.observedAt, summary.timezone) : current.observed_at,
       metar_raw: current.metar_raw ?? null,
       temp_f: current.temp_f,
@@ -669,6 +678,7 @@ useEffect(() => {
         {/* Header: Station name + time */}
         <div className="summary-header">
           <h2 className="station-name" title={locationCalendarView ? displayName : undefined}>{displayName}</h2>
+          {nowLabel && <div className="now-station-note" style={{ fontSize: '0.8em', opacity: 0.8 }}>{nowLabel}</div>}
         </div>
         
         {/* Current conditions: Temp + Icon side by side */}
@@ -772,7 +782,7 @@ useEffect(() => {
         {historicalDay
           ? <SkyLayer mode="past" stationId={stationId} date={historicalDay.local_date} sunrise={historicalDay.sunrise}
               sunset={historicalDay.sunset} condition={historicalDay.dominant_condition} style={sky.style} onScrub={setScrub} />
-          : <SkyLayer mode="today" stationId={stationId} timezone={summary.timezone} nowMs={nowMs}
+          : <SkyLayer mode="today" stationId={hourlyId} timezone={summary.timezone} nowMs={nowMs}
               live={{ skyCode: heroSky, wxCode: heroWx, condition: heroCondition ?? null, tempF: heroTemp, feelsLikeF: heroFeels,
                 windMph: heroWindMph, windDirDeg: heroWindDir }}
               sunrise={summary.sun_times?.sunrise ?? null} sunset={summary.sun_times?.sunset ?? null}
@@ -877,7 +887,7 @@ useEffect(() => {
       className="hourly-item clickable"
       onClick={() => {
         setMetarModalData({
-          station_id: stationId,
+          station_id: hourlyId,
           observed_at: hour.ts_local,  // Use full timestamp
           metar_raw: hour.metar_raw,
           temp_f: hour.temp_f,
@@ -1330,7 +1340,7 @@ useEffect(() => {
         timezone={historicalDay?.timezone ?? summary.timezone ?? undefined}
         todayHero={todayHero && !historicalDay}
         initialFeelsLike={initialFeelsLike && !historicalDay}
-        stationId={stationId}
+        stationId={hourlyId}
         stationName={displayName}
         darkMode={darkMode}
         isOpen={showHourlyChart}
@@ -1339,7 +1349,7 @@ useEffect(() => {
 
       {/* Condition History Modal */}
       {showConditionHistory && <Suspense fallback={null}><ConditionHistoryModal
-        stationId={stationId}
+        stationId={hourlyId}
         darkMode={darkMode}
         isOpen={showConditionHistory}
         onClose={() => setShowConditionHistory(false)}
@@ -1349,7 +1359,7 @@ useEffect(() => {
 
       {/* METAR Modal */}
     {showMetarModal && <Suspense fallback={null}><MetarModal
-      stationId={stationId}
+      stationId={hourlyId}
       stationName={displayName}
       darkMode={darkMode}
       isOpen={showMetarModal}
@@ -1381,7 +1391,7 @@ useEffect(() => {
     /></Suspense>}
     {/* Hourly Precipitation Modal */}
     {showPrecipModal && <Suspense fallback={null}><HourlyPrecipModal
-      stationId={stationId}
+      stationId={hourlyId}
       stationName={displayName}
       darkMode={darkMode}
       isOpen={showPrecipModal}
@@ -1394,7 +1404,7 @@ useEffect(() => {
     {/* Condition Summary 24H Modal */}
     {showConditionSummary24H && <Suspense fallback={null}><ConditionSummary24HModal
       key={historicalDay ? `${stationId}:${historicalDay.local_date}` : 'live-conditions'}
-      stationId={stationId}
+      stationId={hourlyId}
       stationName={displayName}
       darkMode={darkMode}
       isOpen={showConditionSummary24H}   // <-- Change this
@@ -1405,7 +1415,7 @@ useEffect(() => {
 
     {/* Sunshine Modal */}
     {showSunshineModal && <Suspense fallback={null}><SunshineModal
-      stationId={stationId}
+      stationId={hourlyId}
       stationName={displayName}
       darkMode={darkMode}
       isOpen={showSunshineModal}
@@ -1425,7 +1435,7 @@ useEffect(() => {
 
     {/* Cloud Cover Modal */}
     {showCloudCoverModal && <Suspense fallback={null}><CloudCoverModal
-      stationId={stationId}
+      stationId={hourlyId}
       stationName={displayName}
       darkMode={darkMode}
       isOpen={showCloudCoverModal}
@@ -1440,7 +1450,7 @@ useEffect(() => {
 
     {/* Wind Modal */}
   {showWindModal && <Suspense fallback={null}><WindModal
-  stationId={stationId}
+  stationId={hourlyId}
   stationName={displayName}
   darkMode={darkMode}
   isOpen={showWindModal}
@@ -1453,7 +1463,7 @@ useEffect(() => {
 
 {/* Humidity Modal */}
 {showHumidityModal && <Suspense fallback={null}><HumidityModal
-  stationId={stationId}
+  stationId={hourlyId}
   stationName={displayName}
   darkMode={darkMode}
   isOpen={showHumidityModal}
@@ -1466,7 +1476,7 @@ useEffect(() => {
 
 {/* Dew Point Modal */}
 {showDewPointModal && <Suspense fallback={null}><DewPointModal
-  stationId={stationId}
+  stationId={hourlyId}
   stationName={displayName}
   darkMode={darkMode}
   isOpen={showDewPointModal}
