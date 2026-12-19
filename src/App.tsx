@@ -1,6 +1,6 @@
 // src/App.tsx
 import { lazy, Suspense, useEffect, useState } from 'react';
-import type { SelectedLocation } from './utils/locationSelection';
+import type { NowStation, SelectedLocation } from './utils/locationSelection';
 import StationSearch from './components/StationSearch';
 import { API_URL } from './config';
 import './App.css';
@@ -39,6 +39,7 @@ import { MessageCircle } from 'lucide-react';  // Add MessageCircle to your luci
 
 interface Station {
   selected_location?: SelectedLocation | null;
+  now_station?: NowStation | null;
   station_id: string;
   name: string;
   state: string;
@@ -572,6 +573,7 @@ const handleDateRangeChange = (range: string) => {
               <StationSummaryCard
                 stationId={selectedStation.station_id}
                 stationName={selectedStation.name}
+                nowStation={selectedStation.now_station}
                 darkMode={darkMode}
               />
 

@@ -1,4 +1,4 @@
-import { selectSearchResult, type SelectedLocation } from '../utils/locationSelection';
+import { selectSearchResult, type NowStation, type SelectedLocation } from '../utils/locationSelection';
 // src/components/StationSearch.tsx
 import { useState, useEffect } from 'react';
 import './StationSearch.css';
@@ -6,6 +6,7 @@ import { API_URL } from '../config';
 
 interface Station {
   selected_location?: SelectedLocation | null;
+  now_station?: NowStation | null;
   station_id: string;
   name: string;
   state: string;
@@ -16,6 +17,7 @@ interface Station {
 // New interface matching the API response
 interface SearchResult {
   selected_location?: SelectedLocation | null;
+  now_station?: NowStation | null;
   result_type: 'city' | 'zipcode' | 'station';
   display_name: string;
   station_id: string;
