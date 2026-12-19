@@ -4,6 +4,7 @@
 
 import { comfortLevel } from '../utils/comfort.ts';
 import { hourPrecipText, rateStrength } from '../utils/forecastPrecip.ts';
+import { anchoredTemp, anchorOffset } from '../utils/todayRange.ts';
 
 export type SkyStyle = 'soft' | 'papercut';
 
@@ -493,10 +494,27 @@ export function hourSummaries(rows: Row[], mode: 'past' | 'forecast'): HourSumma
   }).sort((a, b) => a.hour - b.hour);
 }
 
+// Today's forecast rows after the current hour, shifted toward the live report (utils/todayRange):
+// temperature by (live - forecast now), feels-like by its own offset when both are known.
+export function anchorForecastRows(rows: Row[], nowHour: number, nowTemp: number | null, nowFeels: number | null): Row[] {
+  const points = (key: 'temp_f' | 'feels_like_f') => rows.map(r => ({ hour: num(r.local_hour) ?? -1, temp: num(r[key]) }));
+  const tempOffset = anchorOffset(points('temp_f'), nowHour, nowTemp);
+  const feelsOffset = nowFeels != null && rows.some(r => num(r.feels_like_f) != null)
+    ? anchorOffset(points('feels_like_f'), nowHour, nowFeels) : tempOffset;
+  return rows.map(row => {
+    const hour = num(row.local_hour);
+    if (hour == null || hour <= nowHour) return row;
+    const ahead = hour - nowHour;
+    return { ...row, temp_f: anchoredTemp(num(row.temp_f), tempOffset, ahead),
+      feels_like_f: anchoredTemp(num(row.feels_like_f), feelsOffset, ahead) };
+  });
+}
+
 // Today: observed hours before the current hour, the live value for the current hour,
-// and the NWS forecast after it.
-export function todayTimeline(observed: Row[], forecast: Row[], nowMinutes: number, now: SkyHour, nowSummary: Omit<HourSummary, 'hour' | 'kind'>) {
+// and the NWS forecast after it (anchored to the live value).
+export function todayTimeline(observed: Row[], rawForecast: Row[], nowMinutes: number, now: SkyHour, nowSummary: Omit<HourSummary, 'hour' | 'kind'>) {
   const nowHour = Math.floor(nowMinutes / 60);
+  const forecast = anchorForecastRows(rawForecast, nowHour, nowSummary.tempF, nowSummary.feelsLikeF);
   const obsHours = observedHours(observed).filter(h => Math.floor(h.minutes / 60) < nowHour);
   const fcHours = forecastSkyHours(forecast).filter(h => Math.floor(h.minutes / 60) > nowHour);
   const summaries = [

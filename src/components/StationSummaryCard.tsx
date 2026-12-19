@@ -51,6 +51,7 @@ import { fetchRadarNow } from '../api/radarNow';
 import type { RadarNow } from '../utils/nowConditions';
 import { pastSnowCard, todaySnowCard, type SnowSoFar } from '../utils/snowSoFar';
 import { addDays, localDate, type SnowfallResponse } from '../utils/snowfall';
+import { anchorForecast, stationHour, todayHighLow, windText, type HourTemp } from '../utils/todayRange';
 // The animated sky (default; ?sky=0 turns it off) loads after the cards have painted.
 const SkyLayer = lazy(() => import('../sky/SkyLayer'));
 // Detail modals (and their charts) load on first open, keeping them out of the Today bundle.
@@ -493,6 +494,23 @@ useEffect(() => {
   // Today: snow so far (estimated, computed on read), and yesterday's estimate until its measured value is in.
   const todayDate = !historicalDay && summary?.timezone ? localDate(summary.timezone) : null;
   const [soFarToday, setSoFarToday] = useState<SnowSoFar | null>(null);
+  // Today's NWS grid hours, for H/L over the rest of the day (shared cache with the sky and tiles).
+  const [todayForecast, setTodayForecast] = useState<{ key: string; points: HourTemp[] } | null>(null);
+  const nowHourLocal = summary?.timezone ? stationHour(nowMs, summary.timezone) : null;
+  useEffect(() => {
+    if (!todayDate || !stationId) return;
+    let active = true;
+    const key = `${stationId}|${todayDate}`;
+    getForecastDetail(stationId, todayDate)
+      .then(detail => {
+        if (!active) return;
+        const points = detail.rows.filter(r => r.ts_local.slice(0, 10) === todayDate)
+          .map(r => ({ hour: Number(r.ts_local.slice(11, 13)), temp: r.tmpf }));
+        setTodayForecast({ key, points });
+      })
+      .catch(() => { if (active) setTodayForecast(null); });
+    return () => { active = false; };
+  }, [stationId, todayDate, nowHourLocal]);
   const [soFarYesterday, setSoFarYesterday] = useState<SnowSoFar | null>(null);
   useEffect(() => {
     if (!todayDate || !stationId) return;
@@ -564,6 +582,10 @@ useEffect(() => {
   const heroTemp = estimate ? estimate.temp_f : current.temp_f;
   const heroFeels = estimate ? estimate.feels_like_f : current.feels_like_f;
   const heroTempText = heroTemp != null ? `${Math.round(heroTemp)}°` : '--';
+  // H/L agree with every hour on the card: observed so far, the live now, the anchored forecast after.
+  const forecastPoints = todayForecast && todayForecast.key === `${stationId}|${todayDate}` ? todayForecast.points : [];
+  const todayRange = todayHighLow(today?.high_f, today?.low_f, heroTemp,
+    nowHourLocal != null ? anchorForecast(forecastPoints, nowHourLocal, heroTemp) : []);
   const heroSky = now ? now.skyCode : current.sky_code;
   const heroWx = now ? now.wxCode : current.wx_code;
   const heroCondition = now ? now.label : current.condition;
@@ -673,9 +695,11 @@ useEffect(() => {
         {sky.on && scrub ? <div className="sky-scrub-time">{scrub.caption}</div>
           : historicalDay ? <div className="sky-scrub-time">Day high</div> : null}
         {!historicalDay && <div className="feels-like" data-observed-extrema
-          style={{ marginTop: 0, whiteSpace: 'pre' }}>
-          H: {today?.high_f != null ? `${Math.round(today.high_f)}°` : '--'}{'  '}
-          L: {today?.low_f != null ? `${Math.round(today.low_f)}°` : '--'}
+          style={{ marginTop: 0, whiteSpace: 'pre' }}
+          title={todayRange.highFromForecast || todayRange.lowFromForecast
+            ? "Today's high and low: observed so far and the forecast for the rest of the day" : "Today's high and low so far"}>
+          H: {todayRange.high != null ? `${Math.round(todayRange.high)}°` : '--'}{'  '}
+          L: {todayRange.low != null ? `${Math.round(todayRange.low)}°` : '--'}
         </div>}
         {historicalDay ? <>
           <div className="feels-like" data-observed-extrema style={{ marginTop: 0, whiteSpace: 'pre' }}>
@@ -721,10 +745,10 @@ useEffect(() => {
               <Wind size={14} className="wind-icon" />
               <span className="wind-speed">
                 {hourHero
-                  ? `${hourHero.windMph != null ? Math.round(hourHero.windMph) : '--'} mph${hourHero.windDir ? ` ${hourHero.windDir}` : ''}`
+                  ? windText(hourHero.windMph, hourHero.windDir)
                   : historicalDay
-                    ? historicalDay.avg_wind_mph !== null ? `${Math.round(historicalDay.avg_wind_mph)} mph` : '-- mph'
-                    : heroWindMph != null ? `${Math.round(heroWindMph)} mph` : '-- mph'}
+                    ? windText(historicalDay.avg_wind_mph)
+                    : windText(heroWindMph)}
               </span>
               {historicalDay && !hourHero && <span>AVG</span>}
             </div>
@@ -779,7 +803,8 @@ useEffect(() => {
               title={historicalDay ? 'Average wind for the day. Tap for details.' : 'Average wind since midnight. Tap for details.'}>
               <Wind size={18} className="stat-icon" style={{ color: '#0891b2' }} />
               <span className="stat-value">
-                {dayWindMph != null
+                {dayWindMph != null && Math.round(dayWindMph) <= 0 ? 'Calm'
+                  : dayWindMph != null
                   ? <>{Math.round(dayWindMph)}<span style={{ fontSize: '0.7em', marginLeft: '1px' }}>mph</span></>
                   : '--'}
               </span>
@@ -1075,7 +1100,8 @@ useEffect(() => {
       </div>
       
       <div className="wind-speed-main">
-        {current.wind_mph !== null ? (
+        {current.wind_mph !== null && Math.round(current.wind_mph) <= 0 ? 'Calm'
+          : current.wind_mph !== null ? (
           <>
             {Math.round(current.wind_mph)}
             <span className="wind-unit">mph</span>
