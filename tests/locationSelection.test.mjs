@@ -27,3 +27,33 @@ test('older server without location coordinates preserves label without inventin
   assert.equal(selected.selected_location.label,'Ann Arbor, MI');
   assert.equal(selected.selected_location.lat,null);
 });
+
+import { currentSummaryPath, hourlyStationId, nowStationLabel } from '../src/utils/locationSelection.ts';
+
+const kdkb = { station_id: 'KDKB', name: 'DE KALB TAYLOR MUNICIPAL AP', distance_mi: 3.5 };
+
+test('city/ZIP now station travels with the selection; an explicit station has none', () => {
+  const dekalb = { ...result, station_id: 'USC00112223', station_name: 'DEKALB', now_station: kdkb };
+  assert.deepEqual(selectSearchResult(dekalb).now_station, kdkb);
+  assert.equal(selectSearchResult(dekalb).station_id, 'USC00112223');
+  assert.equal(selectSearchResult({ ...dekalb, result_type: 'station' }).now_station, null);
+  assert.equal(selectSearchResult(result).now_station, null);           // older server: no field
+});
+
+test('Today reads hourly data from the now station; past days and plain stations do not', () => {
+  assert.equal(hourlyStationId('USC00112223', kdkb, false), 'KDKB');
+  assert.equal(hourlyStationId('USC00112223', kdkb, true), 'USC00112223');
+  assert.equal(hourlyStationId('KARB', null, false), 'KARB');
+  assert.equal(hourlyStationId('KARB', undefined, false), 'KARB');
+});
+
+test('current-summary asks for the now station only when it differs', () => {
+  assert.equal(currentSummaryPath('USC00112223', 'KDKB'), '/api/stations/USC00112223/current-summary?now_station=KDKB');
+  assert.equal(currentSummaryPath('KARB', 'KARB'), '/api/stations/KARB/current-summary');
+});
+
+test('now station label', () => {
+  assert.equal(nowStationLabel(kdkb), 'Now: De Kalb Taylor Municipal AP (KDKB) · 3.5 mi');
+  assert.equal(nowStationLabel({ station_id: 'KDKB', name: null, distance_mi: null }), 'Now: KDKB');
+  assert.equal(nowStationLabel(null), null);
+});
