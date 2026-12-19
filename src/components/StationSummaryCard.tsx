@@ -16,7 +16,8 @@ import type { ForecastDetail } from '../utils/forecastRows';
 import { estLabel } from '../utils/estimated';
 import { heroWind, type LatestObservation } from '../utils/forecast';
 import { estimateNow, heroFooter } from '../utils/currentEstimate';
-import { nowConditions, preferLiveReport, stationLocalIso, stationReport } from '../utils/nowConditions';
+import { nowConditions, preferLiveReport, skyLabel, stationLocalIso, stationReport } from '../utils/nowConditions';
+import { gridCoverAt, metarSkySensorLimited, SKY_ANALYSIS_NOTE, withAllLevelSky } from '../utils/allLevelSky';
 import { formatStationClock, metarObservedAt } from '../utils/metarTime';
 import StationDayNavigation from './StationDayNavigation';
 import { calendarDayAverages } from '../utils/dayTiles';
@@ -394,6 +395,7 @@ export default function StationSummaryCard({
   const [metarModalData, setMetarModalData] = useState<any>(null);
   const [metarModalIsDay, setMetarModalIsDay] = useState<boolean>(true);
   const [metarModalLabel, setMetarModalLabel] = useState<string | undefined>(undefined);
+  const [metarModalSkyNote, setMetarModalSkyNote] = useState<string | null>(null);
 
   // After the data loads, scroll to the right
 useEffect(() => {
@@ -585,8 +587,11 @@ useEffect(() => {
   const liveCandidate = !historicalDay && liveObs?.stationId === hourlyId ? liveObs.obs : null;
   const live = liveCandidate && preferLiveReport(liveCandidate, current, nowMs) ? liveCandidate : null;
   const radar = radarNow?.stationId === hourlyId ? radarNow.radar : null;
+  // NWS grid sky cover (all levels) for the current hour, from the live observation's context: an
+  // ASOS report's CLR/FEW/SCT can miss cloud above the ceilometer's 12,000 ft (allLevelSky.ts).
+  const gridSkyPct = liveCandidate ? gridCoverAt(liveCandidate.hourly_context, nowMs) : null;
   const now = historicalDay ? null : nowConditions(live, current, nowMs, radar,
-    instant => formatStationClock(instant, summary.timezone));
+    instant => formatStationClock(instant, summary.timezone), gridSkyPct);
   const estimate = live ? estimateNow(live, live.hourly_context, nowMs) : null;
   const heroTemp = estimate ? estimate.temp_f : current.temp_f;
   const heroFeels = estimate ? estimate.feels_like_f : current.feels_like_f;
@@ -612,8 +617,10 @@ useEffect(() => {
   const openCurrentMetar = () => {
     // Our latest report as one observation: codes, label and time from its own METAR (the row's
     // hour-combined codes can describe an earlier special), matching the hero when it is the same report.
-    const own = stationReport(current, nowMs);
+    // Its sky with the same all-level analysis as the hero (noted in the modal when it applies).
+    const own = withAllLevelSky(stationReport(current, nowMs), metarSkySensorLimited(current.metar_raw), gridSkyPct, skyLabel);
     setMetarModalLabel(own.label ?? undefined);
+    setMetarModalSkyNote(own.skyAnalysis ? SKY_ANALYSIS_NOTE : null);
     setMetarModalData({
       station_id: hourlyId,
       observed_at: own.observedAt != null ? stationLocalIso(own.observedAt, summary.timezone) : current.observed_at,
@@ -904,6 +911,7 @@ useEffect(() => {
           precip_in: hour.precip_in,
         });
         setMetarModalLabel(undefined);
+        setMetarModalSkyNote(null);
           setMetarModalIsDay(
           isHourDaytime(hour.hour, summary.sun_times?.sunrise ?? null, summary.sun_times?.sunset ?? null)
         );
@@ -1370,6 +1378,7 @@ useEffect(() => {
       isDay={metarModalIsDay}
       conditionLabel={metarModalLabel}
       radarNote={historicalDay ? null : now?.radar.text ?? null}
+      skyNote={historicalDay ? null : metarModalSkyNote}
       initialData={metarModalData}  // <-- USE THE STATE HERE
       // initialData={{
       //   station_id: stationId,
