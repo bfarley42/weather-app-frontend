@@ -119,7 +119,7 @@ export default function InteractiveStationMap({
   const [zoomLevel, setZoomLevel] = useState(initialZoom);
   const lastFetchRef = useRef<string>('');
   const [userLocation, setUserLocation] = useState<[number, number] | null>(null);
-  const [_locationLoading, setLocationLoading] = useState(true);
+  const [, setLocationLoading] = useState(true);
 
   // Update map style when darkMode changes
   useEffect(() => {
@@ -228,7 +228,7 @@ useEffect(() => {
           ...data
         }));
       }
-    } catch (error) {
+    } catch {
       // Silent fail - station just won't have temp displayed
     }
   }, [startDate, endDate, metric]);
