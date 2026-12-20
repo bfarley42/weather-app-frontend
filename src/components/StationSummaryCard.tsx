@@ -17,7 +17,7 @@ import { estLabel } from '../utils/estimated';
 import { heroWind, type LatestObservation } from '../utils/forecast';
 import { estimateNow, heroFooter } from '../utils/currentEstimate';
 import { nowConditions, preferLiveReport, skyLabel, stationLocalIso, stationReport } from '../utils/nowConditions';
-import { gridCoverAt, metarSkySensorLimited, SKY_ANALYSIS_NOTE, withAllLevelSky } from '../utils/allLevelSky';
+import { gridCoverAt, metarSkySensorLimited, SKY_ANALYSIS_NOTE, skyNoteFor, withAllLevelSky } from '../utils/allLevelSky';
 import { formatStationClock, metarObservedAt } from '../utils/metarTime';
 import StationDayNavigation from './StationDayNavigation';
 import { calendarDayAverages } from '../utils/dayTiles';
@@ -132,7 +132,8 @@ interface HourlyDataPoint {
   metar_raw: string | null;  // NEW
   feels_like_f?: number | null;
   estimated?: boolean;       // a single missing hour filled from its neighbours (backend)
-  // 'nws_grid': the hour's sky is the NWS all-level analysis (backend api/hour_rows.py).
+  // 'nws_grid' / 'era5': the hour's sky was raised to the NWS all-level analysis or ERA5 reanalysis
+  // (backend api/hour_rows.py).
   sky_source?: string | null;
 }
 
@@ -920,7 +921,7 @@ useEffect(() => {
           precip_in: hour.precip_in,
         });
         setMetarModalLabel(undefined);
-        setMetarModalSkyNote(hour.sky_source === 'nws_grid' ? SKY_ANALYSIS_NOTE : null);
+        setMetarModalSkyNote(skyNoteFor(hour.sky_source));
           setMetarModalIsDay(
           isHourDaytime(hour.hour, summary.sun_times?.sunrise ?? null, summary.sun_times?.sunset ?? null)
         );
