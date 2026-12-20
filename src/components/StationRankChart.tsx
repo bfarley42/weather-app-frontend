@@ -76,8 +76,8 @@ const formatPopulation = (pop: number | null): string => {
 
 export default function StationRankChart({ darkMode = false }: StationRankChartProps) {
   const [data, setData] = useState<StationMetrics[]>([]);
-  const [_loading, setLoading] = useState(true);
-  const [_error, setError] = useState<string | null>(null);
+  const [, setLoading] = useState(true);
+  const [, setError] = useState<string | null>(null);
   
   // Metric selection
   // const [metric, setMetric] = useState<'temp_trend_per_decade' | 'precip_trend_per_decade'>('temp_trend_per_decade');

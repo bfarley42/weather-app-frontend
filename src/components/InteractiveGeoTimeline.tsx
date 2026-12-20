@@ -60,7 +60,7 @@ export default function InteractiveGeoTimeline({
   const [currentDateIndex, setCurrentDateIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768);
-  const [_chartInstance, setChartInstance] = useState<any>(null);
+  const [, setChartInstance] = useState<any>(null);
 
   // Storage key for saved positions
   const STORAGE_KEY = `geo-timeline-positions-${region}`;

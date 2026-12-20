@@ -46,6 +46,7 @@ import type { ScrubSample } from '../sky/SkyLayer';
 import { FeelsLikeMeter } from './FeelsLike';
 import SnowfallTile from './SnowfallTile';
 import ForecastPrecipTile from './ForecastPrecipTile';
+import ForecastVsMeasuredTile from './ForecastVsMeasuredTile';
 import { fetchSnowfall } from '../api/snowfall';
 import { fetchSnowSoFar } from '../api/snowSoFar';
 import { fetchRadarNow } from '../api/radarNow';
@@ -842,6 +843,12 @@ useEffect(() => {
       {/* Today: snow or rain still expected today (NWS); loads after paint, hidden when nothing meaningful. */}
       {!historicalDay && stationId && summary?.timezone && <ForecastPrecipTile stationId={stationId}
         date={localDate(summary.timezone)} darkMode={darkMode} onOpen={openTodayAmounts} />}
+
+      {/* Past days: the NWS forecast captured for the day against what was measured (hidden until captured). */}
+      {historicalDay && stationId && <ForecastVsMeasuredTile stationId={stationId} date={historicalDay.local_date}
+        measured={{ high_f: historicalDay.high_f, low_f: historicalDay.low_f, precip_in: historicalDay.precip_in,
+          snow_in: snowDay ? snowDay.snowfall_in ?? (snowDay.trace ? 0 : null) : null }}
+        preliminary={!!historicalDay.is_preliminary} darkMode={darkMode} />}
 
       {/* NWS 7-day forecast (Today only) */}
       {!historicalDay && <ForecastCard stationId={stationId} darkMode={darkMode} />}

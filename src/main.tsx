@@ -12,3 +12,11 @@ createRoot(document.getElementById('root')!).render(
     {devSky && DevSky ? <Suspense fallback={null}><DevSky /></Suspense> : <App />}
   </StrictMode>,
 )
+
+// Installable app: the service worker only provides the offline page (production builds,
+// secure origins). Registration failures are ignored.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {})
+  })
+}

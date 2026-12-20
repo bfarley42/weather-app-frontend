@@ -120,11 +120,11 @@ export default function EnhancedWeatherChart({
   endDate,
   onDateRangeChange
 }: EnhancedWeatherChartProps) {
-  const [showHighTemp, _setShowHighTemp] = useState(true);
-  const [showLowTemp, _setShowLowTemp] = useState(true);
-  const [showNormals, _setShowNormals] = useState(true);
+  const [showHighTemp] = useState(true);
+  const [showLowTemp] = useState(true);
+  const [showNormals] = useState(true);
   const [normals, setNormals] = useState<ClimateNormal[]>([]);
-  const [_isLoadingNormals, setIsLoadingNormals] = useState(false);
+  const [, setIsLoadingNormals] = useState(false);
   const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768);
 
   const [showSnow, setShowSnow] = useState(false);  // ADD THIS - default to precip

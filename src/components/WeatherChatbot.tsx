@@ -123,7 +123,7 @@ export default function WeatherChatbot({ apiBaseUrl = '', darkMode = true }: Wea
 
       // Replace loading message with actual response
       setMessages((prev) => [...prev.slice(0, -1), assistantMessage]);
-    } catch (error) {
+    } catch {
       const errorMessage: Message = {
         id: generateId(),
         role: 'assistant',

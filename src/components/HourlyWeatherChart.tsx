@@ -855,7 +855,7 @@ markPoint: lastFeelsLike ? {
 ...(showWindOrPrecip === 'wind' && showWindGusts ? [{
   name: 'Wind Gusts',
   type: 'scatter',
-  data: windGusts.map((gust, _index) => gust > 0 ? gust : null),  // Filter out zeros
+  data: windGusts.map((gust) => gust > 0 ? gust : null),  // Filter out zeros
   symbolSize: isMobile ? 8 : 10,
   symbol: 'diamond',
   itemStyle: {
