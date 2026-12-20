@@ -38,6 +38,8 @@ export interface HistoricalDay {
   timezone: string;
   local_date: string;
   has_observations: boolean;
+  /** True until the day's late reports are in. */
+  is_preliminary?: boolean;
   high_f: number | null;
   low_f: number | null;
   precip_in: number | null;
