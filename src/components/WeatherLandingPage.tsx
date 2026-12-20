@@ -294,7 +294,8 @@ const WeatherLandingPage: React.FC<WeatherLandingPageProps> = ({
 
         {/* Footer */}
         <div className="landing-footer">
-          <p>Data from NOAA, ACIS, and Iowa Environmental Mesonet</p>
+          <p>Data from NOAA, ACIS, Iowa Environmental Mesonet, and Copernicus (ERA5)</p>
+          <p>Contains modified Copernicus Climate Change Service information</p>
         </div>
       </div>
     </div>

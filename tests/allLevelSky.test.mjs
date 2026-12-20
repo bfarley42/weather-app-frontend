@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { allLevelSky, coverCode, gridCoverAt, metarSkySensorLimited, SKY_ANALYSIS_NOTE, withAllLevelSky } from '../src/utils/allLevelSky.ts';
+import { allLevelSky, coverCode, ERA5_SKY_NOTE, gridCoverAt, metarSkySensorLimited, SKY_ANALYSIS_NOTE, skyNoteFor, withAllLevelSky } from '../src/utils/allLevelSky.ts';
 import { nowConditions, skyLabel } from '../src/utils/nowConditions.ts';
 import { parseLatestObservation } from '../src/utils/forecast.ts';
 
@@ -114,4 +114,11 @@ test('the observation parser keeps auto and grid sky cover, tolerating older bac
   assert.equal(older.hourly_context[0].sky_cover_pct, null);
   const odd = parseLatestObservation({ ...base, sky_sensor_limited: 'yes', hourly_context: [{ time: context[0].time, temp_f: 30, apparent_f: 22, sky_cover_pct: 'x' }] });
   assert.deepEqual([odd.sky_sensor_limited, odd.hourly_context[0].sky_cover_pct], [null, null]);
+});
+
+test('skyNoteFor names the source that raised the sky', () => {
+  assert.equal(skyNoteFor('era5'), ERA5_SKY_NOTE);
+  assert.equal(skyNoteFor('nws_grid'), SKY_ANALYSIS_NOTE);
+  assert.equal(skyNoteFor(null), null);
+  assert.equal(skyNoteFor(undefined), null);
 });

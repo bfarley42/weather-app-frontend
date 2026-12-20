@@ -8,6 +8,12 @@
 // Pure functions; tested in tests/allLevelSky.test.mjs.
 
 export const SKY_ANALYSIS_NOTE = 'Sky: NWS analysis — station sensor sees only below 12,000 ft';
+export const ERA5_SKY_NOTE = 'Sky: ERA5 reanalysis (Copernicus) — station sensor sees only below 12,000 ft';
+
+/** Note for an hour whose sky the backend raised (sky_source 'nws_grid' or 'era5'); null when it wasn't. */
+export function skyNoteFor(source: string | null | undefined): string | null {
+  return source === 'era5' ? ERA5_SKY_NOTE : source === 'nws_grid' ? SKY_ANALYSIS_NOTE : null;
+}
 
 const RANK: Record<string, number> = { CLR: 0, FEW: 1, SCT: 2, BKN: 3, OVC: 4 };
 const BLENDABLE = new Set(['CLR', 'FEW', 'SCT']);
