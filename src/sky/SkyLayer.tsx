@@ -3,7 +3,7 @@
 //   past:     the day replays itself from hourly observations
 //   today:    observations before now, the live value now, the NWS forecast after
 //   forecast: NWS grid hours, faded to read as a forecast
-// The hero follows the scrubbed hour (onScrub); play runs 8 AM -> midnight.
+// The hero follows the scrubbed hour (onScrub); play starts at Now today and 8 AM otherwise.
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { Settings2 } from 'lucide-react';
@@ -12,7 +12,7 @@ import { API_URL } from '../config';
 import {
   buildTimeline, clockLabel, compass, conditionWeather, DAY_END, defaultMinutes, displayLabel, forecastSkyHours,
   hourAt, hourCaption, hourSummaries, isDaytime, moonState, moonTrack, observedHours, parseClock,
-  parseWxCodes, PLAY_START, ribbonGradient, scrubValues, RIBBON_MODES, sunTimes, type RibbonMode, SKY_CODE_COVER, todayTimeline, trackPos, weatherAt,
+  parseWxCodes, playbackStart, ribbonGradient, scrubValues, RIBBON_MODES, sunTimes, type RibbonMode, SKY_CODE_COVER, todayTimeline, trackPos, weatherAt,
   type HourKind, type HourSummary, type MoonTrack, type Row, type SkyHour, type SkyStyle,
 } from './scene';
 import { setMotionPref, setRibbonPref, useSkyPrefs } from './prefs';
@@ -208,7 +208,7 @@ function DaySky(props: TodayProps | DayProps) {
   // whole day) until the thumb is dragged or Play starts. The sky still shows the day's look.
   const overview = mode !== 'today' && chosen?.key !== dayKey;
   const [playing, setPlaying] = useState(false);
-  const resumable = useRef(false);      // paused mid-play: Play continues instead of restarting at 8 AM
+  const resumable = useRef(false);      // paused mid-play: Play continues from the paused position
 
   const sunrise = parseClock(props.sunrise ?? data?.sunrise ?? skyDay?.sunrise ?? null);
   const sunset = parseClock(props.sunset ?? data?.sunset ?? skyDay?.sunset ?? null);
@@ -244,7 +244,7 @@ function DaySky(props: TodayProps | DayProps) {
   useEffect(() => { onScrub(sample); }, [sample, onScrub]);
   useEffect(() => () => onScrub(null), [onScrub]);
 
-  // Play: 8 AM -> midnight in about 20 seconds.
+  // Play: 48 timeline minutes per second until midnight.
   const position = useRef(at);
   useEffect(() => { position.current = at; }, [at]);
   useEffect(() => {
@@ -264,7 +264,11 @@ function DaySky(props: TodayProps | DayProps) {
 
   const togglePlay = () => {
     if (playing) { resumable.current = true; setPlaying(false); return; }
-    if (!resumable.current || at >= DAY_END) { position.current = PLAY_START; setChosen({ key: dayKey, minutes: PLAY_START }); }
+    if (!resumable.current || at >= DAY_END) {
+      const minutes = playbackStart(nowMinutes);
+      position.current = minutes;
+      setChosen({ key: dayKey, minutes });
+    }
     resumable.current = false;
     setPlaying(true);
   };
@@ -276,7 +280,7 @@ function DaySky(props: TodayProps | DayProps) {
     {ready ? <div className="sky-scrubber" role="group"
       aria-label={mode === 'past' ? 'Replay the day' : mode === 'forecast' ? 'Forecast through the day' : 'Today, observed and forecast'}>
       <div className="sky-scrubber-buttons">
-        <button type="button" className="sky-play" aria-label={playing ? 'Pause' : 'Play from 8 AM'} onClick={togglePlay}>
+        <button type="button" className="sky-play" aria-label={playing ? 'Pause' : nowMinutes != null ? 'Play from Now' : 'Play from 8 AM'} onClick={togglePlay}>
           {playing ? '❚❚' : '▶'}
         </button>
         <SkySettings />

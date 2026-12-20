@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   displayLabel, hourAt, hourLine, hourSummaries, isDaytime, moonPhase, moonPosition, moonState, moonTrack, phaseName,
-  ribbonColor, ribbonGradient, RIBBON_UNKNOWN, feelsLike, todayTimeline, hourCaption, compass, trackPos, DAY_END, PLAY_START, feelsColor, daylightColor, daylightGradient, DAYLIGHT_NIGHT, DAYLIGHT_TWILIGHT, DAYLIGHT_DAY, sunTimes, sunLevel, RIBBON_MODES, CARD_GLASS, contrast, VEIL_FLOOR, veilBackground, conditionWeather,
+  ribbonColor, ribbonGradient, RIBBON_UNKNOWN, feelsLike, todayTimeline, hourCaption, compass, trackPos, DAY_END, PLAY_START, playbackStart, feelsColor, daylightColor, daylightGradient, DAYLIGHT_NIGHT, DAYLIGHT_TWILIGHT, DAYLIGHT_DAY, sunTimes, sunLevel, RIBBON_MODES, CARD_GLASS, contrast, VEIL_FLOOR, veilBackground, conditionWeather,
 } from '../src/sky/scene.ts';
 import { comfortLevel } from '../src/utils/comfort.ts';
 
@@ -161,6 +161,16 @@ test('hourAt picks the bucket the scrubbed time falls in', () => {
   assert.equal(hourAt(hours, 10 * 60), null, 'a missing hour');
   assert.equal(hourAt([{ hour: 23 }], DAY_END).hour, 23, 'midnight at the end is the 11 PM hour');
   assert.equal(PLAY_START, 8 * 60);
+});
+
+test('fresh playback uses the exact Now marker on Today, including midnight', () => {
+  for (const minute of [0, 6 * 60 + 15, 14 * 60 + 37, DAY_END - 1]) {
+    assert.equal(playbackStart(minute), minute);
+  }
+});
+
+test('past and forecast timelines have no Now marker and start at 8 AM', () => {
+  assert.equal(playbackStart(null), 8 * 60);
 });
 
 test('the hour line reads in plain language, with night wording after sunset', () => {

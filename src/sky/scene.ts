@@ -426,7 +426,11 @@ export function moonState(track: MoonTrack | null | undefined, minutes: number):
 // ---------------------------------------------------------------------------
 
 export const DAY_END = 24 * 60;
-export const PLAY_START = WINDOW_START;     // play runs 8 AM -> midnight
+export const PLAY_START = WINDOW_START;     // past and forecast days start at 8 AM
+
+export function playbackStart(nowMinutes: number | null) {
+  return nowMinutes ?? PLAY_START;
+}
 
 export type HourKind = 'observed' | 'now' | 'forecast';
 
