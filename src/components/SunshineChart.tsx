@@ -3,7 +3,6 @@
  * Hourly sunshine bar chart
  * - Bars colored by sunshine factor (yellow = sunny, gray = cloudy)
  * - Nighttime hours shown with dark background
- * - Vertical divider between yesterday and today
  */
 import { useEffect, useRef, useState } from 'react';
 import ReactECharts from '../utils/ReactECharts';
@@ -30,7 +29,6 @@ interface SunshineChartProps {
     sunrise: string | null;
     sunset: string | null;
   } | null;
-  showTodayOnly?: boolean;
   historicalEstimate?: HistoricalSunshine | null;
   filterDate?: string;
   timezone?: string;
@@ -42,7 +40,6 @@ export default function SunshineChart({
   data,
   darkMode = false,
   sunTimes,
-  showTodayOnly = false,
   historicalEstimate,
   filterDate,
   timezone,
@@ -161,18 +158,6 @@ export default function SunshineChart({
     new Date(a.ts_local).getTime() - new Date(b.ts_local).getTime()
   );
 
-  // Find midnight index for divider
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  
-  let midnightIndex = -1;
-  sortedData.forEach((hour, idx) => {
-    const hourDate = new Date(hour.ts_local);
-    if (hourDate.getHours() === 0 && hourDate.getDate() === today.getDate()) {
-      midnightIndex = idx;
-    }
-  });
-
   // Prepare chart data
   const historicalBuckets = new Map(historicalEstimate?.buckets.map(bucket => [bucket.timestamp, bucket]));
   const chartData = sortedData.map(hour => {
@@ -208,13 +193,6 @@ export default function SunshineChart({
     if (hour === 0) return '12a';
     if (hour === 12) return '12p';
     return hour < 12 ? `${hour}a` : `${hour - 12}p`;
-  };
-
-  // Determine if hour is yesterday or today
-  const isYesterday = (date: Date): boolean => {
-    const hourDay = new Date(date);
-    hourDay.setHours(0, 0, 0, 0);
-    return hourDay.getTime() < today.getTime();
   };
 
   // X-axis labels
@@ -267,7 +245,7 @@ export default function SunshineChart({
         
         const idx = params[0].dataIndex;
         const d = chartData[idx];
-        const dayLabel = filterDate || (isYesterday(d.hour) ? 'Yesterday' : 'Today');
+        const dayLabel = filterDate || 'Today';
         const timeStr = filterDate ? observationClock(d.timestamp, timezone || 'America/New_York').time : d.hour.toLocaleTimeString('en-US', {
           hour: 'numeric', 
           minute: '2-digit',
@@ -363,30 +341,6 @@ export default function SunshineChart({
           label: { show: true, position: 'top', formatter: '8–6', fontSize: 10, color: darkMode ? '#94a3b8' : '#64748b' },
           data: [[{ xAxis: windowRange[0] }, { xAxis: windowRange[1] }]],
         } : undefined,
-        // Mark line for midnight divider (only if showing 24h and midnight exists)
-        markLine: (!filterDate && !showTodayOnly && midnightIndex > 0) ? {
-          silent: true,
-          symbol: 'none',
-          lineStyle: {
-            color: darkMode ? '#64748b' : '#94a3b8',
-            type: 'dashed',
-            width: 2
-          },
-          data: [
-            {
-              xAxis: midnightIndex - 0.5,
-              label: {
-                show: true,
-                position: 'start',
-                formatter: 'Today',
-                fontSize: 11,
-                fontWeight: 'bold',
-                color: darkMode ? '#94a3b8' : '#64748b',
-                padding: [0, 0, 0, 4]
-              }
-            }
-          ]
-        } : undefined
       }
     ],
 
@@ -408,7 +362,7 @@ export default function SunshineChart({
   return (
     <div style={{
       width: '100%',
-      height: isMobile ? '240px' : '280px',
+      height: isMobile ? 'clamp(160px, 90dvh - 350px, 300px)' : 'clamp(260px, 42dvh, 340px)',
       background: darkMode ? '#1e293b' : '#ffffff',
       borderRadius: '12px',
       padding: isMobile ? '8px' : '12px',

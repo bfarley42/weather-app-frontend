@@ -2,13 +2,12 @@
 /**
  * Modal for displaying hourly sunshine breakdown
  * - Bar chart showing sunshine factor per hour
- * - Divider between yesterday and today
- * - Toggle for 24h vs Today only view
  * - Nighttime hours shown in gray
  */
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { formatDayLabel } from '../utils/dayTiles';
+import { formatSunshineHours, sunshineRowsForDate } from '../utils/sunshineDisplay';
 import SunshineChart from './SunshineChart';
 import { API_URL } from '../config';
 import { fetchHistoricalDay, type HistoricalDay } from '../api/historicalDay';
@@ -63,7 +62,6 @@ export default function SunshineModal({
   const [hourlyData, setHourlyData] = useState<HourlyData[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [showTodayOnly, setShowTodayOnly] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [historicalEstimate, setHistoricalEstimate] = useState<HistoricalSunshine | null>(null);
   const [historicalContext, setHistoricalContext] = useState<HistoricalDay | null>(null);
@@ -138,17 +136,7 @@ export default function SunshineModal({
 
   if (!isOpen) return null;
 
-  // Filter data for today only if toggle is on
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  
-  const filteredData = !filterDate && showTodayOnly
-    ? hourlyData.filter(h => {
-        const hourDate = new Date(h.ts_local);
-        hourDate.setHours(0, 0, 0, 0);
-        return hourDate.getTime() === today.getTime();
-      })
-    : hourlyData;
+  const filteredData = sunshineRowsForDate(hourlyData, filterDate ?? windowDate);
 
   // Calculate summary stats
   const calculateSummary = (data: HourlyData[]) => {
@@ -230,7 +218,7 @@ export default function SunshineModal({
 
   // With a window (as the tile), the headline is the tile's value.
   const summary = windowStats ? {
-    sunshineHours: windowStats.sunshineHours == null ? null : Number(windowStats.sunshineHours.toFixed(1)),
+    sunshineHours: windowStats.sunshineHours,
     sunshinePct: windowStats.sunshinePct == null ? null : Math.round(windowStats.sunshinePct),
     daylightHours: (() => {
       const hours = windowStats.daylightHours ?? historicalEstimate?.coveredDaylightHours ?? null;
@@ -271,7 +259,7 @@ export default function SunshineModal({
               <span>⚠️ {error}</span>
               {filterDate && <button onClick={() => setAttempt(value => value + 1)}>Retry</button>}
             </div>
-          ) : hourlyData.length === 0 ? (
+          ) : filteredData.length === 0 ? (
             <div className="sunshine-modal-loading">
               <span>No data available</span>
             </div>
@@ -281,7 +269,7 @@ export default function SunshineModal({
               <div className="sunshine-header">
                 <h2 className="sunshine-title">{stationName}</h2>
                 <div className="sunshine-subtitle">
-                  {filterDate ? `${formatDayLabel(filterDate)} · Sunshine` : showTodayOnly ? "Today's Sunshine" : 'Last 24 Hours Sunshine'}
+                  {filterDate ? `${formatDayLabel(filterDate)} · Sunshine` : "Today's Sunshine"}
                 </div>
               </div>
 
@@ -289,7 +277,7 @@ export default function SunshineModal({
               <div className="sunshine-summary">
                 <div className="sunshine-stat-main">
                   <FaSun className="sunshine-icon" aria-label="Sunshine" />
-                  <span className="sunshine-hours">{summary.sunshineHours ?? '--'}</span>
+                  <span className="sunshine-hours">{formatSunshineHours(windowStats === null ? null : summary.sunshineHours)}</span>
                   <span className="sunshine-hours-label">hrs</span>
                 </div>
                 <div className="sunshine-stat-secondary">
@@ -324,27 +312,12 @@ export default function SunshineModal({
                 data={filteredData}
                 darkMode={darkMode}
                 sunTimes={sunTimes}
-                showTodayOnly={showTodayOnly}
                 historicalEstimate={filterDate ? historicalEstimate : null}
                 filterDate={filterDate}
                 timezone={historicalContext?.timezone}
                 windowDate={windowDate}
                 windowEnd={windowEnd}
               />
-
-              {/* Toggle */}
-              <div className="sunshine-toggle-container">
-                <button
-                  className={`sunshine-toggle-btn ${showTodayOnly ? 'active' : ''}`}
-                  onClick={() => setShowTodayOnly(!showTodayOnly)}
-                  disabled={!!filterDate}
-                >
-                  <span className="toggle-label">{filterDate ? 'Selected day' : 'Today Only'}</span>
-                  <div className={`toggle-switch ${showTodayOnly ? 'on' : ''}`}>
-                    <div className="toggle-knob" />
-                  </div>
-                </button>
-              </div>
 
               {/* Legend */}
               <div className="sunshine-legend">
