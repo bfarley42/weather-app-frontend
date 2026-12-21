@@ -390,89 +390,6 @@
 }
 
 /* ============================================================================
-   Toggle
-   ============================================================================ */
-.wind-toggle-container {
-  display: flex;
-  justify-content: center;
-  margin-top: 16px;
-}
-
-.wind-toggle-btn {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 16px;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.wind-toggle-btn:hover {
-  background: #f8fafc;
-  border-color: #cbd5e1;
-}
-
-.wind-modal-overlay.dark .wind-toggle-btn {
-  background: #1e293b;
-  border-color: #334155;
-}
-
-.wind-modal-overlay.dark .wind-toggle-btn:hover {
-  background: #334155;
-}
-
-.wind-toggle-btn .toggle-label {
-  font-size: 0.9rem;
-  font-weight: 500;
-  color: #475569;
-}
-
-.wind-modal-overlay.dark .wind-toggle-btn .toggle-label {
-  color: #94a3b8;
-}
-
-/* Toggle Switch */
-.wind-toggle-btn .toggle-switch {
-  width: 44px;
-  height: 26px;
-  background: #cbd5e1;
-  border-radius: 13px;
-  position: relative;
-  transition: background 0.2s ease;
-}
-
-.wind-toggle-btn .toggle-switch.on {
-  background: #0891b2;
-}
-
-.wind-modal-overlay.dark .wind-toggle-btn .toggle-switch {
-  background: #475569;
-}
-
-.wind-modal-overlay.dark .wind-toggle-btn .toggle-switch.on {
-  background: #22d3ee;
-}
-
-.wind-toggle-btn .toggle-knob {
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 20px;
-  height: 20px;
-  background: #ffffff;
-  border-radius: 50%;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
-  transition: transform 0.2s ease;
-}
-
-.wind-toggle-btn .toggle-switch.on .toggle-knob {
-  transform: translateX(18px);
-}
-
-/* ============================================================================
    Legend
    ============================================================================ */
 .wind-legend {
@@ -571,27 +488,6 @@
     font-size: 0.65rem;
   }
   
-  .wind-toggle-btn {
-    padding: 8px 14px;
-  }
-  
-  .wind-toggle-btn .toggle-label {
-    font-size: 0.85rem;
-  }
-  
-  .wind-toggle-btn .toggle-switch {
-    width: 40px;
-    height: 24px;
-  }
-  
-  .wind-toggle-btn .toggle-knob {
-    width: 18px;
-    height: 18px;
-  }
-  
-  .wind-toggle-btn .toggle-switch.on .toggle-knob {
-    transform: translateX(16px);
-  }
   
   .wind-legend {
     gap: 16px;

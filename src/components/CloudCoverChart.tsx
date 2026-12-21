@@ -2,7 +2,6 @@
 /**
  * Hourly cloud cover bar chart
  * - Bars colored by cloud coverage (light = clear, dark = overcast)
- * - Vertical divider between yesterday and today
  * - Grayish-blue color scheme
  */
 import { useEffect, useRef, useState } from 'react';
@@ -23,7 +22,6 @@ interface HourlyData {
 interface CloudCoverChartProps {
   data: HourlyData[];
   darkMode?: boolean;
-  showTodayOnly?: boolean;
   filterDate?: string;
   timezone?: string;
   windowDate?: string | null;
@@ -33,7 +31,6 @@ interface CloudCoverChartProps {
 export default function CloudCoverChart({
   data,
   darkMode = false,
-  showTodayOnly = false,
   filterDate,
   timezone,
   windowDate,
@@ -107,18 +104,6 @@ export default function CloudCoverChart({
     new Date(a.ts_local).getTime() - new Date(b.ts_local).getTime()
   );
 
-  // Find midnight index for divider
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  
-  let midnightIndex = -1;
-  sortedData.forEach((hour, idx) => {
-    const hourDate = new Date(hour.ts_local);
-    if (hourDate.getHours() === 0 && hourDate.getDate() === today.getDate()) {
-      midnightIndex = idx;
-    }
-  });
-
   // Prepare chart data
   const chartData = sortedData.map(hour => {
     const hourDate = new Date(hour.ts_local);
@@ -139,13 +124,6 @@ export default function CloudCoverChart({
     if (hour === 0) return '12a';
     if (hour === 12) return '12p';
     return hour < 12 ? `${hour}a` : `${hour - 12}p`;
-  };
-
-  // Determine if hour is yesterday or today
-  const isYesterday = (date: Date): boolean => {
-    const hourDay = new Date(date);
-    hourDay.setHours(0, 0, 0, 0);
-    return hourDay.getTime() < today.getTime();
   };
 
   // X-axis labels
@@ -200,7 +178,7 @@ export default function CloudCoverChart({
         
         const idx = params[0].dataIndex;
         const d = chartData[idx];
-        const dayLabel = filterDate || (isYesterday(d.hour) ? 'Yesterday' : 'Today');
+        const dayLabel = filterDate || 'Today';
         const timeStr = filterDate ? observationClock(d.timestamp, timezone || 'America/New_York').time : d.hour.toLocaleTimeString('en-US', {
           hour: 'numeric', 
           minute: '2-digit',
@@ -286,30 +264,6 @@ export default function CloudCoverChart({
           label: { show: true, position: 'top', formatter: '8–6', fontSize: 10, color: darkMode ? '#94a3b8' : '#64748b' },
           data: [[{ xAxis: windowRange[0] }, { xAxis: windowRange[1] }]],
         } : undefined,
-        // Mark line for midnight divider
-        markLine: (!filterDate && !showTodayOnly && midnightIndex > 0) ? {
-          silent: true,
-          symbol: 'none',
-          lineStyle: {
-            color: darkMode ? '#64748b' : '#94a3b8',
-            type: 'dashed',
-            width: 2
-          },
-          data: [
-            {
-              xAxis: midnightIndex - 0.5,
-              label: {
-                show: true,
-                position: 'start',
-                formatter: 'Today',
-                fontSize: 11,
-                fontWeight: 'bold',
-                color: darkMode ? '#94a3b8' : '#64748b',
-                padding: [0, 0, 0, 4]
-              }
-            }
-          ]
-        } : undefined
       }
     ],
 
@@ -321,7 +275,7 @@ export default function CloudCoverChart({
   return (
     <div style={{
       width: '100%',
-      height: isMobile ? '240px' : '280px',
+      height: isMobile ? 'clamp(150px, 90dvh - 377px, 300px)' : 'clamp(250px, 85dvh - 350px, 340px)',
       background: darkMode ? '#1e293b' : '#ffffff',
       borderRadius: '12px',
       padding: isMobile ? '8px' : '12px',

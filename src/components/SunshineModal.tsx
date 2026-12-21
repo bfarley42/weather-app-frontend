@@ -4,10 +4,11 @@
  * - Bar chart showing sunshine factor per hour
  * - Nighttime hours shown in gray
  */
+import { rowsForStationDate } from '../utils/stationDayRows';
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { formatDayLabel } from '../utils/dayTiles';
-import { formatSunshineHours, sunshineRowsForDate } from '../utils/sunshineDisplay';
+import { formatSunshineHours } from '../utils/sunshineDisplay';
 import SunshineChart from './SunshineChart';
 import { API_URL } from '../config';
 import { fetchHistoricalDay, type HistoricalDay } from '../api/historicalDay';
@@ -136,7 +137,7 @@ export default function SunshineModal({
 
   if (!isOpen) return null;
 
-  const filteredData = sunshineRowsForDate(hourlyData, filterDate ?? windowDate);
+  const filteredData = rowsForStationDate(hourlyData, filterDate ?? windowDate);
 
   // Calculate summary stats
   const calculateSummary = (data: HourlyData[]) => {

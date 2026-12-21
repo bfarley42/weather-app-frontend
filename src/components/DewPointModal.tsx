@@ -3,9 +3,9 @@
  * Modal for displaying hourly dew point breakdown
  * - Line chart showing dew point temperature
  * - Summary cards: average, current, high/low
- * - Toggle for 24h vs Today only view
  * - Teal/green color scheme
  */
+import { rowsForStationDate } from '../utils/stationDayRows';
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { formatDayLabel } from '../utils/dayTiles';
@@ -34,6 +34,7 @@ interface DewPointModalProps {
   currentDewPoint?: number | null;
   timezone?: string;
   onHistoricalData?: (rows: HourlyMoisture[]) => void;
+  stationDate?: string | null;
   filterDate?: string;  // NEW - optional date like "2026-02-08"
   forecast?: ForecastDetail;   // a forecast day: its NWS grid hours instead of observations
 }
@@ -45,6 +46,7 @@ export default function DewPointModal({
   isOpen,
   onClose,
   currentDewPoint,
+  stationDate,
   filterDate,
   timezone,
   forecast,
@@ -53,7 +55,6 @@ export default function DewPointModal({
   const [hourlyData, setHourlyData] = useState<HourlyData[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [showTodayOnly, setShowTodayOnly] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
   // Fetch hourly data when modal opens
@@ -124,17 +125,7 @@ export default function DewPointModal({
 
   if (!isOpen) return null;
 
-  // Filter data for today only if toggle is on
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  
-  const filteredData = !filterDate && showTodayOnly
-    ? hourlyData.filter(h => {
-        const hourDate = new Date(h.ts_local);
-        hourDate.setHours(0, 0, 0, 0);
-        return hourDate.getTime() === today.getTime();
-      })
-    : hourlyData;
+  const filteredData = rowsForStationDate(hourlyData, filterDate ?? stationDate);
 
   // Calculate summary stats
   const calculateSummary = (data: HourlyData[]) => {
@@ -228,7 +219,7 @@ export default function DewPointModal({
               <span>⚠️ {error}</span>
               {filterDate && <button onClick={() => setAttempt(value => value + 1)}>Retry</button>}
             </div>
-          ) : hourlyData.length === 0 ? (
+          ) : filteredData.length === 0 ? (
             <div className="dewpoint-modal-loading">
               <span>No data available</span>
             </div>
@@ -238,7 +229,7 @@ export default function DewPointModal({
               <div className="dewpoint-modal-header">
                 <h2 className="dewpoint-modal-title">{stationName}</h2>
                 <div className="dewpoint-modal-subtitle">
-                  {filterDate ? `${formatDayLabel(filterDate)} · Dew Point` : showTodayOnly ? "Today's Dew Point" : 'Last 24 Hours Dew Point'}
+                  {filterDate ? `${formatDayLabel(filterDate)} · Dew Point` : "Today's Dew Point"}
                 </div>
                 {forecast && <ForecastIssued issuedAt={forecast.issuedAt} timezone={forecast.timezone} />}
               </div>
@@ -286,24 +277,9 @@ export default function DewPointModal({
               <DewPointChart
                 data={filteredData}
                 darkMode={darkMode}
-                showTodayOnly={showTodayOnly}
                 filterDate={filterDate}
                 timezone={timezone}
               />
-
-              {/* Toggle */}
-              <div className="dewpoint-toggle-container">
-                <button
-                  className={`dewpoint-toggle-btn ${showTodayOnly ? 'active' : ''}`}
-                  onClick={() => setShowTodayOnly(!showTodayOnly)}
-                  disabled={!!filterDate}
-                >
-                  <span className="toggle-label">{filterDate ? 'Selected day' : 'Today Only'}</span>
-                  <div className={`toggle-switch ${showTodayOnly ? 'on' : ''}`}>
-                    <div className="toggle-knob" />
-                  </div>
-                </button>
-              </div>
 
               {/* Comfort Scale */}
               <div className="dewpoint-comfort-scale">

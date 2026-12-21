@@ -1,4 +1,6 @@
 // src/components/ConditionHistoryModal.tsx
+import { rowsForStationDate } from '../utils/stationDayRows';
+import { formatDayLabel } from '../utils/dayTiles';
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { API_URL } from '../config';
@@ -14,6 +16,7 @@ interface HourlyWeather {
 }
 
 interface ConditionHistoryModalProps {
+  stationDate?: string | null;
   stationId: string;
   darkMode?: boolean;
   isOpen: boolean;
@@ -83,6 +86,7 @@ function formatTime(isoString: string): string {
 
 export default function ConditionHistoryModal({
   stationId,
+  stationDate,
   darkMode = false,
   isOpen,
   onClose,
@@ -101,21 +105,10 @@ export default function ConditionHistoryModal({
       setLoading(true);
       setError(null);
 
-      // Calculate date range for last 24 hours
-      const end = new Date();
-      const start = new Date();
-      start.setDate(start.getDate() - 1);
-
-      const formatDate = (d: Date) => {
-        const year = d.getFullYear();
-        const month = String(d.getMonth() + 1).padStart(2, '0');
-        const day = String(d.getDate()).padStart(2, '0');
-        return `${year}-${month}-${day}`;
-      };
-
       try {
+        if (!stationDate) throw new Error("Station date unavailable");
         const response = await fetch(
-          `${API_URL}/api/weather/hourly?station=${stationId}&start=${formatDate(start)}&end=${formatDate(end)}`
+          `${API_URL}/api/weather/hourly?station=${stationId}&start=${stationDate}&end=${stationDate}`
         );
 
         if (!response.ok) {
@@ -132,7 +125,7 @@ export default function ConditionHistoryModal({
     }
 
     fetchHourlyData();
-  }, [isOpen, stationId]);
+  }, [isOpen, stationId, stationDate]);
 
   // Handle escape key
   useEffect(() => {
@@ -159,7 +152,7 @@ export default function ConditionHistoryModal({
   if (!isOpen) return null;
 
   // Reverse to show most recent first (descending order)
-  const sortedData = [...hourlyData].reverse();
+  const sortedData = rowsForStationDate(hourlyData, stationDate).reverse();
 
   const modalContent = (
     <div
@@ -190,7 +183,7 @@ export default function ConditionHistoryModal({
             color: darkMode ? '#e2e8f0' : '#1e293b',
             textAlign: 'center'
           }}>
-            24-Hour Conditions
+            {stationDate ? formatDayLabel(stationDate) : 'Today'} Conditions
           </h3>
 
           {loading ? (

@@ -3,9 +3,9 @@
  * Modal for displaying hourly humidity breakdown
  * - Line chart showing relative humidity percentage
  * - Summary cards: average, current, high/low
- * - Toggle for 24h vs Today only view
  * - Blue/purple color scheme
  */
+import { rowsForStationDate } from '../utils/stationDayRows';
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { formatDayLabel } from '../utils/dayTiles';
@@ -33,6 +33,7 @@ interface HumidityModalProps {
   currentHumidity?: number | null;
   timezone?: string;
   onHistoricalData?: (rows: HourlyMoisture[]) => void;
+  stationDate?: string | null;
   filterDate?: string;  // NEW - optional date like "2026-02-08"
   forecast?: ForecastDetail;   // a forecast day: its NWS grid hours instead of observations
 }
@@ -44,6 +45,7 @@ export default function HumidityModal({
   isOpen,
   onClose,
   currentHumidity,
+  stationDate,
   filterDate,
   timezone,
   forecast,
@@ -52,7 +54,6 @@ export default function HumidityModal({
   const [hourlyData, setHourlyData] = useState<HourlyData[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [showTodayOnly, setShowTodayOnly] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
   // Fetch hourly data when modal opens
@@ -123,17 +124,7 @@ export default function HumidityModal({
 
   if (!isOpen) return null;
 
-  // Filter data for today only if toggle is on
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  
-  const filteredData = !filterDate && showTodayOnly
-    ? hourlyData.filter(h => {
-        const hourDate = new Date(h.ts_local);
-        hourDate.setHours(0, 0, 0, 0);
-        return hourDate.getTime() === today.getTime();
-      })
-    : hourlyData;
+  const filteredData = rowsForStationDate(hourlyData, filterDate ?? stationDate);
 
   // Calculate summary stats
   const calculateSummary = (data: HourlyData[]) => {
@@ -232,7 +223,7 @@ export default function HumidityModal({
               <span>⚠️ {error}</span>
               {filterDate && <button onClick={() => setAttempt(value => value + 1)}>Retry</button>}
             </div>
-          ) : hourlyData.length === 0 ? (
+          ) : filteredData.length === 0 ? (
             <div className="humidity-modal-loading">
               <span>No data available</span>
             </div>
@@ -242,7 +233,7 @@ export default function HumidityModal({
               <div className="humidity-modal-header">
                 <h2 className="humidity-modal-title">{stationName}</h2>
                 <div className="humidity-modal-subtitle">
-                  {filterDate ? `${formatDayLabel(filterDate)} · Humidity` : showTodayOnly ? "Today's Humidity" : 'Last 24 Hours Humidity'}
+                  {filterDate ? `${formatDayLabel(filterDate)} · Humidity` : "Today's Humidity"}
                 </div>
                 {forecast && <ForecastIssued issuedAt={forecast.issuedAt} timezone={forecast.timezone} />}
               </div>
@@ -290,24 +281,9 @@ export default function HumidityModal({
               <HumidityChart
                 data={filteredData}
                 darkMode={darkMode}
-                showTodayOnly={showTodayOnly}
                 filterDate={filterDate}
                 timezone={timezone}
               />
-
-              {/* Toggle */}
-              <div className="humidity-toggle-container">
-                <button
-                  className={`humidity-toggle-btn ${showTodayOnly ? 'active' : ''}`}
-                  onClick={() => setShowTodayOnly(!showTodayOnly)}
-                  disabled={!!filterDate}
-                >
-                  <span className="toggle-label">{filterDate ? 'Selected day' : 'Today Only'}</span>
-                  <div className={`toggle-switch ${showTodayOnly ? 'on' : ''}`}>
-                    <div className="toggle-knob" />
-                  </div>
-                </button>
-              </div>
 
               {/* Comfort Scale */}
               <div className="humidity-comfort-scale">

@@ -2,10 +2,9 @@
 /**
  * Modal for displaying hourly cloud cover breakdown
  * - Bar chart showing cloud cover percentage per hour
- * - Divider between yesterday and today
- * - Toggle for 24h vs Today only view
  * - Mirrors SunshineModal design with grayish-blue theme
  */
+import { rowsForStationDate } from '../utils/stationDayRows';
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Cloud } from 'lucide-react';
@@ -60,7 +59,6 @@ export default function CloudCoverModal({
   const [hourlyData, setHourlyData] = useState<HourlyData[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [showTodayOnly, setShowTodayOnly] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
   // Fetch hourly data when modal opens
@@ -128,17 +126,7 @@ export default function CloudCoverModal({
 
   if (!isOpen) return null;
 
-  // Filter data for today only if toggle is on
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  
-  const filteredData = !filterDate && showTodayOnly
-    ? hourlyData.filter(h => {
-        const hourDate = new Date(h.ts_local);
-        hourDate.setHours(0, 0, 0, 0);
-        return hourDate.getTime() === today.getTime();
-      })
-    : hourlyData;
+  const filteredData = rowsForStationDate(hourlyData, filterDate ?? windowDate);
 
   // Calculate summary stats
   const calculateSummary = (data: HourlyData[]) => {
@@ -184,7 +172,7 @@ export default function CloudCoverModal({
   };
 
   // With a window (as the tile), the headline is the tile's value and the counts are its hours.
-  const windowSummary = windowDate ? windowCloudBreakdown(hourlyData, windowDate, windowEnd) : null;
+  const windowSummary = windowDate ? windowCloudBreakdown(filteredData, windowDate, windowEnd) : null;
   const historicalSummary = filterDate && !windowSummary ? historicalCloudSummary(filteredData) : null;
   const summary = windowSummary ? {
     avgCloudCover: windowCloudPct != null ? Math.round(windowCloudPct) : windowSummary.average,
@@ -222,7 +210,7 @@ export default function CloudCoverModal({
               <span>⚠️ {error}</span>
               {filterDate && <button onClick={() => setAttempt(value => value + 1)}>Retry</button>}
             </div>
-          ) : hourlyData.length === 0 ? (
+          ) : filteredData.length === 0 ? (
             <div className="cloudcover-modal-loading">
               <span>No data available</span>
             </div>
@@ -232,7 +220,7 @@ export default function CloudCoverModal({
               <div className="cloudcover-header">
                 <h2 className="cloudcover-title">{stationName}</h2>
                 <div className="cloudcover-subtitle">
-                  {filterDate ? `${formatDayLabel(filterDate)} · Cloud Cover` : showTodayOnly ? "Today's Cloud Cover" : 'Last 24 Hours Cloud Cover'}
+                  {filterDate ? `${formatDayLabel(filterDate)} · Cloud Cover` : "Today's Cloud Cover"}
                 </div>
                 {forecast && <ForecastIssued issuedAt={forecast.issuedAt} timezone={forecast.timezone} />}
               </div>
@@ -269,26 +257,11 @@ export default function CloudCoverModal({
               <CloudCoverChart
                 data={filteredData}
                 darkMode={darkMode}
-                showTodayOnly={showTodayOnly}
                 filterDate={filterDate}
                 timezone={timezone}
                 windowDate={windowDate}
                 windowEnd={windowEnd}
               />
-
-              {/* Toggle */}
-              <div className="cloudcover-toggle-container">
-                <button
-                  className={`cloudcover-toggle-btn ${showTodayOnly ? 'active' : ''}`}
-                  onClick={() => setShowTodayOnly(!showTodayOnly)}
-                  disabled={!!filterDate}
-                >
-                  <span className="toggle-label">{filterDate ? 'Selected day' : 'Today Only'}</span>
-                  <div className={`toggle-switch ${showTodayOnly ? 'on' : ''}`}>
-                    <div className="toggle-knob" />
-                  </div>
-                </button>
-              </div>
 
               {/* Legend */}
               <div className="cloudcover-legend">
