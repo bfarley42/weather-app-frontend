@@ -8,6 +8,7 @@
  */
 import { getWeatherIcon, getHistoricalConditionIcon } from '../utils/weatherIcons';
 import { parseDaytimeCondition, daytimeSecondary } from '../utils/daytimeCondition';
+import { formatSunshineHours } from '../utils/sunshineDisplay';
 import { windowPhrase } from '../utils/skyWindow';
 import ForecastCard from './ForecastCard';
 import ForecastDayView from './ForecastDayCard';
@@ -819,7 +820,7 @@ useEffect(() => {
               <Sun size={18} className="stat-icon sunshine-icon" />
               <span className="stat-value">
                 {sunshineStats?.sunshineHours != null
-                  ? <>{sunshineStats.sunshineHours}<span style={{ fontSize: '0.7em', marginLeft: '1px' }}>hrs</span></>
+                  ? <>{formatSunshineHours(sunshineStats.sunshineHours)}<span style={{ fontSize: '0.7em', marginLeft: '1px' }}>hrs</span></>
                   : '--'}
               </span>
               <span className="stat-label">SUN 8–6</span>
