@@ -217,7 +217,7 @@ export function defaultMinutes(frames: Keyframe[], condition?: string | null): n
 
 const CONDITIONS: [RegExp, Partial<SkyWeather>][] = [
   [/thunder|storm/i, { cloudCover: 96, rain: 0.8, thunder: 1 }],
-  [/freezing/i, { cloudCover: 98, rain: 0.55 }],
+  [/\bfreezing\s+(rain|drizzle)\b/i, { cloudCover: 98, rain: 0.55 }],
   [/rain and snow|mix/i, { cloudCover: 97, rain: 0.45, snow: 0.45 }],
   [/flurr/i, { cloudCover: 85, snow: 0.3 }],
   [/heavy snow|blizzard/i, { cloudCover: 100, snow: 1 }],
