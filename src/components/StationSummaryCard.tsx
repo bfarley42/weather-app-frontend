@@ -1370,6 +1370,7 @@ useEffect(() => {
       {showConditionHistory && <Suspense fallback={null}><ConditionHistoryModal
         stationId={hourlyId}
         darkMode={darkMode}
+        stationDate={tileDate}
         isOpen={showConditionHistory}
         onClose={() => setShowConditionHistory(false)}
         getWeatherIcon={getWeatherIcon}
@@ -1416,7 +1417,7 @@ useEffect(() => {
       darkMode={darkMode}
       isOpen={showPrecipModal}
       onClose={() => setShowPrecipModal(false)}
-      totalPrecip24h={last_24h.precip_in}
+      stationDate={tileDate}
       filterDate={historicalDay?.local_date}
       historicalDay={historicalDay}
     /></Suspense>}
@@ -1427,6 +1428,7 @@ useEffect(() => {
       stationId={hourlyId}
       stationName={displayName}
       darkMode={darkMode}
+      stationDate={tileDate}
       isOpen={showConditionSummary24H}   // <-- Change this
       onClose={() => setShowConditionSummary24H(false)}
       timezone={summary.timezone ?? 'America/New_York'}
@@ -1477,6 +1479,7 @@ useEffect(() => {
   onClose={() => setShowWindModal(false)}
   currentWind={current.wind_mph}
   currentGust={current.wind_gust_mph}
+  stationDate={tileDate}
   filterDate={historicalDay?.local_date}
   timezone={historicalDay?.timezone}
 /></Suspense>}
@@ -1489,6 +1492,7 @@ useEffect(() => {
   isOpen={showHumidityModal}
   onClose={() => setShowHumidityModal(false)}
   currentHumidity={current.humidity_pct}
+  stationDate={tileDate}
   filterDate={historicalDay?.local_date}
   timezone={historicalDay?.timezone}
   onHistoricalData={receiveMoisture}
@@ -1502,6 +1506,7 @@ useEffect(() => {
   isOpen={showDewPointModal}
   onClose={() => setShowDewPointModal(false)}
   currentDewPoint={current.dewpoint_f}
+  stationDate={tileDate}
   filterDate={historicalDay?.local_date}
   timezone={historicalDay?.timezone}
   onHistoricalData={receiveMoisture}

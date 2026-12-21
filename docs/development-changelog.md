@@ -1,5 +1,27 @@
 # Frontend development changelog
 
+## 2026-12-20 - Weather details for one station day
+
+Codex | local review | codex/day-modals | base 4cb5009 (approved Sunshine)
+
+Wind, Humidity, Dew Point, Cloud Cover and Precipitation open on the
+selected station date without a range toggle. Conditions also uses that
+date for Today. The shared stationDayRows helper matches ts_local against
+the station's local_date, keeping both occurrences of repeated hours.
+The chart sizes adapt to viewport height. Cumulative precipitation remains
+available. Existing observation sources and weather formulas are unchanged.
+
+Preview on 5176 includes the three playback files from 5c883e3 as
+unstaged copies. Exclude src/sky/SkyLayer.tsx, src/sky/scene.ts and
+tests/skyMoon.test.mjs from the modal commit. Revert the dedicated modal
+commit to return to Sunshine behavior. The playback branch is independent.
+
+265 Node tests passed, build passed with the known chunk warning, and
+ESLint matched all 132 baseline findings. Chrome checked KARB Today and
+Dec 19 at 1366x768, 390x844, 375x667 and 320x568 with the browser set to
+Tokyo. The six charts fit, the Conditions panel scrolls vertically, and
+Cumulative toggled in both modes. Physical phone access was not tested.
+
 ## 2026-12-20 - Sunshine for the selected day
 
 Codex | local review | codex/sunshine-modal | base 0d5bc17

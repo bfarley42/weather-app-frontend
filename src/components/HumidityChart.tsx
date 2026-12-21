@@ -20,7 +20,6 @@ interface HourlyData {
 interface HumidityChartProps {
   data: HourlyData[];
   darkMode?: boolean;
-  showTodayOnly?: boolean;
   filterDate?: string;
   timezone?: string;
 }
@@ -28,7 +27,6 @@ interface HumidityChartProps {
 export default function HumidityChart({
   data,
   darkMode = false,
-  showTodayOnly = false,
   filterDate,
   timezone,
 }: HumidityChartProps) {
@@ -70,18 +68,6 @@ export default function HumidityChart({
     new Date(a.ts_local).getTime() - new Date(b.ts_local).getTime()
   );
 
-  // Find midnight index for divider
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  
-  let midnightIndex = -1;
-  sortedData.forEach((hour, idx) => {
-    const hourDate = new Date(hour.ts_local);
-    if (hourDate.getHours() === 0 && hourDate.getDate() === today.getDate()) {
-      midnightIndex = idx;
-    }
-  });
-
   // Prepare chart data
   const chartData = sortedData.map(hour => {
     const hourDate = new Date(hour.ts_local);
@@ -98,13 +84,6 @@ export default function HumidityChart({
     if (hour === 0) return '12a';
     if (hour === 12) return '12p';
     return hour < 12 ? `${hour}a` : `${hour - 12}p`;
-  };
-
-  // Determine if hour is yesterday or today
-  const isYesterday = (date: Date): boolean => {
-    const hourDay = new Date(date);
-    hourDay.setHours(0, 0, 0, 0);
-    return hourDay.getTime() < today.getTime();
   };
 
   // X-axis labels
@@ -144,7 +123,7 @@ export default function HumidityChart({
         
         const idx = params[0].dataIndex;
         const d = chartData[idx];
-        const dayLabel = filterDate || (isYesterday(d.hour) ? 'Yesterday' : 'Today');
+        const dayLabel = filterDate || 'Today';
         const timeStr = filterDate ? observationClock(d.timestamp, timezone || 'America/New_York').time : d.hour.toLocaleTimeString('en-US', {
           hour: 'numeric', 
           minute: '2-digit',
@@ -242,29 +221,6 @@ series: [
         width: 3
       }
     },
-    markLine: (!filterDate && !showTodayOnly && midnightIndex > 0) ? {
-      silent: true,
-      symbol: 'none',
-      lineStyle: {
-        color: darkMode ? '#64748b' : '#94a3b8',
-        type: 'dashed',
-        width: 2
-      },
-      data: [
-        {
-          xAxis: midnightIndex - 0.5,
-          label: {
-            show: true,
-            position: 'insideStartBottom',
-            formatter: 'Today',
-            fontSize: 11,
-            fontWeight: 'bold',
-            color: darkMode ? '#94a3b8' : '#64748b',
-            offset: [4, 20]
-          }
-        }
-      ]
-    } : undefined,
     markArea: {
       silent: true,
       data: [
@@ -332,7 +288,7 @@ series: [
   return (
     <div style={{
       width: '100%',
-      height: isMobile ? '240px' : '280px',
+      height: isMobile ? 'clamp(175px, 90dvh - 370px, 300px)' : 'clamp(250px, 42dvh, 340px)',
       background: darkMode ? '#1e293b' : '#ffffff',
       borderRadius: '12px',
       padding: isMobile ? '8px' : '12px',

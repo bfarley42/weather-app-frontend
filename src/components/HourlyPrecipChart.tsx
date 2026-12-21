@@ -1,6 +1,6 @@
 // src/components/HourlyPrecipChart.tsx
 /**
- * Hourly precipitation chart for 24-hour display
+ * Hourly precipitation chart for a single day
  * Features:
  * - Bar chart showing hourly precip amounts
  * - Toggle for cumulative line overlay
@@ -26,7 +26,6 @@ interface HourlyPrecipChartProps {
   data: HourlyPrecipData[];
   stationName: string;
   darkMode?: boolean;
-  totalPrecip?: number | null;
   filterDate?: string;
   historicalDay?: HistoricalDay;
 }
@@ -35,14 +34,12 @@ export default function HourlyPrecipChart({
   data,
   stationName,
   darkMode = false,
-  totalPrecip,
   filterDate,
   historicalDay,
 }: HourlyPrecipChartProps) {
   const [showCumulative, setShowCumulative] = useState(false);
   const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768);
   const chartRef = useRef<ReactECharts | null>(null);
-  const [showTodayOnly, setShowTodayOnly] = useState(false);
 
   // Detect mobile
   useEffect(() => {
@@ -63,21 +60,9 @@ export default function HourlyPrecipChart({
     };
   }, []);
 
+  const filteredData = filterDate ? [...data].sort((a, b) => a.ts_local.localeCompare(b.ts_local)) : data;
 
-
-// Filter data for today only if toggle is on (same pattern as SunshineModal)
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    const filteredData = !filterDate && showTodayOnly
-    ? data.filter(d => {
-        const hourDate = new Date(d.ts_local);
-        hourDate.setHours(0, 0, 0, 0);
-        return hourDate.getTime() === today.getTime();
-        })
-    : filterDate ? [...data].sort((a, b) => a.ts_local.localeCompare(b.ts_local)) : data;
-
-  if (showTodayOnly && filteredData.length === 0) {
+  if (filteredData.length === 0) {
     return (
       <div style={{ 
         padding: '60px 20px', 
@@ -104,8 +89,7 @@ export default function HourlyPrecipChart({
   if (historical) cumulativeValues.splice(0, cumulativeValues.length, ...historical.cumulative);
 
   // Calculate total
-    const calculatedTotal = precipValues.reduce<number>((sum, val) => sum + (val ?? 0), 0);
-    const displayTotal = showTodayOnly ? calculatedTotal : (totalPrecip ?? calculatedTotal);
+    const displayTotal = precipValues.reduce<number>((sum, val) => sum + (val ?? 0), 0);
     const publishedTotal = historicalDay?.sources?.prcp_in === 'daily_obs';
     const historicalTotal = publishedTotal ? historicalDay?.precip_in ?? null : historical?.total ?? null;
     const traceOnly = publishedTotal ? historicalDay?.precip_is_trace : historicalTotal === 0 && historical?.traces.some(Boolean);
@@ -179,7 +163,7 @@ export default function HourlyPrecipChart({
     
     title: {
       text: shortenStationName(stationName),
-      subtext: filterDate ? formatDayLabel(filterDate) :showTodayOnly ? "Today's Precipitation" : 'Last 24 Hours Precipitation',
+      subtext: filterDate ? formatDayLabel(filterDate) : "Today's Precipitation",
       left: 'center',
       top: 5,
       itemGap: 4,
@@ -428,7 +412,7 @@ export default function HourlyPrecipChart({
       {/* Chart */}
       <div style={{
         width: '100%',
-        height: isMobile ? '320px' : '350px',
+        height: isMobile ? 'clamp(230px, 85dvh - 200px, 340px)' : 'clamp(280px, 80dvh - 240px, 380px)',
         background: darkMode ? '#1e293b' : '#ffffff',
         borderRadius: '12px',
         padding: isMobile ? '8px' : '16px',
@@ -458,16 +442,6 @@ export default function HourlyPrecipChart({
             </div>
         </button>
 
-        <button
-            className={`precip-toggle-btn ${showTodayOnly ? 'active' : ''}`}
-            onClick={() => setShowTodayOnly(!showTodayOnly)}
-            disabled={!!filterDate}
-        >
-            <span className="toggle-label">{filterDate ? 'Selected day' : 'Today Only'}</span>
-            <div className={`toggle-switch ${showTodayOnly ? 'on' : ''}`}>
-            <div className="toggle-knob" />
-            </div>
-        </button>
         </div>
 
 
