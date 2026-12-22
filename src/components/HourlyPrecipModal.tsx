@@ -3,6 +3,7 @@
  * Modal for displaying daily precipitation chart
  * Triggered by clicking the Precip stat in Card 2 of StationSummaryCard
  */
+import { precipitationDisplay } from '../utils/historicalTileDetails';
 import { rowsForStationDate } from '../utils/stationDayRows';
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
@@ -42,9 +43,14 @@ export default function HourlyPrecipModal({
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
 
+  const noHourlyEvidence = historicalDay?.coverage.precip_hours_with_evidence === 0;
+
+  const dailyOnly = noHourlyEvidence && historicalDay?.precip_unverified === false
+    ? precipitationDisplay(historicalDay).text : null;
+
   // Fetch hourly precip data when modal opens
   useEffect(() => {
-    if (!isOpen || !stationId) return;
+    if (noHourlyEvidence || !isOpen || !stationId) return;
     const controller = new AbortController();
 
     async function fetchPrecipData() {
@@ -84,7 +90,7 @@ export default function HourlyPrecipModal({
 
     fetchPrecipData();
     return () => controller.abort();
-  }, [isOpen, stationId, filterDate, stationDate, attempt]);
+  }, [noHourlyEvidence, isOpen, stationId, filterDate, stationDate, attempt]);
 
   // Handle escape key
   useEffect(() => {
@@ -129,7 +135,14 @@ export default function HourlyPrecipModal({
         <div className="precip-modal-handle" />
 
         <div className="precip-modal-content">
-          {loading ? (
+          {noHourlyEvidence ? (
+            <div className="precip-modal-loading">
+              {dailyOnly ? <>
+                <strong className="precip-total-value">{dailyOnly} total</strong>
+                <span>No hourly data for this day</span>
+              </> : 'No precipitation evidence for this day'}
+            </div>
+          ) : loading ? (
             <div className="precip-modal-loading">
               <div className="loading-spinner" />
               <span>Loading precipitation data...</span>

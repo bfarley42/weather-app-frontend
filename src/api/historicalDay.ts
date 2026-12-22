@@ -38,6 +38,8 @@ export interface HistoricalDay {
   timezone: string;
   local_date: string;
   has_observations: boolean;
+  not_reporting?: 'maintenance' | 'no_sensor_data' | null;
+  precip_unverified?: boolean | null;
   /** True until the day's late reports are in. */
   is_preliminary?: boolean;
   high_f: number | null;
@@ -54,6 +56,7 @@ export interface HistoricalDay {
   avg_wind_mph: number | null;
   sources?: { prcp_in: string | null; tmax_f?: string | null; tmin_f?: string | null };
   coverage: { hourly_observation_count: number; completeness: string; calendar_day_hours?: number;
+    precip_hours_with_evidence?: number; expected_hours?: number; maintenance_flag_hours?: number;
     temperature_observation_count?: number; precipitation_observation_count?: number; wind_observation_count?: number; daylight_hours_with_valid_sky?: number };
 }
 

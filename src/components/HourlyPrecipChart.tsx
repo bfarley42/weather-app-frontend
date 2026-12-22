@@ -12,6 +12,7 @@ import * as echarts from '../utils/echarts';
 import { Droplets } from 'lucide-react';
 import type { HistoricalDay } from '../api/historicalDay';
 import { observationClock } from '../utils/observationClock';
+import { precipitationDisplay } from '../utils/historicalTileDetails';
 import { historicalPrecipitation } from '../utils/historicalPrecipitation';
 import { formatDayLabel } from '../utils/dayTiles';
 // import type { EChartsOption, LineSeriesOption, BarSeriesOption } from 'echarts';
@@ -90,6 +91,7 @@ export default function HourlyPrecipChart({
 
   // Calculate total
     const displayTotal = precipValues.reduce<number>((sum, val) => sum + (val ?? 0), 0);
+    const reported = historicalDay && precipitationDisplay(historicalDay);
     const publishedTotal = historicalDay?.sources?.prcp_in === 'daily_obs';
     const historicalTotal = publishedTotal ? historicalDay?.precip_in ?? null : historical?.total ?? null;
     const traceOnly = publishedTotal ? historicalDay?.precip_is_trace : historicalTotal === 0 && historical?.traces.some(Boolean);
@@ -403,9 +405,9 @@ export default function HourlyPrecipChart({
         <div className="precip-total">
           <Droplets size={20} className="precip-icon" />
           <span className="precip-total-value">
-            {historical ? historicalTotal == null ? '--' : traceOnly ? 'Trace' : `${historicalTotal.toFixed(2)}"` : `${displayTotal.toFixed(2)}"`}
+            {reported ? reported.text : historical ? historicalTotal == null ? '--' : traceOnly ? 'Trace' : `${historicalTotal.toFixed(2)}"` : `${displayTotal.toFixed(2)}"`}
           </span>
-          <span className="precip-total-label">total</span>
+          <span className="precip-total-label">{reported?.note || 'total'}</span>
         </div>
       </div>
 

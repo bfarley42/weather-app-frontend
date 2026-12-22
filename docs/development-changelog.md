@@ -1,5 +1,25 @@
 # Frontend development changelog
 
+## 2026-12-22 - Historical station reporting and precipitation evidence
+
+Codex | local review | codex/station-reporting | base a6be199
+
+The historical card follows not_reporting for maintenance and missing sensors.
+When other sensors reported but temperatures are missing, the message now
+specifies temperature. Maintenance flag hours alone never imply an outage.
+The precipitation tile and modal use the supplied total and precip_unverified.
+The unverified note uses precip_hours_with_evidence and expected_hours.
+PR #18 review fix after backend #40: preserve verified published totals
+without hourly evidence. Show "No hourly data for this day" in the modal.
+Suppress unverified totals with zero evidence and leave missing inputs unknown.
+No Today or backend changes.
+
+Checked KARB production responses in Edge at 390 and 1366 px. June 21,
+2024 shows 0.00" without hourly data. June 20, 2026 has no sensor data.
+June 21, 2026 is now 0.00" unverified with 1 of 24 hours of evidence.
+December 21, 2026 shows verified 0.00". All 293 tests and the build passed.
+Revert the review fix to restore the original PR behavior.
+
 ## 2026-12-22 - Sunshine over actual daylight
 
 Codex | local review | codex/sunshine-daylight | frontend base d287567 | API 07e9382
