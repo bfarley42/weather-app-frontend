@@ -1,8 +1,9 @@
 // src/components/HourlyPrecipModal.tsx
 /**
- * Modal for displaying 24-hour precipitation chart
+ * Modal for displaying daily precipitation chart
  * Triggered by clicking the Precip stat in Card 2 of StationSummaryCard
  */
+import { rowsForStationDate } from '../utils/stationDayRows';
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import HourlyPrecipChart from './HourlyPrecipChart';
@@ -21,7 +22,7 @@ interface HourlyPrecipModalProps {
   darkMode?: boolean;
   isOpen: boolean;
   onClose: () => void;
-  totalPrecip24h?: number | null;
+  stationDate?: string | null;
   filterDate?: string;  // NEW - optional date like "2026-02-08"
   historicalDay?: HistoricalDay;
 }
@@ -32,7 +33,7 @@ export default function HourlyPrecipModal({
   darkMode = false,
   isOpen,
   onClose,
-  totalPrecip24h,
+  stationDate,
   filterDate,
   historicalDay,
 }: HourlyPrecipModalProps) {
@@ -72,7 +73,7 @@ export default function HourlyPrecipModal({
           ts_local: d.ts_local,
           precip_in: d.precip_in,
         }));
-        if (!controller.signal.aborted) setPrecipData(precipData);
+        if (!controller.signal.aborted) setPrecipData(rowsForStationDate(precipData, stationDate));
       } catch (err) {
         if (controller.signal.aborted) return;
         setError(err instanceof Error ? err.message : 'Failed to load precipitation data');
@@ -83,7 +84,7 @@ export default function HourlyPrecipModal({
 
     fetchPrecipData();
     return () => controller.abort();
-  }, [isOpen, stationId, filterDate, attempt]);
+  }, [isOpen, stationId, filterDate, stationDate, attempt]);
 
   // Handle escape key
   useEffect(() => {
@@ -147,7 +148,6 @@ export default function HourlyPrecipModal({
               data={precipData}
               stationName={stationName}
               darkMode={darkMode}
-              totalPrecip={totalPrecip24h}
               filterDate={filterDate}
               historicalDay={historicalDay}
             />

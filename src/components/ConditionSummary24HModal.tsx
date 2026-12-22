@@ -8,6 +8,7 @@
  * 
  * Clicking any hour on the timeline opens MetarModal for that hour's details
  */
+import { rowsForStationDate } from '../utils/stationDayRows';
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { formatDayLabel } from '../utils/dayTiles';
@@ -48,6 +49,7 @@ interface ConditionHistoryModalProps {
   darkMode?: boolean;
   isOpen: boolean;
   onClose: () => void;
+  stationDate?: string | null;
   timezone?: string;
   historicalDay?: HistoricalDay;
   forecast?: ForecastDetail;   // a forecast day: NWS grid hours, no observation details
@@ -223,6 +225,7 @@ function calculateConditionDurations(hourlyData: HourlyCondition[], darkMode: bo
 // ============================================================================
 export default function ConditionHistoryModal({
   stationId,
+  stationDate,
   stationName,
   darkMode = false,
   isOpen,
@@ -273,7 +276,7 @@ export default function ConditionHistoryModal({
         // Label each hour by total cover (the most-covered layer), as the day's condition does.
         const raw = await response.json();
         const data = Array.isArray(raw) ? withTotalSky(raw) : raw;
-        const rows = date ? parseConditions(data, date) : data;
+        const rows = date ? parseConditions(data, date) : rowsForStationDate<HourlyCondition>(data, stationDate);
         if (!controller.signal.aborted) setHourlyData(rows);
       } catch (err) {
         if (controller.signal.aborted) return;
@@ -285,7 +288,7 @@ export default function ConditionHistoryModal({
 
     fetchData();
     return () => controller.abort();
-  }, [isOpen, stationId, date, attempt, forecast]);
+  }, [isOpen, stationId, date, stationDate, attempt, forecast]);
 
   // Handle escape key
   useEffect(() => {
@@ -386,7 +389,7 @@ export default function ConditionHistoryModal({
               {/* Header */}
               <div className="condition-header">
                 <h2 className="condition-title">{stationName}</h2>
-                <span className="condition-subtitle">{date ? formatDayLabel(date) : 'Last 24 Hours'}</span>
+                <span className="condition-subtitle">{date ? formatDayLabel(date) : 'Today'}</span>
                 {historicalDay && <p className="condition-subtitle">{historicalDay.dominant_condition ?? 'Unknown'}</p>}
                 {forecast && <ForecastIssued issuedAt={forecast.issuedAt} timezone={forecast.timezone} />}
               </div>

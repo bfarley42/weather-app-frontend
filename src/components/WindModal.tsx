@@ -3,9 +3,9 @@
  * Modal for displaying hourly wind speed breakdown
  * - Line chart showing wind speed with gust markers
  * - Summary cards: average, current, max gust
- * - Toggle for 24h vs Today only view
  * - Cyan/teal color scheme for wind
  */
+import { rowsForStationDate } from '../utils/stationDayRows';
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { formatDayLabel } from '../utils/dayTiles';
@@ -33,6 +33,7 @@ interface WindModalProps {
   onClose: () => void;
   currentWind?: number | null;
   currentGust?: number | null;
+  stationDate?: string | null;
   filterDate?: string;  // NEW - optional date like "2026-02-08"
   forecast?: ForecastDetail;   // a forecast day: its NWS grid hours instead of observations
   timezone?: string;
@@ -45,6 +46,7 @@ export default function WindModal({
   isOpen,
   onClose,
   currentWind,
+  stationDate,
   filterDate,
   timezone,
   forecast,
@@ -53,7 +55,6 @@ export default function WindModal({
   const [hourlyData, setHourlyData] = useState<HourlyData[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [showTodayOnly, setShowTodayOnly] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
   // Fetch hourly data when modal opens
@@ -118,17 +119,7 @@ export default function WindModal({
 
   if (!isOpen) return null;
 
-  // Filter data for today only if toggle is on
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  
-  const filteredData = !filterDate && showTodayOnly
-    ? hourlyData.filter(h => {
-        const hourDate = new Date(h.ts_local);
-        hourDate.setHours(0, 0, 0, 0);
-        return hourDate.getTime() === today.getTime();
-      })
-    : hourlyData;
+  const filteredData = rowsForStationDate(hourlyData, filterDate ?? stationDate);
 
   // Calculate summary stats
   const calculateSummary = (data: HourlyData[]) => {
@@ -222,7 +213,7 @@ export default function WindModal({
               <span>⚠️ {error}</span>
               {filterDate && <button onClick={() => setAttempt(value => value + 1)}>Retry</button>}
             </div>
-          ) : hourlyData.length === 0 ? (
+          ) : filteredData.length === 0 ? (
             <div className="wind-modal-loading">
               <span>No data available</span>
             </div>
@@ -232,7 +223,7 @@ export default function WindModal({
               <div className="wind-modal-header">
                 <h2 className="wind-modal-title">{stationName}</h2>
                 <div className="wind-modal-subtitle">
-                  {filterDate ? `${formatDayLabel(filterDate)} · Wind` : showTodayOnly ? "Today's Wind" : 'Last 24 Hours Wind'}
+                  {filterDate ? `${formatDayLabel(filterDate)} · Wind` : "Today's Wind"}
                 </div>
                 {forecast && <ForecastIssued issuedAt={forecast.issuedAt} timezone={forecast.timezone} />}
               </div>
@@ -295,24 +286,9 @@ export default function WindModal({
               <WindChart
                 data={filteredData}
                 darkMode={darkMode}
-                showTodayOnly={showTodayOnly}
                 filterDate={filterDate}
                 timezone={timezone}
               />
-
-              {/* Toggle */}
-              <div className="wind-toggle-container">
-                <button
-                  className={`wind-toggle-btn ${showTodayOnly ? 'active' : ''}`}
-                  onClick={() => setShowTodayOnly(!showTodayOnly)}
-                  disabled={!!filterDate}
-                >
-                  <span className="toggle-label">{filterDate ? 'Selected day' : 'Today Only'}</span>
-                  <div className={`toggle-switch ${showTodayOnly ? 'on' : ''}`}>
-                    <div className="toggle-knob" />
-                  </div>
-                </button>
-              </div>
 
               {/* Legend */}
               <div className="wind-legend">
