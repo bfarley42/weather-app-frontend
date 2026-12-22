@@ -1,5 +1,37 @@
 # Frontend development changelog
 
+## 2026-12-22 - Sunshine over actual daylight
+
+Codex | local review | codex/sunshine-daylight | frontend base d287567 | API 07e9382
+
+StationSummaryCard selects daylight_v1 for the reported station and date.
+SunshineModal and SunshineChart use that same summary, including the cutoff,
+intervals, coverage and individual UTC contributions. No hourly request for
+this method. Only older responses use the separate 8 AM to 6 PM view and
+shared legacy factors. The cloud tile retains its existing window. The old
+sky-count warning now describes cloud data alone when daylight_v1 is present.
+
+Sparse historical days use the explicit temperature and wind counts. With
+no temperatures, the card shows the empty-day message. Wind coverage uses
+calendar_day_hours (including DST). Missing or partial precipitation is
+withheld. The chart highlights only the latest observed daylight bar by
+default and never outlines an empty hour.
+
+For Claude: KARB 2026-06-20, 06-21 and 07-04 return 24 precipitation
+entries and a published zero, even with zero temperature reports and
+zero or one wind and sky reports. api/day_summary.py sets zero_evidence
+to provider_reported unconditionally. The reporting window is verified
+on the published observation, but accumulation_period_verified is false.
+The frontend conservatively withholds unverified zeros on temperature-empty
+days. This can hide a real dry day. Please distinguish measured zero from
+filled or absent precipitation in the API. KARB June 15 is a full-coverage
+dry control. Verified all four dates at 390 and 1366 px in Edge.
+
+Review with PANC 2026-06-21, KARB 2026-06-21, PABR summer and winter,
+and Today. See tests/daylight.test.mjs for the status and DST cases.
+Revert this frontend change as a unit to restore the legacy presentation.
+No backend, database or scheduled work.
+
 ## 2026-12-21 - Hourly delays and current wind
 
 Codex | local review | codex/hourly-freshness | base 0d5bc17

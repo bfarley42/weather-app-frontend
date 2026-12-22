@@ -45,6 +45,7 @@ export interface HistoricalDay {
   precip_in: number | null;
   precip_is_trace: boolean | null;
   precip_has_trace: boolean | null;
+  sunshine?: unknown;
   estimated_sunshine_hours: number | null;
   estimated_sunshine_pct: number | null;
   sunrise?: string | null;
@@ -52,7 +53,8 @@ export interface HistoricalDay {
   cloud_cover_pct: number | null;
   avg_wind_mph: number | null;
   sources?: { prcp_in: string | null; tmax_f?: string | null; tmin_f?: string | null };
-  coverage: { hourly_observation_count: number; completeness: string; calendar_day_hours?: number; daylight_hours_with_valid_sky?: number };
+  coverage: { hourly_observation_count: number; completeness: string; calendar_day_hours?: number;
+    temperature_observation_count?: number; precipitation_observation_count?: number; wind_observation_count?: number; daylight_hours_with_valid_sky?: number };
 }
 
 export interface HourlyPrecipitation {
