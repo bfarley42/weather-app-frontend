@@ -15,6 +15,8 @@ import ForecastDayView from './ForecastDayCard';
 import { fetchLatestObservation, getDailyForecast, getForecastDaytime, getForecastDetail } from '../api/forecast';
 import type { ForecastDetail } from '../utils/forecastRows';
 import { estLabel } from '../utils/estimated';
+import { historicalTileDetails } from '../utils/historicalTileDetails';
+import { daylightText, selectDaylight } from '../utils/daylight';
 import { hourlyNotice, currentGust, weekPrecip } from '../utils/hourlyNotice';
 import { heroWind, type LatestObservation } from '../utils/forecast';
 import { estimateNow, heroFooter } from '../utils/currentEstimate';
@@ -163,6 +165,7 @@ interface StationSummary {
   daily_history?: DailyHistoryPoint[];  // Optional with ?
   normal_snow_7day?: number | null;
   local_date?: string;       // Station-local today
+  sunshine?: unknown;
   today_daytime?: unknown;   // Today's 8 AM-6 PM condition and window cloud/sunshine so far
 }
 
@@ -581,9 +584,8 @@ useEffect(() => {
   const nowLabel = historicalDay ? null : nowStationLabel(summary.now_station);
   const today = summary.daily_history?.find(day => day.day_label === 'Today');
   // Tile values for the shown calendar day (Today: midnight to now).
-  const precipText = historicalDay
-    ? historicalDay.precip_is_trace || last_24h.precip_in === 0.0001 ? 'Trace'
-      : last_24h.precip_in !== null ? `${last_24h.precip_in.toFixed(2)}"` : '--'
+  const pastTiles = historicalDay && historicalTileDetails(historicalDay);
+  const precipText = pastTiles ? pastTiles.precipText
     : today?.precip_in != null ? `${today.precip_in.toFixed(2)}"` : '--';
   const dayWindMph = historicalDay ? historicalDay.avg_wind_mph : todayAverages.windMph;
   const dayHumidity = historicalDay ? last_24h.avg_humidity_pct : todayAverages.humidityPct;
@@ -619,8 +621,12 @@ useEffect(() => {
   const hourHero = sky.on && scrub && scrub.kind !== 'now' ? scrub : null;
   const deg = (v: number | null | undefined) => (v != null ? `${Math.round(v)}°` : '--');
   const dbObservedAt = historicalDay ? null : metarObservedAt(current.metar_raw, nowMs);
+  const daylight = selectDaylight(historicalDay ? historicalDay.sunshine : summary.sunshine,
+    historicalDay?.station_id ?? hourlyId, tileDate);
+  const sunText = daylight && daylightText(daylight, !historicalDay, nowMs);
+  const sunHours = sunText ? sunText.total : sunshineStats?.sunshineHours;
   const notice = historicalDay ? null : hourlyNotice(nowMs, dbObservedAt, current.hours_ago,
-    live?.observed_at, summary.timezone, summary.today_daytime);
+    live?.observed_at, summary.timezone, summary.today_daytime, !!daylight);
   const observedLine = heroFooter(estimate, nowMs, dbObservedAt, instant => formatStationClock(instant, summary.timezone))
     ?? `as of ${formatObservedTime(current.observed_at, current.hours_ago)}`;
   const openCurrentMetar = () => {
@@ -698,6 +704,9 @@ useEffect(() => {
         </div>
         
         {/* Current conditions: Temp + Icon side by side */}
+        {pastTiles?.noTemperature && hourHero?.tempF == null ? (
+          <p className="day-no-observations">No observations recorded for this day</p>
+        ) : (
         <div className="current-content">
           
           {/* Left: Temp + Feels like */}
@@ -783,6 +792,7 @@ useEffect(() => {
         
         </div>
         
+        )}
         {/* Feels-like thermometer: Today always (follows the scrubber), past days for a scrubbed hour. */}
         {(!historicalDay || hourHero) && <FeelsLikeMeter feelsLikeF={hourHero ? hourHero.feelsLikeF : heroFeels}
           onOpen={() => openTemperatureModal(true)} openTitle="View feels-like through the day" />}
@@ -816,14 +826,15 @@ useEffect(() => {
               <span className="stat-label">PRECIP</span>
             </div>
             <div className="stat-item-vertical clickable" onClick={() => setShowSunshineModal(true)} data-historical-modal="sunshine"
-              title={`Estimated sunshine, ${tileWindowLabel}. Tap for the breakdown.`}>
+              title={sunText ? [sunText.interval, sunText.cutoff, sunText.note].filter(Boolean).join(' · ') : `Estimated sunshine, ${tileWindowLabel}. Tap for the breakdown.`}>
               <Sun size={18} className="stat-icon sunshine-icon" />
               <span className="stat-value">
-                {sunshineStats?.sunshineHours != null
-                  ? <>{formatSunshineHours(sunshineStats.sunshineHours)}<span style={{ fontSize: '0.7em', marginLeft: '1px' }}>hrs</span></>
+                {daylight?.status === 'no_daylight' ? 'No daylight' : sunHours != null
+                  ? <>{formatSunshineHours(sunHours)}<span style={{ fontSize: '0.7em', marginLeft: '1px' }}>hrs</span></>
                   : '--'}
               </span>
-              <span className="stat-label">SUN 8–6</span>
+              <span className="stat-label">{sunText ? historicalDay ? 'SUNSHINE' : 'SUN SO FAR' : 'SUN 8–6'}</span>
+              {sunText?.detail && <small>{sunText.detail}</small>}
             </div>
             <div className="stat-item-vertical clickable" onClick={() => setShowWindModal(true)} data-historical-modal="wind"
               title={historicalDay ? 'Average wind for the day. Tap for details.' : 'Average wind since midnight. Tap for details.'}>
@@ -835,6 +846,7 @@ useEffect(() => {
                   : '--'}
               </span>
               <span className="stat-label">AVG WIND</span>
+              {pastTiles?.windNote && <small>{pastTiles.windNote}</small>}
             </div>
           </div>
         </div>
@@ -1432,6 +1444,8 @@ useEffect(() => {
 
     {/* Sunshine Modal */}
     {showSunshineModal && <Suspense fallback={null}><SunshineModal
+      daylight={daylight}
+      sunText={sunText}
       stationId={hourlyId}
       stationName={displayName}
       darkMode={darkMode}

@@ -18,6 +18,12 @@ export function sunshineAttenuation(code: string | null) {
   return 1;
 }
 
+// Compatibility only for summaries that predate daylight_v1.
+export function legacySunFactor(sky: string | null, wx: string | null) {
+  const skyFactor = factors[(sky || '').toUpperCase()] ?? null;
+  return skyFactor == null ? null : skyFactor * sunshineAttenuation(wx);
+}
+
 function wallClockInstant(timestamp: string, timezone: string) {
   const wall = Date.parse(`${timestamp}Z`);
   const formatter = new Intl.DateTimeFormat('en-US', {
@@ -62,8 +68,7 @@ export function historicalSunshine(rows: unknown, day: HistoricalDay, window?: {
     const start = typeof record.ts_utc === 'string' ? Math.floor(Date.parse(record.ts_utc) / 3600000) * 3600000 : wallClockInstant(`${row.ts_local.slice(0, 13)}:00:00`, day.timezone);
     if (!Number.isFinite(start)) throw new Error('Invalid UTC observation timestamp');
     const daylight = Math.max(0, Math.min(start + 3600000, setting) - Math.max(start, rise)) / 3600000;
-    const skyFactor = factors[(sky || '').toUpperCase()] ?? null;
-    const factor = skyFactor == null ? null : skyFactor * sunshineAttenuation(wx);
+    const factor = legacySunFactor(sky, wx);
     const duplicate = factor != null && seen.has(start);
     if (factor != null) seen.add(start);
     return {

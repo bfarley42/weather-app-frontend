@@ -113,6 +113,17 @@
   gap: 40px;
 }
 
+.day-no-observations {
+  margin: 1.5rem auto;
+  text-align: center;
+  text-wrap: balance;
+  font-size: 1rem;
+  font-weight: 500;
+  color: #475569;
+}
+
+.dark .day-no-observations { color: #cbd5e1; }
+
 /* Left: Temp + Feels like */
 .current-left {
   display: flex;

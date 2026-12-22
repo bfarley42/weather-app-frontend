@@ -9,6 +9,8 @@ import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { formatDayLabel } from '../utils/dayTiles';
 import { formatSunshineHours } from '../utils/sunshineDisplay';
+import type { Daylight, daylightText } from '../utils/daylight';
+import LegacySunshineChart from './LegacySunshineChart';
 import SunshineChart from './SunshineChart';
 import { API_URL } from '../config';
 import { fetchHistoricalDay, type HistoricalDay } from '../api/historicalDay';
@@ -28,6 +30,8 @@ interface HourlyData {
 }
 
 interface SunshineModalProps {
+  daylight?: Daylight | null;
+  sunText?: ReturnType<typeof daylightText> | null;
   stationId: string;
   stationName: string;
   darkMode?: boolean;
@@ -47,6 +51,7 @@ interface SunshineModalProps {
 }
 
 export default function SunshineModal({
+  daylight, sunText,
   stationId,
   stationName,
   darkMode = false,
@@ -67,9 +72,9 @@ export default function SunshineModal({
   const [historicalEstimate, setHistoricalEstimate] = useState<HistoricalSunshine | null>(null);
   const [historicalContext, setHistoricalContext] = useState<HistoricalDay | null>(null);
 
-  // Fetch hourly data when modal opens
+  // Only legacy responses need a separate hourly fetch.
   useEffect(() => {
-    if (!isOpen || !stationId) return;
+    if (daylight || !isOpen || !stationId) return;
     const controller = new AbortController();
 
     async function fetchData() {
@@ -111,7 +116,7 @@ export default function SunshineModal({
 
     fetchData();
     return () => controller.abort();
-  }, [isOpen, stationId, filterDate, historicalDay, attempt, windowDate, windowEnd]);
+  }, [daylight, isOpen, stationId, filterDate, historicalDay, attempt, windowDate, windowEnd]);
 
   // Handle escape key
   useEffect(() => {
@@ -137,99 +142,21 @@ export default function SunshineModal({
 
   if (!isOpen) return null;
 
-  const filteredData = rowsForStationDate(hourlyData, filterDate ?? windowDate);
-
-  // Calculate summary stats
-  const calculateSummary = (data: HourlyData[]) => {
-    if (!data.length || !sunTimes?.sunrise || !sunTimes?.sunset) {
-      return { sunshineHours: 0, sunshinePct: 0, daylightHours: 0 };
-    }
-
-    const parseTimeToHour = (timeStr: string): number => {
-      const match = timeStr.match(/(\d+):(\d+)\s*(AM|PM)/i);
-      if (!match) return 0;
-      let hour = parseInt(match[1]);
-      const minutes = parseInt(match[2]);
-      const period = match[3].toUpperCase();
-      if (period === 'PM' && hour !== 12) hour += 12;
-      if (period === 'AM' && hour === 12) hour = 0;
-      return hour + minutes / 60;
-    };
-
-    const sunriseHour = parseTimeToHour(sunTimes.sunrise);
-    const sunsetHour = parseTimeToHour(sunTimes.sunset);
-
-    const skyToSunshineFactor = (skyCode: string | null): number => {
-      if (!skyCode) return 0.5;
-      const code = skyCode.toUpperCase();
-      switch (code) {
-        case 'CLR':
-        case 'SKC': return 1.0;
-        case 'FEW': return 0.90;
-        case 'SCT': return 0.55;
-        case 'BKN': return 0.25;
-        case 'OVC':
-        case 'VV': return 0.05;
-        default: return 0.5;
-      }
-    };
-
-    const wxToAttenuation = (wxCode: string | null): number => {
-      if (!wxCode) return 1.0;
-      const wx = wxCode.toLowerCase();
-      if (wx.includes('ts')) return 0.0;
-      if (wx.includes('+ra')) return 0.05;
-      if (wx.includes('ra')) return 0.10;
-      if (wx.includes('-ra')) return 0.15;
-      if (wx.includes('sn')) return 0.05;
-      if (wx.includes('fz')) return 0.05;
-      if (wx.includes('dz')) return 0.20;
-      if (wx.includes('fg')) return 0.15;
-      if (wx.includes('br')) return 0.70;
-      if (wx.includes('hz')) return 0.75;
-      return 1.0;
-    };
-
-    let totalSunshine = 0;
-    let daylightObservations = 0;
-
-    data.forEach(hour => {
-      const hourDate = new Date(hour.ts_local);
-      const hourNum = hourDate.getHours();
-      const isDaylight = hourNum >= Math.floor(sunriseHour) && hourNum < Math.ceil(sunsetHour);
-      
-      if (isDaylight) {
-        const sunshineFactor = skyToSunshineFactor(hour.skyc1);
-        const attenuation = wxToAttenuation(hour.wxcodes);
-        totalSunshine += sunshineFactor * attenuation;
-        daylightObservations++;
-      }
-    });
-
-    const sunshinePct = daylightObservations > 0 
-      ? (totalSunshine / daylightObservations) * 100 
-      : 0;
-
-    return {
-      sunshineHours: Math.round(totalSunshine * 10) / 10,
-      sunshinePct: Math.round(sunshinePct),
-      daylightHours: Math.round((sunsetHour - sunriseHour) * 10) / 10,
-    };
-  };
+  const filteredData = daylight ? [] : rowsForStationDate(hourlyData, filterDate ?? windowDate);
 
   // With a window (as the tile), the headline is the tile's value.
-  const summary = windowStats ? {
+  const summary = !daylight && windowStats ? {
     sunshineHours: windowStats.sunshineHours,
     sunshinePct: windowStats.sunshinePct == null ? null : Math.round(windowStats.sunshinePct),
     daylightHours: (() => {
       const hours = windowStats.daylightHours ?? historicalEstimate?.coveredDaylightHours ?? null;
       return hours == null ? '--' : Number(hours.toFixed(1));
     })(),
-  } : filterDate && historicalEstimate ? {
+  } : !daylight && filterDate && historicalEstimate ? {
     sunshineHours: historicalEstimate.estimatedHours == null ? null : Number(historicalEstimate.estimatedHours.toFixed(2)),
     sunshinePct: historicalEstimate.estimatedPct == null ? null : Number(historicalEstimate.estimatedPct.toFixed(1)),
     daylightHours: Number(historicalEstimate.daylightHours.toFixed(2)),
-  } : calculateSummary(filteredData);
+  } : { sunshineHours: null, sunshinePct: null, daylightHours: null };
 
   const modalContent = (
     <div 
@@ -250,7 +177,25 @@ export default function SunshineModal({
         <div className="sunshine-modal-handle" />
 
         <div className="sunshine-modal-content">
-          {loading ? (
+          {daylight && sunText ? (
+            <>
+              <div className="sunshine-header">
+                <h2 className="sunshine-title">{stationName}</h2>
+                <div className="sunshine-subtitle">{filterDate ? formatDayLabel(filterDate) : 'Today'} · Estimated sunshine</div>
+              </div>
+              <div className="sunshine-summary daylight-summary">
+                {sunText.total != null && <div className="sunshine-stat-main">
+                  <FaSun className="sunshine-icon" aria-hidden />
+                  <span className="sunshine-hours">{formatSunshineHours(sunText.total)}</span>
+                  <span className="sunshine-hours-label">hrs</span>
+                </div>}
+                <strong>{sunText.note}</strong>
+                {sunText.interval && <small>{sunText.interval}{sunText.cutoff && <> · {sunText.cutoff}</>}</small>}
+              </div>
+              {daylight.hours.length > 0 && daylight.status !== 'no_daylight' && daylight.status !== 'unavailable' &&
+                <SunshineChart day={daylight} today={!filterDate} dark={darkMode} />}
+            </>
+          ) : loading ? (
             <div className="sunshine-modal-loading">
               <div className="loading-spinner" />
               <span>Loading sunshine data...</span>
@@ -309,7 +254,7 @@ export default function SunshineModal({
 
 
               {/* Chart */}
-              <SunshineChart
+              <LegacySunshineChart
                 data={filteredData}
                 darkMode={darkMode}
                 sunTimes={sunTimes}

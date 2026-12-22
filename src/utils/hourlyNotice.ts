@@ -1,7 +1,7 @@
 import { formatStationClock } from './metarTime.ts';
 
 export function hourlyNotice(now: number, report: number | null, bucketAge: number | null,
-  liveAt: string | undefined, zone: string | null | undefined, daytime: unknown): string {
+  liveAt: string | undefined, zone: string | null | undefined, daytime: unknown, separateSunshine = false): string {
   const parts: string[] = [];
   // Without a METAR time, the report could be anywhere within its hour.
   const delayed = report != null ? now - report > 2 * 3600000 : bucketAge != null && bucketAge >= 3;
@@ -20,7 +20,7 @@ export function hourlyNotice(now: number, report: number | null, bucketAge: numb
     // Only the existing daytime window has this denominator. It is not daylight coverage.
     if (window_local === '08:00-18:00' && typeof end === 'number' && Number.isInteger(end)
       && end > 8 && end <= 18 && typeof sky === 'number' && Number.isInteger(sky) && sky >= 0 && sky < end - 8) {
-      parts.push(`Incomplete sunshine and cloud data. Sky reports for ${sky} of ${end - 8} completed hours since 8 AM.`);
+      parts.push(`Incomplete ${separateSunshine ? 'cloud' : 'sunshine and cloud'} data. Sky reports for ${sky} of ${end - 8} completed hours since 8 AM.`);
     }
   }
   return parts.join(' ');
