@@ -42,9 +42,11 @@ export default function HourlyPrecipModal({
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
 
+  const noEvidence = historicalDay?.coverage.precip_hours_with_evidence === 0;
+
   // Fetch hourly precip data when modal opens
   useEffect(() => {
-    if (!isOpen || !stationId) return;
+    if (noEvidence || !isOpen || !stationId) return;
     const controller = new AbortController();
 
     async function fetchPrecipData() {
@@ -84,7 +86,7 @@ export default function HourlyPrecipModal({
 
     fetchPrecipData();
     return () => controller.abort();
-  }, [isOpen, stationId, filterDate, stationDate, attempt]);
+  }, [noEvidence, isOpen, stationId, filterDate, stationDate, attempt]);
 
   // Handle escape key
   useEffect(() => {
@@ -129,7 +131,9 @@ export default function HourlyPrecipModal({
         <div className="precip-modal-handle" />
 
         <div className="precip-modal-content">
-          {loading ? (
+          {noEvidence ? (
+            <div className="precip-modal-loading">No precipitation evidence for this day</div>
+          ) : loading ? (
             <div className="precip-modal-loading">
               <div className="loading-spinner" />
               <span>Loading precipitation data...</span>

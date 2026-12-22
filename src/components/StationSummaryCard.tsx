@@ -15,7 +15,7 @@ import ForecastDayView from './ForecastDayCard';
 import { fetchLatestObservation, getDailyForecast, getForecastDaytime, getForecastDetail } from '../api/forecast';
 import type { ForecastDetail } from '../utils/forecastRows';
 import { estLabel } from '../utils/estimated';
-import { historicalTileDetails } from '../utils/historicalTileDetails';
+import { historicalTileDetails, stationNotice } from '../utils/historicalTileDetails';
 import { daylightText, selectDaylight } from '../utils/daylight';
 import { hourlyNotice, currentGust, weekPrecip } from '../utils/hourlyNotice';
 import { heroWind, type LatestObservation } from '../utils/forecast';
@@ -585,6 +585,7 @@ useEffect(() => {
   const today = summary.daily_history?.find(day => day.day_label === 'Today');
   // Tile values for the shown calendar day (Today: midnight to now).
   const pastTiles = historicalDay && historicalTileDetails(historicalDay);
+  const reportingNotice = historicalDay && pastTiles && stationNotice(historicalDay, pastTiles.noTemperature);
   const precipText = pastTiles ? pastTiles.precipText
     : today?.precip_in != null ? `${today.precip_in.toFixed(2)}"` : '--';
   const dayWindMph = historicalDay ? historicalDay.avg_wind_mph : todayAverages.windMph;
@@ -704,8 +705,8 @@ useEffect(() => {
         </div>
         
         {/* Current conditions: Temp + Icon side by side */}
-        {pastTiles?.noTemperature && hourHero?.tempF == null ? (
-          <p className="day-no-observations">No observations recorded for this day</p>
+        {reportingNotice && hourHero?.tempF == null ? (
+          <p className="day-no-observations">{reportingNotice}</p>
         ) : (
         <div className="current-content">
           
@@ -824,6 +825,7 @@ useEffect(() => {
               <Droplets size={18} className="stat-icon precip-icon" />
               <span className="stat-value">{precipText}</span>
               <span className="stat-label">PRECIP</span>
+              {pastTiles?.precipNote && <small>{pastTiles.precipNote}</small>}
             </div>
             <div className="stat-item-vertical clickable" onClick={() => setShowSunshineModal(true)} data-historical-modal="sunshine"
               title={sunText ? [sunText.interval, sunText.cutoff, sunText.note].filter(Boolean).join(' · ') : `Estimated sunshine, ${tileWindowLabel}. Tap for the breakdown.`}>

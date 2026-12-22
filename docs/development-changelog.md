@@ -1,5 +1,24 @@
 # Frontend development changelog
 
+## 2026-12-22 - Historical station reporting and precipitation evidence
+
+Codex | local review | codex/station-reporting | base a6be199
+
+The historical card follows not_reporting for maintenance and missing sensors.
+When other sensors reported but temperatures are missing, the message now
+specifies temperature. Maintenance flag hours alone never imply an outage.
+The precipitation tile and modal use the supplied total and precip_unverified.
+The unverified note uses precip_hours_with_evidence and expected_hours.
+Zero evidence suppresses the total and chart. Missing evidence or flags
+leave the total unknown without inferring it from other observations. No Today or backend changes.
+
+KARB June 20 and July 4, 2026 had no sensor data. June 21 had one evidence
+hour and a published zero with precip_unverified false. June 15 was the
+full-coverage control. Edge checks at 390 and 1366 px included browser-only
+fixtures for maintenance and unverified rain. 292 tests and build passed.
+Lint stayed at 113 errors and 19 warnings. Revert this frontend diff as
+one unit to restore the previous rules.
+
 ## 2026-12-22 - Sunshine over actual daylight
 
 Codex | local review | codex/sunshine-daylight | frontend base d287567 | API 07e9382
