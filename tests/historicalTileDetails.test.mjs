@@ -15,9 +15,9 @@ test('KARB June 20 and July 4: placeholder rows do not prove dry weather', () =>
   assert.deepEqual(historicalTileDetails(karb), { noTemperature: true, precipText: '--', precipNote: '', windNote: '0 of 24 hours' });
 });
 test('KARB June 21: a single wind reading is not a full day', () => {
-  assert.deepEqual(historicalTileDetails({ ...karb, not_reporting: null, precip_unverified: false, avg_wind_mph: 3.45234,
+  assert.deepEqual(historicalTileDetails({ ...karb, not_reporting: null, precip_unverified: true, avg_wind_mph: 3.45234,
     coverage: { ...karb.coverage, precip_hours_with_evidence: 1, wind_observation_count: 1 } }),
-  { noTemperature: true, precipText: '0.00"', precipNote: '', windNote: 'from 1 of 24 hours' });
+  { noTemperature: true, precipText: '0.00"', precipNote: 'unverified · 1 of 24 h', windNote: 'from 1 of 24 hours' });
 });
 test('KARB June 15: preserve published zero and do not annotate full wind coverage', () => {
   const normal = { ...karb, not_reporting: null, precip_unverified: false, high_f: 72, low_f: 45, avg_wind_mph: 7.36,
@@ -43,6 +43,13 @@ test('station messages follow the API status, never the maintenance hour count a
   assert.equal(stationNotice({ ...flagged, not_reporting: null }, false), null);
   assert.equal(stationNotice({ ...flagged, not_reporting: null }, true), 'No temperature observations recorded for this day');
   assert.equal(stationNotice({ ...karb, not_reporting: undefined }, true), 'No observations recorded for this day');
+});
+
+test('verified published totals survive zero hourly evidence (KARB 2024-06-21)', () => {
+  const day = { ...karb, not_reporting: null, precip_unverified: false };
+  assert.equal(historicalTileDetails(day).precipText, '0.00"');
+  assert.deepEqual(precipitationDisplay({ ...day, precip_in: 0.42 }), { text: '0.42"', note: '' });
+  assert.equal(precipitationDisplay({ ...day, precip_unverified: true }).text, '--');
 });
 
 test('evidence distinguishes unsupported zeros, unverified amounts and verified published zeros', () => {

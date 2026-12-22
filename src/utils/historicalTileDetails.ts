@@ -14,7 +14,7 @@ export function precipitationDisplay(day: HistoricalDay) {
   const { precip_hours_with_evidence: count, expected_hours: expected } = day.coverage;
   const rain = day.precip_in;
   if (typeof day.precip_unverified !== 'boolean' || count == null || !Number.isFinite(count) ||
-      count <= 0 || rain == null || !Number.isFinite(rain)) {
+      count < 0 || (day.precip_unverified && count === 0) || rain == null || !Number.isFinite(rain)) {
     return { text: '--', note: '' };
   }
   const coverage = expected != null && Number.isFinite(expected) && expected >= count
