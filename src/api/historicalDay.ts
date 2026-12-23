@@ -1,3 +1,4 @@
+import type { RecordSource } from '../utils/recordSource';
 import { API_URL } from '../config';
 
 export interface PublishedObservation {
@@ -27,6 +28,7 @@ export type { DaytimeCondition } from '../utils/daytimeCondition';
 import type { DaytimeCondition } from '../utils/daytimeCondition';
 
 export interface HistoricalDay {
+  record_source?: RecordSource | null;
   evidence?: { precipitation: { partial: boolean; accumulation_period_verified: boolean; kind: string }; variable_coverage: Record<string, number> };
   measurement_period?: 'station_local_calendar_day';
   published_observation?: PublishedObservation | null;
