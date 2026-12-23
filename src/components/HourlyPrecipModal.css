@@ -139,6 +139,16 @@
 /* ============================================================================
    Modal Content
    ============================================================================ */
+.precip-context {
+  margin: 0 26px 12px;
+  font-size: .82rem;
+  text-align: center;
+  line-height: 1.45;
+  color: #92400e;
+}
+
+.precip-modal-overlay.dark .precip-context { color: #fcd34d; }
+
 .precip-modal-content {
   padding: 8px 16px 24px;
 }

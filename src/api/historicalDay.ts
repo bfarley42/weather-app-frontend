@@ -10,7 +10,7 @@ export interface PublishedObservation {
   proxy_station_ids: Record<string, string | null>;
   precipitation_evidence: 'provider_reported';
   values: { tmax_f: number | null; tmin_f: number | null; prcp_in: number | null; snow_in: number | null };
-  flags: Record<string, unknown>;
+  flags: Record<string, unknown> & { derived?: { precip_check?: { result?: string; triggers?: string[] } } };
   precipitation_state: 'missing' | 'zero' | 'trace' | 'measurable' | 'unknown';
   snowfall_state: 'missing' | 'zero' | 'trace' | 'measurable' | 'unknown';
   snowfall_evidence?: { eligible_native: boolean; reason: string | null; state: string; provenance_verified: boolean };
@@ -41,6 +41,8 @@ export interface HistoricalDay {
   local_date: string;
   has_observations: boolean;
   not_reporting?: 'maintenance' | 'no_sensor_data' | null;
+  gauge_status?: { reads: 'low' | 'high'; since: string; last_flagged?: string; days?: number } | null;
+  snow_in?: number | null;
   precip_unverified?: boolean | null;
   /** True until the day's late reports are in. */
   is_preliminary?: boolean;

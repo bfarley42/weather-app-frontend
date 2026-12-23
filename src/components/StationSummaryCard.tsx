@@ -15,7 +15,7 @@ import ForecastDayView from './ForecastDayCard';
 import { fetchLatestObservation, getDailyForecast, getForecastDaytime, getForecastDetail } from '../api/forecast';
 import type { ForecastDetail } from '../utils/forecastRows';
 import { estLabel } from '../utils/estimated';
-import { historicalTileDetails, stationNotice } from '../utils/historicalTileDetails';
+import { historicalTileDetails, precipitationContext, stationNotice } from '../utils/historicalTileDetails';
 import { daylightText, selectDaylight } from '../utils/daylight';
 import { hourlyNotice, currentGust, weekPrecip } from '../utils/hourlyNotice';
 import { heroWind, type LatestObservation } from '../utils/forecast';
@@ -594,6 +594,7 @@ useEffect(() => {
   const nowLabel = historicalDay ? null : nowStationLabel(summary.now_station);
   const today = summary.daily_history?.find(day => day.day_label === 'Today');
   // Tile values for the shown calendar day (Today: midnight to now).
+  const precipContext = historicalDay && precipitationContext(historicalDay);
   const pastTiles = historicalDay && historicalTileDetails(historicalDay);
   const reportingNotice = historicalDay && pastTiles && stationNotice(historicalDay, pastTiles.noTemperature);
   const precipText = pastTiles ? pastTiles.precipText
@@ -865,6 +866,7 @@ useEffect(() => {
             </div>
           </div>
         </div>
+        {precipContext && <div className="freshness-warning">{precipContext}</div>}
         {notice && <div className="freshness-warning">{notice}</div>}
       </div>
 

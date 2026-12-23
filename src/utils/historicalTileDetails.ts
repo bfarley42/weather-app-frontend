@@ -17,7 +17,7 @@ export function precipitationDisplay(day: HistoricalDay) {
       count < 0 || (day.precip_unverified && count === 0) || rain == null || !Number.isFinite(rain)) {
     return { text: '--', note: '' };
   }
-  const coverage = expected != null && Number.isFinite(expected) && expected >= count
+  const coverage = expected != null && Number.isFinite(expected) && expected > count
     ? ' · ' + count + ' of ' + expected + ' h' : '';
   return {
     text: day.precip_is_trace || rain === 0.0001 ? 'Trace' : rain.toFixed(2) + '"',
@@ -38,4 +38,31 @@ export function historicalTileDetails(day: HistoricalDay) {
 
   const display = precipitationDisplay(day);
   return { noTemperature, precipText: display.text, precipNote: display.note, windNote };
+}
+
+// The daily flag controls verification. A current gauge warning is separate
+// from the selected day's check, and may start after the date being viewed.
+export function precipitationContext(day: HistoricalDay): string {
+  const notes: string[] = [];
+  const check = day.published_observation?.flags?.derived?.precip_check;
+  // The backend retains low-ratio totals on snowy, mixed or cold days.
+  // This describes the measurement limitation without inferring snowfall.
+  const lowRatio = check?.result === 'unverified' && check.triggers?.includes('ratio_low');
+  if (day.precip_unverified && day.precip_in != null && (day.coverage.precip_hours_with_evidence ?? 0) > 0 &&
+      (lowRatio || (day.daytime_condition?.weather_hours?.snow ?? 0) > 0 || (day.snow_in ?? 0) > 0)) {
+    notes.push('Gauges catch less snow.');
+  }
+
+  const gauge = day.gauge_status;
+  if (gauge?.reads === 'low' && /^\d{4}-\d{2}-\d{2}$/.test(gauge.since)) {
+    const date = new Date(gauge.since + 'T00:00:00Z');
+    if (Number.isFinite(date.getTime()) && date.toISOString().startsWith(gauge.since)) {
+      const since = date.toLocaleDateString('en-US', {
+        month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC',
+      });
+      notes.push('Rain gauge reading low since ' + since + '; totals may be understated.');
+      if (day.local_date < gauge.since) notes.push('This warning began after the selected day.');
+    }
+  }
+  return notes.join(' ');
 }

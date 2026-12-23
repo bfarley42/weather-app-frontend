@@ -2,6 +2,7 @@
 // days, Today so far, and NWS forecast days so their icons agree everywhere.
 
 export interface DaytimeCondition {
+  weather_hours?: { snow?: number };
   label: string | null;
   sky_label: string | null;
   sky_code: string | null;
