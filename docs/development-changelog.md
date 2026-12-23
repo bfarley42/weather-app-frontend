@@ -1,5 +1,12 @@
 # Frontend development changelog
 
+## 2026-12-23 - Precipitation verification and gauge notes
+
+- Branch `codex/precip-evidence` from f06bd01. The historical tile and modal retain the API's unverified label even with full evidence. Only partial coverage adds an hour count. Totals and missing-data rules are unchanged.
+- Shared precipitationContext in historicalTileDetails.ts explains snow undercatch on unverified snow or retained low-ratio days. A low gauge_status with a valid since date adds a separate station warning and clarifies when it began after the viewed date.
+- Browser checks at 390 and 1366 px with live summaries for KBIX 2026-06-19 (6.89 in unverified), KDCY 2025-12-11 (0.01 in unverified, snow) and KARB 2026-06-15 (verified zero). Verified the low-gauge warning in both layouts on the tile card and modal using production KBQK 2026-09-01 (low since Aug 29, 2026).
+- 304 tests passed including precipitationContext.test.mjs. Build passed. Lint remains at 113 errors and 19 warnings. Frontend only. To reverse, revert this branch's presentation, types, tests and log entry together.
+
 ## 2026-12-23 - Place-first weather headings
 
 Codex | PR #20 | codex/place-first | rebased on frontend main 81ebf39

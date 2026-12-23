@@ -3,7 +3,7 @@
  * Modal for displaying daily precipitation chart
  * Triggered by clicking the Precip stat in Card 2 of StationSummaryCard
  */
-import { precipitationDisplay } from '../utils/historicalTileDetails';
+import { precipitationContext, precipitationDisplay } from '../utils/historicalTileDetails';
 import { rowsForStationDate } from '../utils/stationDayRows';
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
@@ -43,6 +43,7 @@ export default function HourlyPrecipModal({
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
 
+  const context = historicalDay && precipitationContext(historicalDay);
   const noHourlyEvidence = historicalDay?.coverage.precip_hours_with_evidence === 0;
 
   const dailyOnly = noHourlyEvidence && historicalDay?.precip_unverified === false
@@ -135,6 +136,7 @@ export default function HourlyPrecipModal({
         <div className="precip-modal-handle" />
 
         <div className="precip-modal-content">
+          {context && <p className="precip-context">{context}</p>}
           {noHourlyEvidence ? (
             <div className="precip-modal-loading">
               {dailyOnly ? <>
