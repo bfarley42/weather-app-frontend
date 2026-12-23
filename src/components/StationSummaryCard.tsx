@@ -23,6 +23,7 @@ import { estimateNow, heroFooter } from '../utils/currentEstimate';
 import { nowConditions, preferLiveReport, skyLabel, stationLocalIso, stationReport } from '../utils/nowConditions';
 import { gridCoverAt, metarSkySensorLimited, SKY_ANALYSIS_NOTE, skyNoteFor, withAllLevelSky } from '../utils/allLevelSky';
 import { formatStationClock, metarObservedAt } from '../utils/metarTime';
+import { dayRecordBadge, threadedRecord, type RecordSource } from '../utils/recordSource';
 import StationDayNavigation from './StationDayNavigation';
 import { calendarDayAverages } from '../utils/dayTiles';
 import type { HistoricalDay } from '../api/historicalDay';
@@ -231,6 +232,7 @@ interface MonthlyRecords {
 }
 
 interface StationRecords {
+  record_source?: RecordSource | null;
   station_id: string;
   date_label: string;
   month_label: string;
@@ -678,6 +680,8 @@ useEffect(() => {
   // ----------------------------------------------------------------
   // Render - Two Cards
   // ----------------------------------------------------------------
+  const thread = records?.station_id === stationId ? threadedRecord(records.record_source) : null;
+  const badge = historicalDay && dayRecordBadge(historicalDay.record_source, historicalDay.local_date);
   const dashboard = (
     <div className={`summary-cards-wrapper ${darkMode ? 'dark' : ''}`}
       onClickCapture={historicalDay ? event => {
@@ -699,8 +703,9 @@ useEffect(() => {
           ============================================================ */}
       <div className={`summary-card current-card ${darkMode ? 'dark' : ''}`}>
         {/* Header: Station name + time */}
-        <div className="summary-header">
+        <div className={badge ? "summary-header with-record-source" : "summary-header"}>
           <h2 className="station-name" title={locationCalendarView ? displayName : undefined}>{displayName}</h2>
+          {badge && <span className="day-record-source">{badge}</span>}
           {nowLabel && <div className="now-station-note" style={{ fontSize: '0.8em', opacity: 0.8 }}>{nowLabel}</div>}
         </div>
         
@@ -1215,6 +1220,12 @@ useEffect(() => {
    Add after the Snow/Wind cards row
    ============================================================================ */}
 
+{thread && (
+  <div className="records-source">
+    <strong>{thread.title}</strong>
+    <small>{thread.info}</small>
+  </div>
+)}
 {/* Records Cards Row */}
 {records && (
   <div className="half-cards-row">
@@ -1546,6 +1557,7 @@ useEffect(() => {
   if (historicalDay) return dashboard;
   return <StationDayNavigation timezone={summary.timezone} darkMode={darkMode}
     stationId={historicalStationId || stationId}
+    threadStart={!historicalStationId || historicalStationId === stationId ? thread?.start ?? null : null}
     renderForecast={date => <ForecastDayView key={date} stationId={stationId} date={date} stationName={displayName} darkMode={darkMode} />}
     renderHistorical={day => <StationSummaryCard key={day.local_date} stationId={historicalStationId || stationId}
       stationName={stationName} darkMode={darkMode} historicalDay={day} publishedStationId={publishedStationId} locationCalendarView={locationCalendarView} />}>

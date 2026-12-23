@@ -1,3 +1,4 @@
+import { firstRecordDate } from '../utils/recordSource';
 import { useEffect, useState, type ReactNode } from 'react';
 import { API_URL } from '../config';
 import { stationAvailability } from '../api/stationAvailability';
@@ -45,10 +46,11 @@ function localDate(now: Date, timezone: string): string {
   return `${part('year')}-${part('month')}-${part('day')}`;
 }
 
-export default function StationDayNavigation({ timezone, darkMode, children, stationId, renderHistorical, renderForecast }: {
+export default function StationDayNavigation({ timezone, darkMode, children, stationId, threadStart, renderHistorical, renderForecast }: {
   timezone: string | null;
   darkMode: boolean;
   children: ReactNode;
+  threadStart: string | null;
   stationId: string;
   renderHistorical: (day: HistoricalDay) => ReactNode;
   renderForecast?: (date: string) => ReactNode;
@@ -90,8 +92,7 @@ export default function StationDayNavigation({ timezone, darkMode, children, sta
     today = localDate(now, 'America/New_York');
   }
   const lastForecast = renderForecast && forecastDates?.stationId === stationId ? lastForecastDate(forecastDates.dates, today) : null;
-  const earliest = coverage?.stationId === stationId && coverage.first && coverage.first <= today
-    ? coverage.first : '0001-01-01';
+  const earliest = firstRecordDate(coverage?.stationId === stationId ? coverage.first : null, threadStart, today);
   const date = resolveDate(selectedDate, today, lastForecast, earliest);
   const mode = dayMode(date, today);
   const isToday = mode === 'today';

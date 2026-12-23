@@ -1,5 +1,27 @@
 # Frontend development changelog
 
+## 2026-12-22 - Threaded station records
+
+Codex | local review | codex/record-source | base 3148aeb
+
+StationSummaryCard labels the combined records from /records and uses only
+the selected day-summary source for historical badges. The calendar can
+reach the threaded start year (January 1 when only a year is supplied)
+when the records and calendar stations match. Existing earlier dates and
+forecast limits remain available. No extra requests or backend changes.
+
+For Claude: KDEN /records returns since 1872 and own_since 2025-10-23.
+The station_threads mapping exposes the use_before cutoff as own_since.
+The UI therefore shows 2025. If the station-history label should say 1994,
+please supply the intended year separately from the cutoff or correct
+own_since as appropriate. The current availability endpoint starts at
+2025-09-01 despite threaded day summaries being accessible back to 1872.
+
+Edge 390 and 1366 px: selected KDEN July 4, 1950 via the calendar and
+confirmed the badge. KDEN Dec 21, 2026 has no badge. KARB has neither
+thread label nor badge. 297 tests passed, build passed, lint unchanged.
+Revert this frontend diff together to remove the labels and calendar extension.
+
 ## 2026-12-22 - Historical station reporting and precipitation evidence
 
 Codex | local review | codex/station-reporting | base a6be199
