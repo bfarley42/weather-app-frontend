@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { selectSearchResult } from '../src/utils/locationSelection.ts';
+import { selectSearchResult, placeSource, stationCaption } from '../src/utils/locationSelection.ts';
 
 const result = {result_type:'city', display_name:'Ann Arbor, MI', station_id:'KARB',
   station_name:'Ann Arbor Municipal', state:'MI', lat:42.22, lon:-83.74,
@@ -56,4 +56,35 @@ test('now station label', () => {
   assert.equal(nowStationLabel(kdkb), 'Now: De Kalb Taylor Municipal AP (KDKB) · 3.5 mi');
   assert.equal(nowStationLabel({ station_id: 'KDKB', name: null, distance_mi: null }), 'Now: KDKB');
   assert.equal(nowStationLabel(null), null);
+});
+
+
+test('city and ZIP retain different headings and distances at the same station', () => {
+  const dc = { ...result, station_id: 'KDCA', station_name: 'WASHINGTON REAGAN NATIONAL AIRPORT',
+    selected_location: null, display_name: 'Washington, DC', distance_mi: 8 };
+  const city = selectSearchResult(dc);
+  const zip = selectSearchResult({ ...dc, result_type: 'zipcode', display_name: 'Arlington, VA 22201', distance_mi: 4.19 });
+  assert.equal(city.place.label, 'Washington, DC');
+  assert.equal(zip.place.label, 'Arlington, VA 22201');
+  assert.equal(placeSource(city.place, city.station_id, city.name, null, false), 'Observed at Washington Reagan (KDCA) · 8 mi');
+  assert.equal(placeSource(zip.place, zip.station_id, zip.name, null, false), 'Observed at Washington Reagan (KDCA) · 4.2 mi');
+  assert.equal(selectSearchResult({ ...dc, result_type: 'station' }).place, undefined);
+});
+
+test('nearby uses location identity without requesting or retaining device coordinates', () => {
+  const station = selectSearchResult({ ...result, result_type: 'station', selected_location: null, distance_mi: 0 }, true);
+  assert.equal(station.place.label, 'My location');
+  assert.equal(station.selected_location, null);
+  assert.equal(placeSource(station.place, 'KARB', null, null, false), 'Observed at KARB · 0 mi');
+  assert.equal(selectSearchResult(result, true).place.label, 'Ann Arbor, MI');
+});
+
+test('history and daily records use their own station and do not borrow the live distance', () => {
+  const { place } = selectSearchResult({ ...result, station_id: 'USC00112223', now_station: kdkb,
+    selected_location: { ...result.selected_location, label: 'DeKalb, IL' }, distance_mi: 1.3 });
+  assert.equal(placeSource(place, 'KDKB', kdkb.name, kdkb, false), 'Observed at De Kalb Taylor (KDKB) · 3.5 mi');
+  assert.equal(placeSource(place, 'USC00112223', 'DeKalb', kdkb, true), 'History from DeKalb (USC00112223)');
+  assert.equal(placeSource(place, 'KORD', 'Chicago', null, false), 'Observed at Chicago (KORD)');
+  assert.equal(stationCaption('USC00112223', 'DeKalb'), 'DeKalb (USC00112223)');
+  assert.equal(stationCaption('KORD', 'KORD'), 'KORD');
 });

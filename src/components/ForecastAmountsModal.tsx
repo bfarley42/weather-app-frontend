@@ -17,10 +17,11 @@ const hourLabel = (tsLocal: string) => {
 };
 const inches = (v: number, digits = 2) => `${v.toFixed(digits)}"`;
 
-export default function ForecastAmountsModal({ kind, detail, stationName, darkMode = false, onClose }: {
+export default function ForecastAmountsModal({ kind, detail, stationName, source, darkMode = false, onClose }: {
   kind: 'precip' | 'snow';
   detail: ForecastDetail;
   stationName: string;
+  source?: string | null;
   darkMode?: boolean;
   onClose: () => void;
 }) {
@@ -126,7 +127,7 @@ export default function ForecastAmountsModal({ kind, detail, stationName, darkMo
         <div className="precip-modal-content">
           <div className="snowfall-modal-header">
             <h2 id="forecast-amounts-title" className="snowfall-modal-title">{stationName}</h2>
-            <div className="snowfall-modal-station">{snow ? 'Snowfall' : 'Precipitation'} · {formatDayLabel(detail.date)}</div>
+            <div className="snowfall-modal-station">{snow ? 'Snowfall' : 'Precipitation'} · {formatDayLabel(detail.date)}{source && <div>Forecast for {source}</div>}</div>
             <ForecastIssued issuedAt={detail.issuedAt} timezone={detail.timezone} />
           </div>
           <div className={`precip-summary-header ${darkMode ? 'dark' : ''}`}>

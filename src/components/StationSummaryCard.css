@@ -76,6 +76,30 @@
   border-bottom: 1px solid rgba(0, 0, 0, 0.06);
 }
 
+.summary-header.place-header {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  overflow-wrap: anywhere;
+}
+
+.station-source {
+  font-size: .75rem;
+  text-wrap: balance;
+  line-height: 1.4;
+  font-weight: 400;
+  color: #475569;
+  overflow-wrap: anywhere;
+}
+
+.dark .station-source { color: #cbd5e1; }
+
+.records-station {
+  max-width: 300px;
+  margin-bottom: -8px;
+  text-align: center;
+}
+
 .dark .summary-header {
   border-bottom-color: rgba(255, 255, 255, 0.08);
 }

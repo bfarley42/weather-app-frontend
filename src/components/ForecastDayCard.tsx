@@ -30,10 +30,11 @@ const deg = (value: number | null) => (value != null ? `${Math.round(value)}°` 
 
 // A future day in the Today layout, filled from the NWS forecast grid. Only
 // forecast quantities are shown; observation-only parts are left out.
-export function ForecastDayCard({ day, stationId, stationName, darkMode = false }: {
+export function ForecastDayCard({ day, stationId, stationName, source, darkMode = false }: {
   day: ForecastDayData;
   stationId: string;
   stationName?: string;
+  source?: string | null;
   darkMode?: boolean;
 }) {
   // Every hero element and tile opens a modal built from the day's NWS grid hours.
@@ -75,8 +76,9 @@ export function ForecastDayCard({ day, stationId, stationName, darkMode = false 
   return (
     <div className={`summary-cards-wrapper forecast-day-view ${darkMode ? 'dark' : ''}`}>
       <div className={`summary-card current-card ${darkMode ? 'dark' : ''}`}>
-        <div className="summary-header">
+        <div className={source ? "summary-header place-header" : "summary-header"}>
           <h2 className="station-name">{stationName || stationId}</h2>
+          {source && <div className="station-source">Forecast for {source}</div>}
         </div>
         <div className="forecast-badge-row">
           <span className="forecast-badge">Forecast</span>
@@ -174,7 +176,7 @@ export function ForecastDayCard({ day, stationId, stationName, darkMode = false 
           isOpen onClose={close} timezone={forecast.timezone} forecast={forecast} />}
         {modal === 'wind' && <WindModal stationId={stationId} stationName={name} darkMode={darkMode}
           isOpen onClose={close} filterDate={day.date} timezone={forecast.timezone} forecast={forecast} />}
-        {(modal === 'precip' || modal === 'snow') && <ForecastAmountsModal kind={modal} detail={forecast} stationName={name}
+        {(modal === 'precip' || modal === 'snow') && <ForecastAmountsModal source={source} kind={modal} detail={forecast} stationName={name}
           darkMode={darkMode} onClose={close} />}
         {modal === 'clouds' && <CloudCoverModal stationId={stationId} stationName={name} darkMode={darkMode}
           isOpen onClose={close} filterDate={day.date} timezone={forecast.timezone} forecast={forecast}
@@ -189,10 +191,11 @@ export function ForecastDayCard({ day, stationId, stationName, darkMode = false 
 }
 
 // Loads one forecast day for the navigation and renders it.
-export default function ForecastDayView({ stationId, date, stationName, darkMode }: {
+export default function ForecastDayView({ stationId, date, stationName, source, darkMode }: {
   stationId: string;
   date: string;
   stationName?: string;
+  source?: string | null;
   darkMode?: boolean;
 }) {
   const [result, setResult] = useState<{ key: string; day?: ForecastDayData; error?: string } | null>(null);
@@ -218,5 +221,5 @@ export default function ForecastDayView({ stationId, date, stationName, darkMode
       <button type="button" onClick={() => { setResult(null); setAttempt(value => value + 1); }}>Retry</button>
     </div>;
   }
-  return <ForecastDayCard day={current.day} stationId={stationId} stationName={stationName} darkMode={darkMode} />;
+  return <ForecastDayCard source={source} day={current.day} stationId={stationId} stationName={stationName} darkMode={darkMode} />;
 }
