@@ -21,7 +21,7 @@ export default function LocationWeatherCard({ station, darkMode }: { station: Se
     });
     return () => controller.abort();
   }, [active, location, attempt]);
-  if (!active) return <StationSummaryCard stationId={station.station_id} stationName={station.name} darkMode={darkMode}
+  if (!active) return <StationSummaryCard stationId={station.station_id} stationName={station.name} place={station.place} darkMode={darkMode}
     nowStation={station.now_station} />;
   if (error) return <div className="station-day-placeholder" role="alert"><p>{error}</p>
     <button type="button" onClick={() => setAttempt(n => n + 1)}>Retry</button></div>;
@@ -35,6 +35,7 @@ export default function LocationWeatherCard({ station, darkMode }: { station: Se
     <StationSummaryCard stationId={current?.station_id || station.station_id}
       historicalStationId={calendar?.station_id || station.station_id}
       publishedStationId={selection.published_baseline_station?.station_id || calendar?.station_id || station.station_id}
-      stationName={selection.location.label} darkMode={darkMode} locationCalendarView />
+      stationName={current?.name || (current ? current.station_id : station.name)}
+      place={{ ...station.place, label: selection.location.label, stationId: station.station_id }} darkMode={darkMode} locationCalendarView />
   </>;
 }

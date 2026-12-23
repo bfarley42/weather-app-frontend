@@ -1,6 +1,6 @@
 // src/App.tsx
 import { lazy, Suspense, useEffect, useState } from 'react';
-import type { NowStation, SelectedLocation } from './utils/locationSelection';
+import type { SelectedStation as Station } from './utils/locationSelection';
 import StationSearch from './components/StationSearch';
 import { API_URL } from './config';
 import './App.css';
@@ -36,16 +36,6 @@ const cardFallback = (
 import WeatherLandingPage from './components/WeatherLandingPage';
 import { Thermometer, CloudRain, Clock, Trophy, Map, Moon, GitCompare, Snowflake, TrendingUp, BarChart3 } from 'lucide-react';
 import { MessageCircle } from 'lucide-react';  // Add MessageCircle to your lucide imports
-
-interface Station {
-  selected_location?: SelectedLocation | null;
-  now_station?: NowStation | null;
-  station_id: string;
-  name: string;
-  state: string;
-  lat: number;
-  lon: number;
-}
 
 interface DailyWeather {
   obs_date: string;

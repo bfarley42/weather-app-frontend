@@ -1,17 +1,8 @@
-import { selectSearchResult, type SelectedLocation } from '../utils/locationSelection';
+import { selectSearchResult, type SelectedStation as Station, type SelectedLocation } from '../utils/locationSelection';
 // src/components/WeatherLandingPage.tsx
 // Simple video intro splash page - user selects station, then views historical data
 import { useState, useEffect, useRef } from 'react';
 import './WeatherLandingPage.css';
-
-interface Station {
-  selected_location?: SelectedLocation | null;
-  station_id: string;
-  name: string;
-  state: string;
-  lat: number;
-  lon: number;
-}
 
 interface SearchResult {
   selected_location?: SelectedLocation | null;
@@ -78,6 +69,7 @@ const WeatherLandingPage: React.FC<WeatherLandingPageProps> = ({
               : data.name;
             setNearbyStation({
               result_type: 'station',
+              selected_location: data.selected_location,
               station_id: data.station_id,
               station_name: data.name,
               state: data.state || null,
@@ -144,7 +136,7 @@ const WeatherLandingPage: React.FC<WeatherLandingPageProps> = ({
 
   const handleUseMyLocation = () => {
     if (nearbyStation) {
-      handleSelectStation(nearbyStation);
+      onStationSelect(selectSearchResult(nearbyStation, true));
     }
   };
 

@@ -55,7 +55,7 @@ import ForecastVsMeasuredTile from './ForecastVsMeasuredTile';
 import { fetchSnowfall } from '../api/snowfall';
 import { fetchSnowSoFar } from '../api/snowSoFar';
 import { fetchRadarNow } from '../api/radarNow';
-import { currentSummaryPath, hourlyStationId, nowStationLabel, type NowStation } from '../utils/locationSelection';
+import { currentSummaryPath, hourlyStationId, nowStationLabel, placeSource, stationCaption, type Place, type NowStation } from '../utils/locationSelection';
 import type { RadarNow } from '../utils/nowConditions';
 import { pastSnowCard, todaySnowCard, type SnowSoFar } from '../utils/snowSoFar';
 import { addDays, localDate, type SnowfallResponse } from '../utils/snowfall';
@@ -171,6 +171,7 @@ interface StationSummary {
 }
 
 interface StationSummaryCardProps {
+  place?: Place;
   stationId: string;
   stationName?: string;
   darkMode?: boolean;
@@ -320,6 +321,7 @@ function isHourDaytime(hourStr: string, sunrise: string | null, sunset: string |
 export default function StationSummaryCard({ 
   stationId, 
   stationName,
+  place,
   darkMode = false,
   historicalDay,
   historicalStationId,
@@ -582,7 +584,13 @@ useEffect(() => {
   }
   
   const { current, last_24h } = summary;
-  const displayName = stationName || summary.station_name || stationId;
+  const displayName = place?.label || stationName || summary.station_name || stationId;
+  const station = historicalDay ? historicalDay.station_name : stationName || summary.station_name;
+  const source = place ? stationCaption(stationId, station) : null;
+  const liveSource = nowStation?.station_id === hourlyId ? nowStation : null;
+  const observation = place && placeSource(place, hourlyId,
+    liveSource?.name || (hourlyId === stationId ? station : summary.now_station?.name),
+    liveSource, !!historicalDay);
   const nowLabel = historicalDay ? null : nowStationLabel(summary.now_station);
   const today = summary.daily_history?.find(day => day.day_label === 'Today');
   // Tile values for the shown calendar day (Today: midnight to now).
@@ -703,10 +711,10 @@ useEffect(() => {
           ============================================================ */}
       <div className={`summary-card current-card ${darkMode ? 'dark' : ''}`}>
         {/* Header: Station name + time */}
-        <div className={badge ? "summary-header with-record-source" : "summary-header"}>
+        <div className={badge ? "summary-header with-record-source" : place ? "summary-header place-header" : "summary-header"}>
           <h2 className="station-name" title={locationCalendarView ? displayName : undefined}>{displayName}</h2>
           {badge && <span className="day-record-source">{badge}</span>}
-          {nowLabel && <div className="now-station-note" style={{ fontSize: '0.8em', opacity: 0.8 }}>{nowLabel}</div>}
+          {!badge && (observation ? <div className="station-source">{observation}</div> : nowLabel && <div className="now-station-note" style={{ fontSize: '0.8em', opacity: 0.8 }}>{nowLabel}</div>)}
         </div>
         
         {/* Current conditions: Temp + Icon side by side */}
@@ -860,7 +868,7 @@ useEffect(() => {
         {notice && <div className="freshness-warning">{notice}</div>}
       </div>
 
-      {snowCard && <SnowfallTile card={snowCard} darkMode={darkMode} onOpen={() => setShowSnowfallModal(true)} />}
+      {snowCard && <SnowfallTile source={source} card={snowCard} darkMode={darkMode} onOpen={() => setShowSnowfallModal(true)} />}
       {/* Today: snow or rain still expected today (NWS); loads after paint, hidden when nothing meaningful. */}
       {!historicalDay && stationId && summary?.timezone && <ForecastPrecipTile stationId={stationId}
         date={localDate(summary.timezone)} darkMode={darkMode} onOpen={openTodayAmounts} />}
@@ -1109,7 +1117,7 @@ useEffect(() => {
           <div className="snow-content">
             <div className="snow-title-row">
               <Snowflake className={`snow-title-icon ${hasSnowYesterday ? 'active' : ''}`} size={14} />
-              <span className="snow-title">SNOWFALL</span>
+              <span className="snow-title">SNOWFALL{source && <> · {stationId}</>}</span>
             </div>
             
             <div className={`snow-value ${hasSnowYesterday ? 'active' : ''}`}>
@@ -1226,6 +1234,8 @@ useEffect(() => {
     <small>{thread.info}</small>
   </div>
 )}
+{!thread && records && source && records.station_id === stationId &&
+  <div className="station-source records-station">Records from {source}</div>}
 {/* Records Cards Row */}
 {records && (
   <div className="half-cards-row">
@@ -1534,9 +1544,10 @@ useEffect(() => {
   onHistoricalData={receiveMoisture}
 /></Suspense>}
 
-{todayAmounts && <Suspense fallback={null}><ForecastAmountsModal kind={todayAmounts.kind} detail={todayAmounts.detail}
+{todayAmounts && <Suspense fallback={null}><ForecastAmountsModal source={source} kind={todayAmounts.kind} detail={todayAmounts.detail}
   stationName={displayName} darkMode={darkMode} onClose={closeTodayAmounts} /></Suspense>}
 {showSnowfallModal && snowCard && snowDate && <Suspense fallback={null}><SnowfallModal
+  source={source}
   stationId={stationId}
   day={snowCard.stored}
   date={snowDate}
@@ -1558,9 +1569,9 @@ useEffect(() => {
   return <StationDayNavigation timezone={summary.timezone} darkMode={darkMode}
     stationId={historicalStationId || stationId}
     threadStart={!historicalStationId || historicalStationId === stationId ? thread?.start ?? null : null}
-    renderForecast={date => <ForecastDayView key={date} stationId={stationId} date={date} stationName={displayName} darkMode={darkMode} />}
+    renderForecast={date => <ForecastDayView source={source} key={date} stationId={stationId} date={date} stationName={displayName} darkMode={darkMode} />}
     renderHistorical={day => <StationSummaryCard key={day.local_date} stationId={historicalStationId || stationId}
-      stationName={stationName} darkMode={darkMode} historicalDay={day} publishedStationId={publishedStationId} locationCalendarView={locationCalendarView} />}>
+      stationName={stationName} place={place} darkMode={darkMode} historicalDay={day} publishedStationId={publishedStationId} locationCalendarView={locationCalendarView} />}>
     {dashboard}
   </StationDayNavigation>;
 }

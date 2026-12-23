@@ -1,5 +1,25 @@
 # Frontend development changelog
 
+## 2026-12-23 - Place-first weather headings
+
+Codex | PR #20 | codex/place-first | rebased on frontend main 81ebf39
+
+City and ZIP selections keep their place label and search distance. Nearby
+selection uses the supplied place label or "My location" when the endpoint
+returns only station details. Direct station searches retain their heading.
+Today names the hourly station and uses only its place-relative distance.
+History, records, snow and forecasts identify their own station. Snowfall
+near a station may include nearby observers and analysis.
+
+Verified in Edge using Washington, DC and ZIP 22201 (same KDCA, different
+distances), direct KDCA, DeKalb (KDKB live and USC00112223 history/records),
+and Ann Arbor's December 14, 2026 snowfall tile and modal (KARB). Phone
+and desktop checks, 296 Node tests and build passed. Lint matched baseline
+at 113 errors and 19 warnings. No new requests or weather calculation changes.
+Revert this display change together with its selection metadata and tests.
+After PR #19, threaded records retain the area attribution and calendar
+range. Station-only records keep the specific station attribution.
+
 ## 2026-12-22 - Threaded station records
 
 Codex | local review | codex/record-source | base 3148aeb

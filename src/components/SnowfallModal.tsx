@@ -26,6 +26,7 @@ interface Props {
   snowingNow?: boolean;
   credits: SnowCredit[];
   note: string;
+  source?: string | null;
   stationName: string;
   dateLabel: string;
   darkMode: boolean;
@@ -37,7 +38,7 @@ const shortDate = (date: string) => `${MONTHS[Number(date.slice(5, 7)) - 1]} ${N
 
 /** Snowfall for one day, styled like the precipitation modal: the last 14 days, the
  *  season so far, snow depth, then who measured it and the credits. */
-export default function SnowfallModal({ stationId, day, date, estimate = null, soFar = null, snowingNow = false, credits, note, stationName, dateLabel,
+export default function SnowfallModal({ source, stationId, day, date, estimate = null, soFar = null, snowingNow = false, credits, note, stationName, dateLabel,
   darkMode, onClose }: Props) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768);
@@ -157,6 +158,7 @@ export default function SnowfallModal({ stationId, day, date, estimate = null, s
         <div className="precip-modal-content">
           <div className="snowfall-modal-header">
             <h2 id="snowfall-modal-title" className="snowfall-modal-title">{stationName}</h2>
+            {source && <div className="snowfall-modal-station">Snowfall near {source}</div>}
             <div className="snowfall-modal-station">Snowfall · {dateLabel}</div>
           </div>
 
