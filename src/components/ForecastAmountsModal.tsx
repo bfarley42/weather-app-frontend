@@ -1,4 +1,5 @@
-import ModalChart from './ModalChart';
+import { amountReadouts } from '../utils/amountReadout';
+import AmountChart from './AmountChart';
 import { chartDesign, chartDuration, cumulativeStyle, lineArea, nowRule, totalBadge, traceBars } from '../utils/chartDesign';
 import { HOUR, todayRain, type TodayScope, type Reading } from '../utils/todayForecast';
 import { precipLabel } from '../utils/historicalPrecipitation';
@@ -69,7 +70,7 @@ function AmountsChart({ detail, date, timezone, today, stationName, source, dark
     return () => window.removeEventListener('resize', resize);
   }, []);
   const height = isMobile ? 220 : 260;
-  const { option, amounts, day, maxPop, maxPopRow, wettest, clock } = useMemo(() => {
+  const { option, readouts, amounts, day, maxPop, maxPopRow, wettest, clock } = useMemo(() => {
     const rows = today?.rows ?? detail?.rows ?? [];
     const blocks = (snow ? detail?.snowBlocks : detail?.qpfBlocks) ?? [];
     const day = today ? {
@@ -120,36 +121,6 @@ function AmountsChart({ detail, date, timezone, today, stationName, source, dark
       backgroundColor: 'transparent',
       grid: { top: showTotal && isMobile ? 55 : 36, right: showTotal ? 78 : 40, bottom: 30, left: 44 },
       legend: { top: 0, textStyle: { color: darkMode ? '#cbd5e1' : '#475569', fontSize: 11 }, itemWidth: 14, itemHeight: 8 },
-      tooltip: {
-        confine: true, axisPointer: { type: 'none' },
-        trigger: 'axis',
-        backgroundColor: darkMode ? 'rgba(30, 41, 59, 0.95)' : 'rgba(255, 255, 255, 0.98)',
-        borderColor: darkMode ? '#475569' : '#e2e8f0',
-        textStyle: { color: darkMode ? '#e2e8f0' : '#1e293b', fontSize: 13 },
-        formatter: (params: unknown) => {
-          const p = (Array.isArray(params) ? params[0] : params) as { dataIndex: number } | undefined;
-          if (!p) return '';
-          if (today) {
-            const group = today.groups[today.rows[p.dataIndex].group];
-            const details = group.hours.map(h => hourLabel(h.ts_local) + ' · ' + (h.forecast
-              ? 'Forecast ' + (h.pop_pct == null ? 'unavailable' : h.pop_pct + '%')
-              : h.measured == null ? 'No report' : precipLabel(h.measured)));
-            const periods = today.blocks.filter(b => group.hours.some(h => Date.parse(h.ts_utc) >= b.from && Date.parse(h.ts_utc) < b.to));
-            if (cumulative) {
-            const total = group.hours.filter(h => h.cumulative != null).at(-1)?.cumulative;
-            if (total != null) details.push('Cumulative ' + inches(total));
-          }
-          for (const b of periods) details.push(clock(new Date(b.sourceStart).toISOString()) + '–' +
-              clock(new Date(b.to).toISOString()) + ': ' + inches(b.original) + ' expected');
-            return details.join('<br/>');
-          }
-          const row = rows[p.dataIndex], block = perHour[p.dataIndex];
-          const period = block.start && block.end ? `${clock(block.start)} – ${clock(block.end)}` : null;
-          return `<div style="font-weight:600;margin-bottom:4px">${clock(row.ts_utc)}</div>`
-            + `<div>Chance: ${row.pop_pct != null ? `${row.pop_pct}%` : '--'}</div>`
-            + (amounts && period ? `<div>${snow ? 'Snow' : 'Precip'} ${period}: ${inches(day.items.find(b => b.start === block.start)!.amount_in, snow ? 1 : 2)} expected</div>` : '');
-        },
-      },
       xAxis: {
         type: 'category', data: rows.map(r => r.ts_local), axisTick: { show: false },
         axisLine: { lineStyle: { color: darkMode ? '#475569' : '#cbd5e1' } },
@@ -212,7 +183,8 @@ function AmountsChart({ detail, date, timezone, today, stationName, source, dark
       ],
       animationDuration: snow ? chartDuration.snow : chartDuration.precipitation,
     };
-    return { option, amounts, day, maxPop, maxPopRow, wettest, clock };
+    const readouts = amountReadouts(rows, amounts ? perHour : [], timezone, today, snow);
+    return { option, readouts, amounts, day, maxPop, maxPopRow, wettest, clock };
   }, [today, detail, date, timezone, snow, darkMode, isMobile, cumulative, height]);
 
   const Icon = snow ? Snowflake : Droplets;
@@ -238,8 +210,8 @@ function AmountsChart({ detail, date, timezone, today, stationName, source, dark
               <span className="precip-total-label">{amounts ? 'expected' : 'highest chance'}</span>
             </div>
           </div>}
-          <div className={`snowfall-chart-card ${darkMode ? 'dark' : ''}`} style={today ? { height: 'auto' } : undefined}>
-            <ModalChart key={date} option={option} height={height} />
+          <div className={`snowfall-chart-card ${darkMode ? 'dark' : ''}`}>
+            <AmountChart key={date} option={option} height={height} readouts={readouts} darkMode={darkMode} />
           </div>
           {(!today || today.hasForecast) && <div className="snowfall-modal-stats">
             <div className={`snowfall-modal-stat ${darkMode ? 'dark' : ''}`}>

@@ -1,4 +1,4 @@
-import ModalChart from './ModalChart';
+import AmountChart from './AmountChart';
 import { chartDuration, chartDesign } from '../utils/chartDesign';
 import { useMemo } from 'react';
 import * as echarts from '../utils/echarts';
@@ -25,19 +25,6 @@ export default function SnowSoFarChart({ estimate, title, darkMode, isMobile }: 
       backgroundColor: 'transparent',
       title: { text: title, left: 'center', top: 4, textStyle: { fontSize: isMobile ? 13 : 15, fontWeight: 600, color: text } },
       grid: { top: 40, right: 12, bottom: 34, left: 40, containLabel: false },
-      tooltip: {
-        trigger: 'axis',
-        backgroundColor: darkMode ? 'rgba(30, 41, 59, 0.95)' : 'rgba(255, 255, 255, 0.98)',
-        borderColor: darkMode ? '#475569' : '#e2e8f0',
-        textStyle: { color: text, fontSize: 13 },
-        formatter: (params: unknown) => {
-          const p = (Array.isArray(params) ? params[0] : params) as { dataIndex: number } | undefined;
-          const bar = p ? bars[p.dataIndex] : null;
-          if (!bar) return '';
-          return `<div style="font-weight:600">${bar.label}</div><div>This hour ≈${bar.snow.toFixed(2)}″</div>`
-            + `<div>Total ≈${bar.cum.toFixed(1)}″</div><div style="color:${muted}">${SOURCE_TEXT[bar.source]}</div>`;
-        },
-      },
       xAxis: {
         type: 'category',
         data: bars.map(b => b.label),
@@ -72,5 +59,6 @@ export default function SnowSoFarChart({ estimate, title, darkMode, isMobile }: 
     };
   }, [bars, title, darkMode, isMobile]);
 
-  return <ModalChart key={estimate.date} option={option} label={`${title}: about ${estimate.total_in.toFixed(1)} inches so far`} />;
+  return <AmountChart key={estimate.date} option={option} height={204} darkMode={darkMode}
+    readouts={bars.map(b => b.label + " · Estimated " + b.snow.toFixed(2) + '" · ' + SOURCE_TEXT[b.source])} label={`${title}: about ${estimate.total_in.toFixed(1)} inches so far`} />;
 }

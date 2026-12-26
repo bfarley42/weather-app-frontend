@@ -1,4 +1,5 @@
-import { forecastDay, periodLabel, forecastInches } from '../src/utils/forecastRows.ts';
+import { amountReadouts, measuredAmount } from '../src/utils/amountReadout.ts';
+import { blockHours, forecastDay, periodLabel, forecastInches } from '../src/utils/forecastRows.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { HOUR, todayRain, temperatureReadout, temperatureScale, todayPlot, hourFormatter, tempMarks } from '../src/utils/todayForecast.ts';
@@ -173,4 +174,34 @@ test('consistent heat index on both sides and missing wind leaves the gray tempe
   assert.ok(p.last.row.feelslike_f > 90);
   assert.equal(p.future[1].row.feelslike_f,null);
   assert.equal(p.future[1].row.tmpf,44);
+});
+
+test('Seattle hourly taps use exact chances and switch periods at 4 PM and 10 PM', () => {
+  const rain = todayRain(scope(15.1, {
+    qpf_blocks: [block(10, 16, .06), block(16, 22, .11), block(22, 28, .24)]
+  }), [report(14)]);
+  const bars = blockHours(rain.rows, rain.blocks.map(b => ({
+    start: new Date(b.from).toISOString(), end: new Date(Math.min(b.to, rain.end)).toISOString(), amount_in: b.amount,
+  })));
+  const lines = amountReadouts(rain.rows, bars, timezone, rain);
+  assert.equal(lines[15], '3 PM · Forecast 60% chance\nNow-4 PM: 0.01" expected');
+  assert.equal(lines[16], '4 PM · Forecast 64% chance\n4 PM-10 PM: 0.11" expected');
+  assert.equal(lines[17], '5 PM · Forecast 68% chance\n4 PM-10 PM: 0.11" expected');
+  assert.equal(lines[22], '10 PM · Forecast 88% chance\n10 PM-12 AM: 0.08" expected');
+  assert.equal(lines[14], '2 PM · Measured 0.02"');
+  assert.equal(amountReadouts(rain.rows, [], timezone, rain)[17], '5 PM · Forecast 68% chance');
+});
+
+test('past measured reports distinguish trace, dry and missing', () => {
+  assert.equal(measuredAmount(9, .01), '9 AM · Measured 0.01"');
+  assert.equal(measuredAmount(9, .0001), '9 AM · Measured Trace');
+  assert.equal(measuredAmount(9, 0), '9 AM · Measured No precipitation');
+  assert.equal(measuredAmount(9, null), '9 AM · No report');
+});
+
+test('tomorrow uses one native rain or snow period for each hour', () => {
+  const bars = blockHours(hours, [block(16, 22, .2)]);
+  assert.equal(amountReadouts(hours, bars, timezone)[17], '5 PM · Forecast 68% chance\n4 PM-10 PM: 0.20" expected');
+  assert.equal(amountReadouts(hours, bars, timezone, undefined, true)[17], '5 PM · Forecast 68% chance\n4 PM-10 PM: 0.2" expected');
+  assert.equal(amountReadouts(hours, bars, timezone)[22], '10 PM · Forecast 88% chance');
 });

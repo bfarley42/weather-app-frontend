@@ -1,3 +1,4 @@
+import { measuredAmount } from '../utils/amountReadout';
 import type { TodayScope } from '../utils/todayForecast';
 import { TodayAmounts } from './ForecastAmountsModal';
 // src/components/HourlyPrecipChart.tsx
@@ -9,7 +10,7 @@ import { TodayAmounts } from './ForecastAmountsModal';
  * - Apple Weather-inspired styling
  */
 import { useState, useEffect } from 'react';
-import ModalChart from './ModalChart';
+import AmountChart from './AmountChart';
 import { chartDesign, chartDuration, cumulativeStyle, traceBars } from '../utils/chartDesign';
 import * as echarts from '../utils/echarts';
 import { Droplets } from 'lucide-react';
@@ -96,21 +97,6 @@ export default function HourlyPrecipChart({
     return '';
   };
 
-  // Format timestamp for tooltip
-  const formatTimestamp = (dateStr: string) => {
-    if (filterDate) {
-      const clock = observationClock(dateStr, historicalDay?.timezone || 'America/New_York');
-      return `${clock.month} ${clock.day}, ${clock.time}`;
-    }
-    const date = new Date(dateStr);
-    const month = date.toLocaleDateString('en-US', { month: 'short' });
-    const day = date.getDate();
-    const hour = date.getHours();
-    const ampm = hour >= 12 ? 'PM' : 'AM';
-    const displayHour = hour % 12 || 12;
-    return `${month} ${day}, ${displayHour} ${ampm}`;
-  };
-
   // Shorten station name if needed
   const shortenStationName = (name: string): string => {
     if (!name) return '';
@@ -162,41 +148,6 @@ export default function HourlyPrecipChart({
       bottom: 45,
       left: 45,
       containLabel: false
-    },
-
-    tooltip: {
-      confine: true,
-      trigger: 'axis',
-      backgroundColor: darkMode ? 'rgba(30, 41, 59, 0.95)' : 'rgba(255, 255, 255, 0.98)',
-      borderColor: darkMode ? '#475569' : '#e2e8f0',
-      borderWidth: 1,
-      textStyle: {
-        color: darkMode ? '#e2e8f0' : '#1e293b',
-        fontSize: 13
-      },
-      formatter: (params: any) => {
-        if (!Array.isArray(params) || params.length === 0) return '';
-        
-        const time = formatTimestamp(params[0].axisValue);
-        let html = `<div style="font-weight:600;margin-bottom:6px">${time}</div>`;
-        
-        params.forEach((p: any) => {
-          const color = p.color?.colorStops ? p.color.colorStops[0].color : p.color;
-          const trace = (p.seriesName === 'Precipitation'
-            ? traces[p.dataIndex]
-            : p.value === 0 && traces.slice(0, p.dataIndex + 1).some(Boolean));
-          const value = trace ? 'Trace' : p.seriesName === 'Precipitation' && precipValues[p.dataIndex] === 0 ? '0.00"' : p.value == null ? 'No report' : `${Number(p.value).toFixed(2)}"`;
-          html += `
-            <div style="display:flex;align-items:center;gap:6px;margin:3px 0">
-              <span style="display:inline-block;width:10px;height:10px;background:${color};border-radius:2px"></span>
-              <span>${p.seriesName}:</span>
-              <span style="font-weight:600">${value}</span>
-            </div>
-          `;
-        });
-        
-        return html;
-      }
     },
 
     xAxis: {
@@ -363,13 +314,17 @@ export default function HourlyPrecipChart({
       {/* Chart */}
       <div style={{
         width: '100%',
-        height: isMobile ? 'clamp(230px, 85dvh - 200px, 340px)' : 'clamp(280px, 80dvh - 240px, 380px)',
+        height: 'auto',
         background: theme.panel,
         borderRadius: '12px',
         padding: isMobile ? '8px' : '16px',
         boxShadow: theme.shadow
       }}>
-        <ModalChart key={(filterDate ?? data[0]?.ts_local.slice(0, 10) ?? '')} option={option}
+        <AmountChart key={(filterDate ?? data[0]?.ts_local.slice(0, 10) ?? '')} option={option}
+          height={isMobile ? "clamp(214px, 85dvh - 216px, 324px)" : "clamp(248px, 80dvh - 272px, 348px)"}
+          darkMode={darkMode} readouts={filteredData.map(d => measuredAmount(filterDate
+            ? observationClock(d.ts_local, historicalDay?.timezone || "America/New_York").hour
+            : Number(d.ts_local.slice(11, 13)), d.precip_in))}
           inputs={[data, darkMode, isMobile, stationName, showCumulative, historicalDay]} />
       </div>
 

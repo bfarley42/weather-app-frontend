@@ -1,4 +1,4 @@
-import ModalChart from './ModalChart';
+import AmountChart from './AmountChart';
 import { chartDesign, chartDuration, traceBars } from '../utils/chartDesign';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -103,19 +103,6 @@ export default function SnowfallModal({ source, stationId, day, date, recentDays
       textStyle: { fontSize: isMobile ? 13 : 15, fontWeight: 600, color: darkMode ? '#e2e8f0' : '#1e293b' },
     },
     grid: { top: 40, right: 12, bottom: 34, left: 40, containLabel: false },
-    tooltip: {
-      trigger: 'axis',
-      backgroundColor: darkMode ? 'rgba(30, 41, 59, 0.95)' : 'rgba(255, 255, 255, 0.98)',
-      borderColor: darkMode ? '#475569' : '#e2e8f0',
-      textStyle: { color: darkMode ? '#e2e8f0' : '#1e293b', fontSize: 13 },
-      formatter: (params: unknown) => {
-        const p = (Array.isArray(params) ? params[0] : params) as { dataIndex: number } | undefined;
-        const bar = p ? bars[p.dataIndex] : null;
-        if (!bar) return '';
-        const value = bar.labelText;
-        return `<div style="font-weight:600">${shortDate(bar.date)}</div><div>${value}</div>`;
-      },
-    },
     xAxis: {
       type: 'category',
       data: bars.map(b => b.date),
@@ -200,7 +187,8 @@ export default function SnowfallModal({ source, stationId, day, date, recentDays
 
           <div className={`snowfall-chart-card ${darkMode ? 'dark' : ''}`}>
             {loaded
-              ? <ModalChart key={date} option={option} label="Daily snowfall for the last 14 days" />
+              ? <AmountChart key={date} option={option} height={224} darkMode={darkMode} label="Daily snowfall for the last 14 days"
+                  readouts={bars.map(b => shortDate(b.date) + " · " + b.labelText)} />
               : <div className="precip-modal-loading"><div className="loading-spinner" /></div>}
           </div>
 
