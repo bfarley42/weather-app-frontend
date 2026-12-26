@@ -21,7 +21,7 @@ import { daylightText, selectDaylight } from '../utils/daylight';
 import { hourlyNotice, currentGust, weekPrecip } from '../utils/hourlyNotice';
 import { heroWind, type LatestObservation } from '../utils/forecast';
 import { estimateNow, heroFooter } from '../utils/currentEstimate';
-import { nowConditions, preferLiveReport, skyLabel, stationLocalIso, stationReport } from '../utils/nowConditions';
+import { nowConditions, preferLiveReport, skyLabel, stationLocalIso, stationReport, stationReportTime } from '../utils/nowConditions';
 import { gridCoverAt, metarSkySensorLimited, SKY_ANALYSIS_NOTE, skyNoteFor, withAllLevelSky } from '../utils/allLevelSky';
 import { formatStationClock, metarObservedAt } from '../utils/metarTime';
 import { dayRecordBadge, threadedRecord, type RecordSource } from '../utils/recordSource';
@@ -60,7 +60,7 @@ import { currentSummaryPath, hourlyStationId, nowStationLabel, placeSource, stat
 import type { RadarNow } from '../utils/nowConditions';
 import { recentSnowCard, todaySnowCard, type SnowSoFar } from '../utils/snowSoFar';
 import { addDays, localDate, snowTotalText, snowAmount } from '../utils/snowfall';
-import { anchorForecast, stationHour, todayHighLow, windText, type HourTemp } from '../utils/todayRange';
+import { stationHour, todayHighLow, windText } from '../utils/todayRange';
 // The animated sky (default; ?sky=0 turns it off) loads after the cards have painted.
 const SkyLayer = lazy(() => import('../sky/SkyLayer'));
 // Detail modals (and their charts) load on first open, keeping them out of the Today bundle.
@@ -510,8 +510,8 @@ useEffect(() => {
 
   // Today: snow so far (estimated, computed on read), and yesterday's estimate until its measured value is in.
   const [soFarToday, setSoFarToday] = useState<SnowSoFar | null>(null);
-  // Today's NWS grid hours, for H/L over the rest of the day (shared cache with the sky and tiles).
-  const [todayForecast, setTodayForecast] = useState<{ key: string; points: HourTemp[] } | null>(null);
+  // Reuse the NWS grid cache for all three Today modals.
+  const [todayForecast, setTodayForecast] = useState<{ key: string; detail: ForecastDetail } | null>(null);
   const nowHourLocal = summary?.timezone ? stationHour(nowMs, summary.timezone) : null;
   useEffect(() => {
     if (!todayDate || !stationId) return;
@@ -520,9 +520,7 @@ useEffect(() => {
     getForecastDetail(stationId, todayDate)
       .then(detail => {
         if (!active) return;
-        const points = detail.rows.filter(r => r.ts_local.slice(0, 10) === todayDate)
-          .map(r => ({ hour: Number(r.ts_local.slice(11, 13)), temp: r.tmpf }));
-        setTodayForecast({ key, points });
+        setTodayForecast({ key, detail });
       })
       .catch(() => { if (active) setTodayForecast(null); });
     return () => { active = false; };
@@ -609,10 +607,16 @@ useEffect(() => {
   const heroTemp = estimate ? estimate.temp_f : current.temp_f;
   const heroFeels = estimate ? estimate.feels_like_f : current.feels_like_f;
   const heroTempText = heroTemp != null ? `${Math.round(heroTemp)}°` : '--';
-  // H/L agree with every hour on the card: observed so far, the live now, the anchored forecast after.
-  const forecastPoints = todayForecast && todayForecast.key === `${stationId}|${todayDate}` ? todayForecast.points : [];
-  const todayRange = todayHighLow(today?.high_f, today?.low_f, heroTemp,
-    nowHourLocal != null ? anchorForecast(forecastPoints, nowHourLocal, heroTemp) : []);
+  const todayScope = todayDate && summary.timezone && !historicalDay ? {
+    date: todayDate, timezone: summary.timezone, now: nowMs,
+    detail: todayForecast?.key === stationId + '|' + todayDate ? todayForecast.detail : null,
+  } : undefined;
+  // Only a same-day observation can extend the measured range. The hero may be an estimate.
+  const reportTime = live ? Date.parse(live.observed_at) : stationReportTime(current, nowMs);
+  const latestMeasured = reportTime != null && Number.isFinite(reportTime) &&
+    stationLocalIso(reportTime, summary.timezone).slice(0, 10) === todayDate
+    ? live?.temp_f ?? current.temp_f : null;
+  const todayRange = todayHighLow(today?.high_f, today?.low_f, latestMeasured, []);
   const heroSky = now ? now.skyCode : current.sky_code;
   const heroWx = now ? now.wxCode : current.wx_code;
   const heroCondition = now ? now.label : current.condition;
@@ -740,8 +744,7 @@ useEffect(() => {
           : historicalDay ? <div className="sky-scrub-time">Day high</div> : null}
         {!historicalDay && <div className="feels-like" data-observed-extrema
           style={{ marginTop: 0, whiteSpace: 'pre' }}
-          title={todayRange.highFromForecast || todayRange.lowFromForecast
-            ? "Today's high and low: observed so far and the forecast for the rest of the day" : "Today's high and low so far"}>
+          title="Today's high and low so far">
           H: {todayRange.high != null ? `${Math.round(todayRange.high)}°` : '--'}{'  '}
           L: {todayRange.low != null ? `${Math.round(todayRange.low)}°` : '--'}
         </div>}
@@ -1376,7 +1379,7 @@ useEffect(() => {
 
  </>}
       {/* Hourly Chart Modal */}
-      {showHourlyChart && <Suspense fallback={null}><HourlyChartModal
+      {showHourlyChart && <Suspense fallback={null}><HourlyChartModal todayScope={todayScope}
         filterDate={historicalDay?.local_date}
         publishedStationId={publishedStationId}
         timezone={historicalDay?.timezone ?? summary.timezone ?? undefined}
@@ -1434,7 +1437,7 @@ useEffect(() => {
       // }}
     /></Suspense>}
     {/* Hourly Precipitation Modal */}
-    {showPrecipModal && <Suspense fallback={null}><HourlyPrecipModal
+    {showPrecipModal && <Suspense fallback={null}><HourlyPrecipModal todayScope={todayScope}
       stationId={hourlyId}
       stationName={displayName}
       darkMode={darkMode}
@@ -1496,7 +1499,7 @@ useEffect(() => {
     /></Suspense>}
 
     {/* Wind Modal */}
-  {showWindModal && <Suspense fallback={null}><WindModal
+  {showWindModal && <Suspense fallback={null}><WindModal todayScope={todayScope}
   stationId={hourlyId}
   stationName={displayName}
   darkMode={darkMode}

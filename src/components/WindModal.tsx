@@ -1,3 +1,5 @@
+import type { TodayScope } from '../utils/todayForecast';
+import TodayPlot from './TodayPlot';
 // src/components/WindModal.tsx
 /**
  * Modal for displaying hourly wind speed breakdown
@@ -26,6 +28,7 @@ interface HourlyData {
 }
 
 interface WindModalProps {
+  todayScope?: TodayScope;
   stationId: string;
   stationName: string;
   darkMode?: boolean;
@@ -40,6 +43,7 @@ interface WindModalProps {
 }
 
 export default function WindModal({
+  todayScope,
   stationId,
   stationName,
   darkMode = false,
@@ -69,8 +73,9 @@ export default function WindModal({
 
       try {
       // Use date-specific endpoint if filterDate provided
-      const url = filterDate
-        ? `${API_URL}/api/weather/hourly-day?station=${stationId}&date=${filterDate}`
+      const date = filterDate ?? todayScope?.date;
+      const url = date
+        ? `${API_URL}/api/weather/hourly-day?station=${stationId}&date=${date}`
         : `${API_URL}/api/weather/hourly-hours?station=${stationId}&hours=24`;
       
       const response = await fetch(url, { signal: controller.signal });
@@ -93,7 +98,7 @@ export default function WindModal({
 
     fetchData();
     return () => controller.abort();
-  }, [isOpen, stationId, filterDate, attempt, forecast]);
+  }, [isOpen, stationId, filterDate, attempt, forecast, todayScope?.date]);
 
   // Handle escape key
   useEffect(() => {
@@ -119,7 +124,7 @@ export default function WindModal({
 
   if (!isOpen) return null;
 
-  const filteredData = rowsForStationDate(hourlyData, filterDate ?? stationDate);
+  const filteredData = rowsForStationDate(hourlyData, filterDate ?? todayScope?.date ?? stationDate);
 
   // Calculate summary stats
   const calculateSummary = (data: HourlyData[]) => {
@@ -150,7 +155,7 @@ export default function WindModal({
     let windyHours = 0;
     
     data.forEach(h => {
-      if (filterDate && h.avg_wspd_mph == null) return;
+      if ((filterDate || todayScope) && h.avg_wspd_mph == null) return;
       const wind = h.avg_wspd_mph ?? 0;
       if (wind < 5) calmHours++;
       else if (wind < 15) breezyHours++;
@@ -213,7 +218,7 @@ export default function WindModal({
               <span>⚠️ {error}</span>
               {filterDate && <button onClick={() => setAttempt(value => value + 1)}>Retry</button>}
             </div>
-          ) : filteredData.length === 0 ? (
+          ) : filteredData.length === 0 && !todayScope ? (
             <div className="wind-modal-loading">
               <span>No data available</span>
             </div>
@@ -234,7 +239,7 @@ export default function WindModal({
                 <div className="wind-summary-card">
                   <Wind size={20} className="wind-card-icon" />
                   <div className="wind-card-value">
-                    {filterDate && !historicalWinds.length ? '--' : summary.avgWind}
+                    {(filterDate || todayScope) && !historicalWinds.length ? '--' : summary.avgWind}
                     <span className="wind-card-unit">mph</span>
                   </div>
                   <div className="wind-card-label">Average</div>
@@ -283,6 +288,7 @@ export default function WindModal({
               </div>
 
               {/* Chart */}
+              {todayScope ? <TodayPlot scope={todayScope} rows={filteredData} metric="avg_wspd_mph" dark={darkMode} /> : <>
               <WindChart
                 data={filteredData}
                 darkMode={darkMode}
@@ -301,6 +307,7 @@ export default function WindModal({
                   <span>Gusts</span>
                 </div>
               </div>
+              </>}
             </>
           )}
         </div>

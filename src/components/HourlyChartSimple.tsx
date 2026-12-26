@@ -1,3 +1,5 @@
+import type { TodayScope } from '../utils/todayForecast';
+import TodayPlot from './TodayPlot';
 // src/components/HourlyChartSimple.tsx
 /**
  * Simplified hourly weather chart for modal display
@@ -13,7 +15,6 @@ import { formatDayLabel } from '../utils/dayTiles';
 import * as echarts from '../utils/echarts';
 import { API_URL } from '../config';
 import './HourlyChartSimple.css';
-import { observationInstant, stationInstant } from '../utils/todayTemperature';
 import { observationClock } from '../utils/observationClock';
 import { isEstimatedTwin, withEstimatedDashes } from '../utils/estimated';
 import { WiThermometer } from 'react-icons/wi';
@@ -50,6 +51,7 @@ interface HourlyWeather {
 }
 
 interface HourlyChartSimpleProps {
+  todayScope?: TodayScope;
   data: HourlyWeather[];
   stationId: string;
   stationName: string;
@@ -64,6 +66,7 @@ interface HourlyChartSimpleProps {
 }
 
 export default function HourlyChartSimple({
+  todayScope,
   data,
   stationId,
   stationName,
@@ -153,7 +156,7 @@ export default function HourlyChartSimple({
   }, [onDateRangeChange]);
 
   // Empty state
-  if (!data || data.length === 0) {
+  if (!data || (!todayScope && data.length === 0)) {
     return (
       <div style={{ 
         padding: '60px 20px', 
@@ -879,39 +882,6 @@ markPoint: lastFeelsLike ? {
   // A single missing hour filled from its neighbours (backend) is drawn dashed.
   withEstimatedDashes(option, data.map(row => !!row.estimated), ['Temperature', 'Feels Like']);
 
-  if (todayDate && timezone) {
-    let previous = -Infinity;
-    const instants = data.map(row => {
-      const instant = observationInstant(row, timezone, previous);
-      previous = instant;
-      return instant;
-    });
-    // A real time axis starts at midnight without adding a midnight reading.
-    const midnight = stationInstant(`${todayDate}T00:00:00`, timezone);
-    option.xAxis = {
-      type: 'time', min: midnight,
-      max: instants[instants.length - 1],
-      axisLabel: { color: darkMode ? '#94a3b8' : '#64748b', hideOverlap: false, showMinLabel: true,
-        formatter: (value: number) => {
-          if (value === midnight) return '12am';
-          // Keep midnight visible instead of letting overlap suppression remove
-          // it. Space the other mobile labels explicitly, without moving data.
-          if (isMobile && observationClock(new Date(value).toISOString(), timezone).hour % 4 !== 0) return '';
-          return new Intl.DateTimeFormat('en-US', { timeZone: timezone, hour: 'numeric', hour12: true }).format(value);
-        } },
-      axisPointer: { label: { formatter: (params: any) => new Intl.DateTimeFormat('en-US', { timeZone: timezone, hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(params.value) } },
-    };
-    option.series.forEach((series: any) => {
-      if (series.markArea) series.markArea = undefined;
-      if (series.data) series.data = series.data.map((value: number | null, index: number) => [instants[index], value]);
-      if (series.markPoint?.data) series.markPoint.data.forEach((point: any) => {
-        if (point.coord) point.coord[0] = instants[point.coord[0]];
-      });
-      // Missing values remain gaps rather than interpolated readings.
-      if (series.name === 'Temperature' || series.name === 'Feels Like') series.connectNulls = false;
-    });
-  }
-
   return (
     <div style={{ width: '100%', boxSizing: 'border-box', padding: isMobile ? '8px' : '16px' }}>
       {/* Date Range Buttons - ORIGINAL PURPLE GRADIENT STYLE */}
@@ -1006,7 +976,11 @@ markPoint: lastFeelsLike ? {
 
 
       {/* Chart */}
-      <div style={{
+      {todayScope && todayDate ? <TodayPlot scope={todayScope} rows={data} dark={darkMode}
+        title={stationName} metric={showFeelsLike ? 'feelslike_f' : 'tmpf'}
+        average={showAvgLine ? periodStats.avgTemp : null}
+        normals={showNormals ? [periodStats.avgNormalHigh, periodStats.avgNormalLow] : []} />
+        : <div style={{
         width: '100%',
         height: isMobile ? '420px' : '520px',
         background: darkMode ? '#1a1a2e' : '#ffffff',
@@ -1023,7 +997,7 @@ markPoint: lastFeelsLike ? {
           lazyUpdate={true}
           shouldSetOption={shouldSetChartOption}
         />
-      </div>
+      </div>}
 
       {todayDate && <p className="today-period-caption">{formatDayLabel(todayDate)}</p>}
       {todayDate ? <div className={`today-temperature-cards ${darkMode ? 'dark' : ''}`}>

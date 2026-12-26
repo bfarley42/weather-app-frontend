@@ -1,3 +1,4 @@
+import type { TodayScope } from '../utils/todayForecast';
 // src/components/HourlyChartModal.tsx
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
@@ -22,6 +23,7 @@ interface HourlyWeather {
 }
 
 interface HourlyChartModalProps {
+  todayScope?: TodayScope;
   stationId: string;
   stationName: string;
   darkMode?: boolean;
@@ -43,6 +45,7 @@ const rangeToHours: Record<string, number> = {
 };
 
 export default function HourlyChartModal({
+  todayScope,
   stationId,
   stationName,
   darkMode = false,
@@ -200,7 +203,7 @@ export default function HourlyChartModal({
               <span>⚠️ {error}</span>
               <button onClick={() => setAttempt(value => value + 1)}>Retry</button>
             </div>
-          ) : hourlyData.length === 0 ? (
+          ) : hourlyData.length === 0 && !todayScope ? (
             <div className="hourly-modal-loading">
               <span>No hourly data available</span>
             </div>
@@ -212,7 +215,7 @@ export default function HourlyChartModal({
           ) : (
             <>
             {forecast && <ForecastIssued issuedAt={forecast.issuedAt} timezone={forecast.timezone} />}
-            <HourlyChartSimple
+            <HourlyChartSimple todayScope={todayScope}
               data={hourlyData}
               stationId={stationId}
               stationName={stationName}

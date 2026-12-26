@@ -1,3 +1,5 @@
+import type { TodayScope } from '../utils/todayForecast';
+import TodayPlot from './TodayPlot';
 // src/components/HourlyPrecipChart.tsx
 /**
  * Hourly precipitation chart for a single day
@@ -24,6 +26,7 @@ interface HourlyPrecipData {
 }
 
 interface HourlyPrecipChartProps {
+  todayScope?: TodayScope;
   data: HourlyPrecipData[];
   stationName: string;
   darkMode?: boolean;
@@ -32,6 +35,7 @@ interface HourlyPrecipChartProps {
 }
 
 export default function HourlyPrecipChart({
+  todayScope,
   data,
   stationName,
   darkMode = false,
@@ -63,7 +67,7 @@ export default function HourlyPrecipChart({
 
   const filteredData = filterDate ? [...data].sort((a, b) => a.ts_local.localeCompare(b.ts_local)) : data;
 
-  if (filteredData.length === 0) {
+  if (filteredData.length === 0 && !todayScope) {
     return (
       <div style={{ 
         padding: '60px 20px', 
@@ -381,6 +385,8 @@ export default function HourlyPrecipChart({
 
   return (
     <div className="hourly-precip-chart-container">
+      {todayScope ? <TodayPlot scope={todayScope} rows={filteredData} metric="precip_in" dark={darkMode}
+        title={stationName + ' \u00b7 Precipitation'} cumulative={showCumulative} /> : <>
       {/* Summary Header */}
       <div className={`precip-summary-header ${darkMode ? 'dark' : ''}`}>
         <div className="precip-total">
@@ -413,6 +419,7 @@ export default function HourlyPrecipChart({
         />
       </div>
 
+      </>}
       {/* Cumulative Toggle - Apple Style */}
         <div className={`precip-toggle-container ${darkMode ? 'dark' : ''}`}>
         <button

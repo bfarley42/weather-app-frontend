@@ -29,6 +29,7 @@ export interface ForecastDetail {
   date: string;
   timezone: string;
   issuedAt: string | null;
+  stale?: boolean;
   amountsShown: boolean | null;
   sunrise: string | null;
   sunset: string | null;
@@ -87,6 +88,7 @@ export function parseForecastDetail(body: unknown, stationId: string, date: stri
   }).filter(row => row.ts_local.slice(0, 10) === date);
   return {
     stationId, date, timezone, issuedAt: str(b.issued_at),
+    stale: b.stale === true || b.station_id !== stationId || b.date !== date || !str(b.timezone),
     amountsShown: typeof b.amounts_shown === 'boolean' ? b.amounts_shown : null,
     sunrise: str(b.sunrise), sunset: str(b.sunset),
     rows, qpfBlocks: parseBlocks(b.qpf_blocks), snowBlocks: parseBlocks(b.snow_blocks),

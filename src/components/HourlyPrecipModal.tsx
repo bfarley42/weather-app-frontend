@@ -1,3 +1,4 @@
+import type { TodayScope } from '../utils/todayForecast';
 // src/components/HourlyPrecipModal.tsx
 /**
  * Modal for displaying daily precipitation chart
@@ -18,6 +19,7 @@ interface HourlyPrecipData {
 }
 
 interface HourlyPrecipModalProps {
+  todayScope?: TodayScope;
   stationId: string;
   stationName: string;
   darkMode?: boolean;
@@ -29,6 +31,7 @@ interface HourlyPrecipModalProps {
 }
 
 export default function HourlyPrecipModal({
+  todayScope,
   stationId,
   stationName,
   darkMode = false,
@@ -59,8 +62,9 @@ export default function HourlyPrecipModal({
       setError(null);
 
       try {
-        if (filterDate) {
-          const rows = await fetchHistoricalPrecipitation(stationId, filterDate, controller.signal);
+        const date = filterDate ?? todayScope?.date;
+        if (date) {
+          const rows = await fetchHistoricalPrecipitation(stationId, date, controller.signal);
           if (!controller.signal.aborted) setPrecipData(rows);
           return;
         }
@@ -91,7 +95,7 @@ export default function HourlyPrecipModal({
 
     fetchPrecipData();
     return () => controller.abort();
-  }, [noHourlyEvidence, isOpen, stationId, filterDate, stationDate, attempt]);
+  }, [noHourlyEvidence, isOpen, stationId, filterDate, stationDate, attempt, todayScope?.date]);
 
   // Handle escape key
   useEffect(() => {
@@ -154,12 +158,12 @@ export default function HourlyPrecipModal({
               <span>⚠️ {error}</span>
               {filterDate && <button onClick={() => setAttempt(value => value + 1)}>Retry</button>}
             </div>
-          ) : precipData.length === 0 ? (
+          ) : precipData.length === 0 && !todayScope ? (
             <div className="precip-modal-loading">
               <span>No precipitation data available</span>
             </div>
           ) : (
-            <HourlyPrecipChart
+            <HourlyPrecipChart todayScope={todayScope}
               data={precipData}
               stationName={stationName}
               darkMode={darkMode}
