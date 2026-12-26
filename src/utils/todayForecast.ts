@@ -141,9 +141,8 @@ export function todayRain(scope: TodayScope, readings: Reading[]) {
   const groups = Array.from({ length: 8 }, (_, i) => {
     const hours = rows.filter(r => r.group === i);
     const observed = hours.filter(h => h.measured != null);
-    const chances = hours.flatMap(h => h.pop_pct == null ? [] : [h.pop_pct]);
     return {
-      hours, observed, chance: chances.length ? Math.max(...chances) : null,
+      hours, observed,
       amount: observed.length ? observed.reduce((sum, h) => sum + (h.amount ?? 0), 0) : null,
       trace: observed.some(h => h.trace),
     };

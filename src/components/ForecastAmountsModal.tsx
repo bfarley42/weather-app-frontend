@@ -82,10 +82,9 @@ function AmountsChart({ detail, date, timezone, today, stationName, source, dark
     const perHour = blockHours(rows, day.items.map(b => ({ ...b, amount_in: b.share })));
     const amounts = detail?.amountsShown !== false && day.items.length > 0;
     const periods = periodLabel(blocks);
-    const pops = today ? today.rows.map(r => r.forecast ? today.groups[r.group].chance : null) : rows.map(r => r.pop_pct);
-    const raw = rows.map(r => r.pop_pct);
+    const pops = rows.map(r => r.pop_pct);
     const maxPop = Math.max(-1, ...pops.map(p => p ?? -1));
-    const maxPopRow = maxPop >= 0 ? rows[raw.indexOf(maxPop)] : null;
+    const maxPopRow = maxPop >= 0 ? rows[pops.indexOf(maxPop)] : null;
     const wettest = day.items.reduce<typeof day.items[number] | null>((best, b) => (!best || b.share > best.share ? b : best), null);
     const clock = (iso: string) => formatStationClock(Date.parse(iso), timezone);
 

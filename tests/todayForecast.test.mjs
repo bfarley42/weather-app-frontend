@@ -128,7 +128,7 @@ test('station midnight boundaries exclude neighboring dry periods and preserve h
   assert.equal(p.expected, .04);
 });
 
-test('Seattle groups measurements, preserves traces and uses the highest remaining hourly chance', () => {
+test('Seattle groups measurements, preserves traces and preserves each hourly chance', () => {
   const p = todayRain(scope(11.7, { qpf_blocks: [block(10,16,.08),block(16,22,.11),block(22,28,.03)] }),
     [report(3), report(4), {...report(5),precip_in:.0001}, {...report(10),precip_in:.0001}, {...report(11),precip_in:null}]);
   assert.equal(p.groups.length, 8);
@@ -137,7 +137,6 @@ test('Seattle groups measurements, preserves traces and uses the highest remaini
   assert.equal(p.groups[3].trace, true);
   assert.equal(p.groups[3].amount, 0);
   assert.equal(p.groups[0].amount, null);
-  assert.equal(p.groups[4].chance, 56);
   assert.deepEqual(p.groups[4].hours.map(h=>h.pop_pct), [48,52,56]);
   assert.equal(p.blocks[0].from, midnight + 11 * HOUR);
   assert.equal(p.blocks[0].amount, .08 * (5/6));
@@ -188,7 +187,7 @@ test('Seattle hourly taps use exact chances and switch periods at 4 PM and 10 PM
   assert.equal(lines[16], '4 PM · Forecast 64% chance\n4 PM-10 PM: 0.11" expected');
   assert.equal(lines[17], '5 PM · Forecast 68% chance\n4 PM-10 PM: 0.11" expected');
   assert.equal(lines[22], '10 PM · Forecast 88% chance\n10 PM-12 AM: 0.08" expected');
-  assert.equal(lines[14], '2 PM · Measured 0.02"');
+  assert.equal(lines[14], '2 PM · Measured 0.02"\n12 PM-3 PM: 0.02" total');
   assert.equal(amountReadouts(rain.rows, [], timezone, rain)[17], '5 PM · Forecast 68% chance');
 });
 
@@ -204,4 +203,28 @@ test('tomorrow uses one native rain or snow period for each hour', () => {
   assert.equal(amountReadouts(hours, bars, timezone)[17], '5 PM · Forecast 68% chance\n4 PM-10 PM: 0.20" expected');
   assert.equal(amountReadouts(hours, bars, timezone, undefined, true)[17], '5 PM · Forecast 68% chance\n4 PM-10 PM: 0.2" expected');
   assert.equal(amountReadouts(hours, bars, timezone)[22], '10 PM · Forecast 88% chance');
+});
+
+test('measured taps pair the hour with the plotted three-hour sum including trace and midnight', () => {
+  const readings = [6, 7, 8, 9, 23].map((i, j) => ({ ...report(i), precip_in: [.01, 0, .01, .0001, .03][j] }));
+  const rain = todayRain(scope(23.5), readings);
+  const text = amountReadouts(rain.rows, [], timezone, rain);
+  assert.equal(text[8], '8 AM · Measured 0.01"\n6 AM-9 AM: 0.02" total');
+  assert.equal(text[7], '7 AM · Measured No precipitation\n6 AM-9 AM: 0.02" total');
+  assert.equal(text[9], '9 AM · Measured Trace\n9 AM-12 PM: Trace total');
+  assert.equal(text[23], '11 PM · Measured 0.03"\n9 PM-12 AM: 0.03" total');
+});
+
+test('hourly chance and strip retain peaks, valleys, zero and 100 without inventing missing values', () => {
+  const probabilities = [0, 100, 12, 98, 37, 0, 0, 100, null, -1, 101];
+  const day = scope(.1, { hours: probabilities.map((pop_pct, i) => ({ ...hours[i], pop_pct })) });
+  const rain = todayRain(day, []);
+  for (const [rows, today] of [[day.detail.rows, undefined], [rain.rows, rain]]) {
+    const text = amountReadouts(rows, [], timezone, today);
+    probabilities.forEach((p, i) => {
+      const value = p != null && p >= 0 && p <= 100 ? p : null;
+      assert.equal(rows[i].pop_pct, value);
+      assert.ok(text[i].endsWith(value == null ? 'chance unavailable' : value + '% chance'));
+    });
+  }
 });

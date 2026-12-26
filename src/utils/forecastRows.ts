@@ -78,11 +78,12 @@ export function parseForecastDetail(body: unknown, stationId: string, date: stri
     if (!utc) return [];
     const condition = (h.condition ?? null) as Record<string, unknown> | null;
     const cover = num(h.cloud_cover_pct);
+    const chance = num(h.pop_pct);
     return [{
       ts_local: localHourIso(utc, timezone), ts_utc: utc,
       tmpf: num(h.temp_f), feelslike_f: num(h.feels_like_f), dwpf: num(h.dewpoint_f), relh_pct: num(h.humidity_pct),
       avg_wspd_mph: num(h.wind_mph), max_gust_mph: num(h.wind_gust_mph), drct_deg: num(h.wind_dir_deg),
-      precip_in: num(h.precip_in), snow_in: num(h.snow_in), pop_pct: num(h.pop_pct),
+      precip_in: num(h.precip_in), snow_in: num(h.snow_in), pop_pct: chance != null && chance >= 0 && chance <= 100 ? chance : null,
       skyc1: str(condition?.sky_code) ?? coverCode(cover), sky_total: coverCode(cover), sky_pct: cover,
       wxcodes: str(condition?.wx_code), label: str(condition?.label), estimated: false as const,
     }];
