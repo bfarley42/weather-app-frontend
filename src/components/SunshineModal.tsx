@@ -8,7 +8,7 @@ import { rowsForStationDate } from '../utils/stationDayRows';
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { formatDayLabel } from '../utils/dayTiles';
-import { formatSunshineHours } from '../utils/sunshineDisplay';
+import { sunshineHeadline } from '../utils/sunshineDisplay';
 import type { Daylight, daylightText } from '../utils/daylight';
 import LegacySunshineChart from './LegacySunshineChart';
 import SunshineChart from './SunshineChart';
@@ -153,11 +153,12 @@ export default function SunshineModal({
       return hours == null ? '--' : Number(hours.toFixed(1));
     })(),
   } : !daylight && filterDate && historicalEstimate ? {
-    sunshineHours: historicalEstimate.estimatedHours == null ? null : Number(historicalEstimate.estimatedHours.toFixed(2)),
-    sunshinePct: historicalEstimate.estimatedPct == null ? null : Number(historicalEstimate.estimatedPct.toFixed(1)),
-    daylightHours: Number(historicalEstimate.daylightHours.toFixed(2)),
+    sunshineHours: historicalEstimate.estimatedHours,
+    sunshinePct: historicalEstimate.estimatedPct == null ? null : Math.round(historicalEstimate.estimatedPct),
+    daylightHours: Number(historicalEstimate.daylightHours.toFixed(1)),
   } : { sunshineHours: null, sunshinePct: null, daylightHours: null };
 
+  const headline = sunshineHeadline(daylight ? sunText?.total : windowStats === null ? null : summary.sunshineHours);
   const modalContent = (
     <div 
       className={`sunshine-modal-overlay ${darkMode ? 'dark' : ''}`}
@@ -186,14 +187,14 @@ export default function SunshineModal({
               <div className="sunshine-summary daylight-summary">
                 {sunText.total != null && <div className="sunshine-stat-main">
                   <FaSun className="sunshine-icon" aria-hidden />
-                  <span className="sunshine-hours">{formatSunshineHours(sunText.total)}</span>
-                  <span className="sunshine-hours-label">hrs</span>
+                  <span className="sunshine-hours">{headline.value}</span>
+                  <span className="sunshine-hours-label">{headline.unit}</span>
                 </div>}
                 <strong>{sunText.note}</strong>
                 {sunText.interval && <small>{sunText.interval}{sunText.cutoff && <> · {sunText.cutoff}</>}</small>}
               </div>
               {daylight.hours.length > 0 && daylight.status !== 'no_daylight' && daylight.status !== 'unavailable' &&
-                <SunshineChart day={daylight} showCutoff={!!sunText.cutoff} />}
+                <SunshineChart day={daylight} historical={!!filterDate} showCutoff={!!sunText.cutoff} />}
             </>
           ) : loading ? (
             <div className="sunshine-modal-loading">
@@ -223,8 +224,8 @@ export default function SunshineModal({
               <div className="sunshine-summary">
                 <div className="sunshine-stat-main">
                   <FaSun className="sunshine-icon" aria-label="Sunshine" />
-                  <span className="sunshine-hours">{formatSunshineHours(windowStats === null ? null : summary.sunshineHours)}</span>
-                  <span className="sunshine-hours-label">hrs</span>
+                  <span className="sunshine-hours">{headline.value}</span>
+                  <span className="sunshine-hours-label">{headline.unit}</span>
                 </div>
                 <div className="sunshine-stat-secondary">
                   <span className="sunshine-pct">{summary.sunshinePct ?? '--'}%</span>

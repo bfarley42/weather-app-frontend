@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { selectDaylight, daylightText, daylightPlot } from '../src/utils/daylight.ts';
+import { selectDaylight, daylightText, daylightPlot, initialSunshineHour } from '../src/utils/daylight.ts';
 import { hourlyNotice } from '../src/utils/hourlyNotice.ts';
 
 const iso = i => new Date(Date.UTC(2026, 5, 21, i)).toISOString();
@@ -20,21 +20,21 @@ const view = patch => daylightText(select({...day, ...patch}), true, Date.parse(
 
 test('complete uses API total, percentage and hourly contributions', () => {
   assert.equal(view({}).total.toFixed(2), '1.10');
-  assert.equal(view({}).note, '55.0% of 2.00 daylight hours');
+  assert.equal(view({}).note, '55% of 2.0 daylight hours');
   assert.equal(daylightPlot(day).hours.reduce((n,h) => n+h.sunshine_hours,0), view({}).total);
   assert.doesNotMatch(view({sunshine_pct:null}).note, /%/);
-  assert.match(view({sunshine_pct:0,estimated_sunshine_hours:0}).note, /^0.0%/);
+  assert.match(view({sunshine_pct:0,estimated_sunshine_hours:0}).note, /^0%/);
 });
 
 test('complete so far uses eligible daylight and station cutoff', () => {
   const t = view({status:'complete_so_far', timezone:'America/Anchorage', cutoff_utc:iso(20),
     daylight_intervals_utc:[[iso(19),iso(21)]], eligible_daylight_hours:1});
-  assert.match(t.note, /1.00 daylight hours so far/);
+  assert.match(t.note, /1.0 daylight hours so far/);
   assert.equal(t.cutoff, 'Through 12:00 PM');
 });
 test('partial coverage stays distinct from possible daylight and never implies a percentage', () => {
   const t = view({status:'partial', observed_daylight_hours:1, eligible_daylight_hours:15.2605, estimated_sunshine_hours:.25});
-  assert.equal(t.note, '1.00 of 15.26 daylight hours covered');
+  assert.equal(t.note, '1.0 of 15.3 daylight hours covered');
   assert.equal(t.total, .25);
   assert.doesNotMatch(t.detail, /%/);
 });
@@ -65,8 +65,8 @@ test('clipping and valid zero versus missing or pending', () => {
   hours[7].status='pending';
   const p = daylightPlot({...day,hours,daylight_intervals_utc:[[iso(5).replace(':00:',':45:'),iso(8)]]});
   assert.equal(p.hours[5].segments[0].width,25);
-  assert.match(p.hours[5].info,/0.0 min sun/);
-  assert.match(p.hours[6].info,/Missing/);
+  assert.match(p.hours[5].info,/no sun/);
+  assert.match(p.hours[6].info,/No sky report/);
   assert.match(p.hours[7].info,/Pending/);
 });
 test('fall back keeps both 01:00 observations with their offsets', () => {
@@ -89,4 +89,45 @@ test('Today cutoff stops at station sunset, even on the next UTC date', () => {
   assert.equal(cutoff(0), '');
   assert.equal(cutoff(60000), '');
   assert.equal(cutoff(-60000, false), '');
+});
+
+test('station hours use plain sky, whole sunshine minutes and no codes', () => {
+  const describe = (i, patch) => {
+    const hours = structuredClone(day.hours);
+    Object.assign(hours[i], day.hours[5], { start_utc: iso(i), end_utc: iso(i+1), local_start: iso(i) }, patch);
+    return daylightPlot({...day, hours}).hours[i].info;
+  };
+  assert.equal(describe(16, {sky:'OVC', factor:.005, sunshine_hours:.005}), '4 PM · Overcast · less than 1 min of sun');
+  assert.equal(describe(13, {}), '1 PM · Partly cloudy · 33 min of sun');
+  assert.equal(describe(20, {status:'night'}), '8 PM · Night');
+  for (const patch of [{status:'missing'}, {sky:null}])
+    assert.equal(describe(10, patch), '10 AM · No sky report');
+  for (const [sky, name] of [['CLR','Clear'],['FEW','Mostly clear'],['BKN','Mostly cloudy']])
+    assert.equal(describe(12, {sky, sunshine_hours:0}), '12 PM · ' + name + ' · no sun');
+});
+
+test('past days select actual sunshine, with local noon breaking ties', () => {
+  const hours = structuredClone(day.hours);
+  for (let i=8; i<=17; i++) Object.assign(hours[i], {status:'observed', daylight_hours:1, sunshine_hours:.2});
+  hours[5].status = hours[6].status = 'night';
+  assert.equal(initialSunshineHour(hours, true), hours[12]);
+  Object.assign(hours[17], {factor:1, sunshine_hours:.1});
+  hours[11].sunshine_hours = .201;
+  assert.equal(initialSunshineHour(hours, true), hours[11]);
+  assert.equal(initialSunshineHour(hours, false), hours[17]);
+  hours.forEach(h => { if (h.status === 'observed') h.status = 'missing'; });
+  assert.equal(initialSunshineHour(hours, true), hours[12]);
+});
+
+test('sunset at 5:06 PM sits just past the 5 PM tick', () => {
+  const plot = daylightPlot({...day, daylight_intervals_utc:[[iso(8), iso(17).replace(':00:', ':06:')]]});
+  assert.equal(plot.hours[17].tick, true);
+  assert.equal(plot.hours[16].tick, false);
+  assert.ok(Math.abs(plot.edges[1] - 100 * 17.1 / 24) < 1e-9);
+});
+
+test('summary rounds only the displayed numbers', () => {
+  const t = view({sunshine_pct:89.24, eligible_daylight_hours:9.08, estimated_sunshine_hours:8.162});
+  assert.equal(t.note, '89% of 9.1 daylight hours');
+  assert.equal(t.total, 8.162);
 });

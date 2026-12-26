@@ -9,3 +9,9 @@ export function sunshineBarStyle(factor: number | null) {
     : factor >= 0.25 ? '#fcd34d' : '#ffeb99';
   return { height: factor * 100 + '%', minHeight: 6, background };
 }
+
+export function sunshineHeadline(hours: number | null | undefined) {
+  if (hours == null) return { value: '--', unit: 'hrs' };
+  if (hours < 0.1) return { value: String(Math.round(hours * 60)), unit: 'min' };
+  return { value: hours.toFixed(1), unit: 'hrs' };
+}

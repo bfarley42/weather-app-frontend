@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { daylightPlot, type Daylight } from '../utils/daylight';
+import { daylightPlot, initialSunshineHour, type Daylight } from '../utils/daylight';
 import { sunshineBarStyle } from '../utils/sunshineDisplay';
 
-export default function SunshineChart({ day, showCutoff }: { day: Daylight; showCutoff: boolean }) {
+export default function SunshineChart({ day, historical, showCutoff }: { day: Daylight; historical: boolean; showCutoff: boolean }) {
   const [focus, setFocus] = useState<string | null>(null);
   const { hours, edges, cutoff } = daylightPlot(day);
   const markCutoff = showCutoff && cutoff > 0 && cutoff < 100;
-  const active = hours.find(h => h.start_utc === focus) ?? hours.filter(h => h.status === 'observed').at(-1);
+  const active = hours.find(h => h.start_utc === focus) ?? initialSunshineHour(hours, historical);
   return (
     <div className="daylight-chart">
       <div className="daylight-plot" role="group" aria-label="Hourly sunshine intensity">
@@ -24,14 +24,14 @@ export default function SunshineChart({ day, showCutoff }: { day: Daylight; show
                   {bar && <span className="daylight-bar" style={bar} />}
                 </span>
               ))}
-              {hour % 4 === 0 && <span className="daylight-tick">{hour % 12 || 12}{hour < 12 ? 'a' : 'p'}</span>}
+              {h.tick && <span className="daylight-tick">{hour % 12 || 12}{hour < 12 ? 'a' : 'p'}</span>}
             </button>
           );
         })}
         {edges.map(x => <i key={x} style={{ left: x + '%' }} />)}
         {markCutoff && <i className="daylight-cutoff" style={{ left: cutoff + '%' }} />}
       </div>
-      <div className="daylight-info" aria-live="polite">{active?.info ?? 'Select an hour for sunshine and daylight minutes.'}</div>
+      <div className="daylight-info" aria-live="polite">{active?.info ?? 'Select an hour for sunshine details.'}</div>
       <div className="sunshine-legend">
         <div className="legend-item"><span className="legend-color sunshine-color" /> Sunshine</div>
         <div className="legend-item"><span className="legend-color night-color" /> Night</div>
