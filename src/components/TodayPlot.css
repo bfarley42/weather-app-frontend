@@ -21,9 +21,7 @@
 .today-plot .snowfall-modal-stat-label { white-space:pre-line; }
 
 .tp-key i.tp-dashed { width:24px; height:2px; border:0; background:repeating-linear-gradient(90deg,currentColor 0 5px,transparent 5px 9px); }
-.tp-key .tp-divider { height:12px; border-left:1px solid currentColor; opacity:.45; }
 @media(max-width:480px) {
   .today-plot .tp-key { gap:5px 8px; }
-  .tp-key .tp-divider { flex-basis:100%; height:0; }
   .tp-readout { font-size:12px; }
 }

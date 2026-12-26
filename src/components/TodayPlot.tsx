@@ -109,8 +109,7 @@ export default function TodayPlot({ scope, rows, metric, dark, title, average, n
     <div className="tp-key">
       {temp && <span><i style={{ borderColor: color }} />{feels ? 'Feels like' : 'Temperature'}</span>}
       {feels && <span><i style={{ borderColor: gray }} />Temperature</span>}
-      {temp && <span className="tp-divider" />}
-      <span><i style={{ borderColor: wind ? color : ink }} />Measured</span>
+      {wind && <span><i style={{ borderColor: color }} />Measured</span>}
       {hasForecast && <span><i className="tp-dashed" style={{ color: wind ? color : ink }} />Forecast</span>}
       {wind && combined.some(p => p.row.max_gust_mph != null) && <span style={{ color: gust }}>◆ Gusts</span>}
     </div>
