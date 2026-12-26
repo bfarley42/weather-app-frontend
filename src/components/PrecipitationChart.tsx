@@ -1,3 +1,5 @@
+import { useSnowEvidence } from '../api/useSnowEvidence';
+import { cumulativeSnowText, dailySnowPlots } from '../utils/snowfall';
 // src/components/PrecipitationChart.tsx
 import { useState, useEffect } from 'react';
 import ReactECharts from '../utils/ReactECharts';
@@ -98,6 +100,11 @@ useEffect(() => {
       onDateRangeChange(range);
     };
 
+  const evidence = useSnowEvidence(stationId, stationId, showSnow ? startDate : undefined, endDate);
+  const plots = showSnow ? dailySnowPlots(data ?? [], evidence) : [];
+  const previous = useSnowEvidence(stationId, stationId,
+    showSnow && compareLY ? lastYearData[0]?.obs_date : undefined, lastYearData.at(-1)?.obs_date);
+  const priorPlots = showSnow && compareLY ? dailySnowPlots(lastYearData, previous) : [];
   if (!data || data.length === 0) {
     return (
       <div style={{ padding: '40px', textAlign: 'center', color: '#666' }}>
@@ -113,7 +120,7 @@ useEffect(() => {
   });
 
   // Get daily values
-  const dailyValues = data.map(d => showSnow ? (d.snow_in || 0) : (d.prcp_in || 0));
+  const dailyValues = showSnow ? plots.map(p => p.amount ?? 0) : data.map(d => d.prcp_in || 0);
 
   // Fetch last year's data when compareLY is enabled
 useEffect(() => {
@@ -203,7 +210,7 @@ if (compareLY && lastYearData.length > 0) {
   dates.forEach((_, idx) => {
     const lyRecord = lastYearData[idx];
     const lyValue = lyRecord 
-      ? (showSnow ? (lyRecord.snow_in || 0) : (lyRecord.prcp_in || 0))
+      ? (showSnow ? (priorPlots[idx]?.amount ?? 0) : (lyRecord.prcp_in || 0))
       : 0;
     lastYearDaily.push(lyValue);
     lyCumSum += lyValue;
@@ -297,7 +304,13 @@ const titleSettings = {
         
         params.forEach((param: any) => {
           const value = param.value !== null && param.value !== undefined ? param.value : 'N/A';
-          const displayValue = value !== 'N/A' ? value.toFixed(2) : value;
+          const series = param.seriesName.startsWith('LY ') ? priorPlots : plots;
+          const snowBar = showSnow && param.seriesType === 'bar' ? series[dateIdx] : null;
+          const cumulativeSnow = showSnow && param.seriesName.includes('Cumulative') &&
+            !param.seriesName.includes('Normal') && typeof value === 'number';
+          const displayValue = snowBar ? snowBar.labelText
+            : cumulativeSnow ? cumulativeSnowText(value, series.slice(0, dateIdx + 1))
+            : value !== 'N/A' ? value.toFixed(2) + '"' : value;
           
           html += `
             <div style="margin: 6px 0; display: flex; align-items: center; justify-content: space-between;">
@@ -305,7 +318,7 @@ const titleSettings = {
                 <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: ${param.color}; margin-right: 8px;"></span>
                 <span style="color: ${darkMode ? '#bdc3c7' : '#666'}; font-size: ${isMobile ? '10px' : '12px'};">${param.seriesName}:</span>
               </span>
-              <span style="font-weight: 600; margin-left: 12px; color: ${darkMode ? '#ecf0f1' : '#333'};">${displayValue}"</span>
+              <span style="font-weight: 600; margin-left: 12px; color: ${darkMode ? '#ecf0f1' : '#333'};">${displayValue}</span>
             </div>
           `;
         });
@@ -460,7 +473,8 @@ const titleSettings = {
       {
         name: `Daily ${dataType}`,
         type: 'bar',
-        data: dailyValues,
+        data: showSnow ? plots : dailyValues,
+        barMinHeight: showSnow ? 6 : 0,
     itemStyle: {
     color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
         { offset: 0, color: barTop },
@@ -540,7 +554,7 @@ areaStyle: {
       value: cumulativeObserved[cumulativeObserved.length - 1],
       label: {
         show: true,
-        formatter: (params: any) => `${params.value.toFixed(2)}"`,
+        formatter: (params: any) => cumulativeSnowText(params.value, plots),
         position: 'top',
         offset: [0, -1],
         fontSize: isMobile ? 11 : 13,
@@ -564,7 +578,8 @@ areaStyle: {
 ...(compareLY && lastYearData.length > 0 ? [{
   name: 'LY Daily',
   type: 'bar',
-  data: lastYearDaily,
+  data: showSnow ? priorPlots : lastYearDaily,
+  barMinHeight: showSnow ? 6 : 0,
   barWidth: '65%',
   barGap: '-100%',  // Overlap with current year bars
   itemStyle: {
@@ -610,7 +625,7 @@ areaStyle: {
         coord: [lastYearCumulative.length - 1, lastYearCumulative[lastYearCumulative.length - 1]],
         label: {
           show: true,
-          formatter: () => `${lastYearCumulative[lastYearCumulative.length - 1]?.toFixed(2) || '0.00'}"`,
+          formatter: () => cumulativeSnowText(lastYearCumulative.at(-1) ?? 0, priorPlots),
           position: 'top',
           offset: [0, -3],
           fontSize: isMobile ? 11 : 13,
@@ -659,7 +674,7 @@ markPoint: {
       value: cumulativeObserved[cumulativeObserved.length - 1],
       label: {
         show: true,
-        formatter: (params: any) => `${params.value.toFixed(2)}"`,
+        formatter: (params: any) => cumulativeSnowText(params.value, plots),
         position: 'top',
         offset: [0, -1],
         color: '#3f3f3fff',

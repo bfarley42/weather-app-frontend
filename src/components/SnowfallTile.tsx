@@ -20,7 +20,7 @@ export default function SnowfallTile({ source, card, darkMode, onOpen }: Props) 
           <Snowflake size={16} aria-hidden="true" /> {card.title}
         </div>
         <div className="snowfall-main">
-          <span className="snowfall-amount">{card.amount}</span>
+          <span className={card.seen ? "snowfall-seen" : "snowfall-amount"}>{card.amount}</span>
           {card.tag && <span className="snowfall-tag">{card.tag}</span>}
         </div>
         {source && <div className="station-source">Snowfall near {source}</div>}

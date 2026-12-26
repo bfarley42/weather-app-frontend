@@ -59,7 +59,8 @@ export function daylightText(d: Daylight, today: boolean, now: number) {
     : s === 'unavailable' ? 'Sunrise and sunset unavailable'
     : (percent ? percent + ' of ' : '') + eligible + ' daylight hours' + (s === 'complete_so_far' ? ' so far' : '');
   const detail = s === 'partial' ? covered + ' of ' + eligible + ' h covered'
-    : s === 'no_observations' ? 'No sky reports' : s === 'pending' ? pending : percent;
+    : s === 'no_observations' ? 'No sky reports' : s === 'pending' ? pending
+    : complete && d.sunshine_pct != null ? Math.round(d.sunshine_pct) + '%' : '';
   // The station's local day can span two UTC dates or multiple daylight intervals.
   const beforeSunset = spans.some(([, end]) => Date.parse(d.cutoff_utc) < Date.parse(end));
   const cutoff = today && beforeSunset ? 'Through ' + clock(d.cutoff_utc) : '';

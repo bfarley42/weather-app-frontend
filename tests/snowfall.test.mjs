@@ -22,7 +22,7 @@ test('snow days: snowfall or trace for the tile; past days also show snow on the
   assert.equal(hasSnowfall(day({ snowfall_in: 0.0 })), false);
   assert.equal(hasSnowfall(null), false);
   assert.equal(hasSnowToShow(day({ snowfall_in: 0, snow_depth_in: 6 })), true);
-  assert.equal(hasSnowToShow(day({ snowfall_in: 0, snow_depth_in: 0.5 })), false);
+  assert.equal(hasSnowToShow(day({ snowfall_in: 0, snow_depth_in: 0.5 })), true);
 });
 
 test('amounts, trace and ranges', () => {

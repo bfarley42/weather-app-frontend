@@ -8,7 +8,8 @@
  */
 import { getWeatherIcon, getHistoricalConditionIcon } from '../utils/weatherIcons';
 import { parseDaytimeCondition, daytimeSecondary } from '../utils/daytimeCondition';
-import { formatSunshineHours } from '../utils/sunshineDisplay';
+import { precipLabel } from '../utils/historicalPrecipitation';
+import { sunshineHeadline } from '../utils/sunshineDisplay';
 import { windowPhrase } from '../utils/skyWindow';
 import ForecastCard from './ForecastCard';
 import ForecastDayView from './ForecastDayCard';
@@ -52,13 +53,13 @@ import { FeelsLikeMeter } from './FeelsLike';
 import SnowfallTile from './SnowfallTile';
 import ForecastPrecipTile from './ForecastPrecipTile';
 import ForecastVsMeasuredTile from './ForecastVsMeasuredTile';
-import { fetchSnowfall } from '../api/snowfall';
+import { useSnowEvidence } from '../api/useSnowEvidence';
 import { fetchSnowSoFar } from '../api/snowSoFar';
 import { fetchRadarNow } from '../api/radarNow';
 import { currentSummaryPath, hourlyStationId, nowStationLabel, placeSource, stationCaption, type Place, type NowStation } from '../utils/locationSelection';
 import type { RadarNow } from '../utils/nowConditions';
-import { pastSnowCard, todaySnowCard, type SnowSoFar } from '../utils/snowSoFar';
-import { addDays, localDate, type SnowfallResponse } from '../utils/snowfall';
+import { recentSnowCard, todaySnowCard, type SnowSoFar } from '../utils/snowSoFar';
+import { addDays, localDate, snowTotalText, snowAmount } from '../utils/snowfall';
 import { anchorForecast, stationHour, todayHighLow, windText, type HourTemp } from '../utils/todayRange';
 // The animated sky (default; ?sky=0 turns it off) loads after the cards have painted.
 const SkyLayer = lazy(() => import('../sky/SkyLayer'));
@@ -495,27 +496,19 @@ useEffect(() => {
   }, [hourlyId, historicalDay]);
 
   // Snowfall (nearby observers + NOAA analysis) for the past day shown, or for yesterday on Today.
-  const snowDate = historicalDay ? historicalDay.local_date
-    : summary?.timezone ? addDays(localDate(summary.timezone), -1) : null;
-  const [snowfall, setSnowfall] = useState<{ key: string; data: SnowfallResponse } | null>(null);
+  const todayDate = !historicalDay && summary?.timezone ? localDate(summary.timezone) : null;
+  const snowEnd = historicalDay?.local_date ?? todayDate ?? undefined;
+  const snowDate = historicalDay?.local_date ?? (todayDate && addDays(todayDate, -1));
+  const evidence = useSnowEvidence(stationId, hourlyId, snowEnd && addDays(snowEnd, -13), snowEnd, !historicalDay);
+  const snowfall = evidence?.snowfall;
   const [showSnowfallModal, setShowSnowfallModal] = useState(false);
   const closeSnowfallModal = useCallback(() => setShowSnowfallModal(false), []);
   const [todayAmounts, setTodayAmounts] = useState<{ kind: 'precip' | 'snow'; detail: ForecastDetail } | null>(null);
   const closeTodayAmounts = useCallback(() => setTodayAmounts(null), []);
-  useEffect(() => {
-    if (!snowDate || !stationId) return;
-    let active = true;
-    const key = `${stationId}|${snowDate}`;
-    fetchSnowfall(stationId, snowDate)
-      .then(data => { if (active) setSnowfall({ key, data }); })
-      .catch(() => { if (active) setSnowfall(null); });
-    return () => { active = false; };
-  }, [stationId, snowDate]);
-  const snowLoaded = !!snowfall && snowfall.key === `${stationId}|${snowDate}`;
-  const snowDay = snowLoaded ? snowfall.data.days.find(d => d.date === snowDate) ?? null : null;
+  const snowLoaded = !!snowfall;
+  const snowDay = snowfall?.days.find(d => d.date === snowDate) ?? null;
 
   // Today: snow so far (estimated, computed on read), and yesterday's estimate until its measured value is in.
-  const todayDate = !historicalDay && summary?.timezone ? localDate(summary.timezone) : null;
   const [soFarToday, setSoFarToday] = useState<SnowSoFar | null>(null);
   // Today's NWS grid hours, for H/L over the rest of the day (shared cache with the sky and tiles).
   const [todayForecast, setTodayForecast] = useState<{ key: string; points: HourTemp[] } | null>(null);
@@ -598,7 +591,7 @@ useEffect(() => {
   const pastTiles = historicalDay && historicalTileDetails(historicalDay);
   const reportingNotice = historicalDay && pastTiles && stationNotice(historicalDay, pastTiles.noTemperature);
   const precipText = pastTiles ? pastTiles.precipText
-    : today?.precip_in != null ? `${today.precip_in.toFixed(2)}"` : '--';
+    : precipLabel(today?.precip_in, !!todayDate && evidence?.precipTraces.has(todayDate));
   const dayWindMph = historicalDay ? historicalDay.avg_wind_mph : todayAverages.windMph;
   const dayHumidity = historicalDay ? last_24h.avg_humidity_pct : todayAverages.humidityPct;
   const dayDewPoint = historicalDay ? last_24h.avg_dewpoint_f : todayAverages.dewpointF;  // Hero source: the live NWS observation when it is current, else our latest row.
@@ -623,8 +616,17 @@ useEffect(() => {
   const heroSky = now ? now.skyCode : current.sky_code;
   const heroWx = now ? now.wxCode : current.wx_code;
   const heroCondition = now ? now.label : current.condition;
-  // Snowfall card: today's while snow is falling now (the same report) or has fallen today.
-  const snowCard = historicalDay ? pastSnowCard(snowDay) : todaySnowCard(snowDay, yesterdaySoFar, todaySoFar, !!now?.snowing);
+  // Keep station-local observations separate from reported accumulations.
+  const seen = new Set(evidence?.seen);
+  const condition = historicalDay?.daytime_condition;
+  const flurries = (condition?.label ?? historicalDay?.dominant_condition ?? today?.dominant_condition) === 'Flurries';
+  if (snowEnd && (flurries || (condition?.weather_hours?.snow ?? 0) > 0 ||
+      (!historicalDay && (now?.snowing || todaySoFar?.hours.some(h => h.snow_coded))))) seen.add(snowEnd);
+  const liveCard = historicalDay ? null : todaySnowCard(snowDay, yesterdaySoFar, todaySoFar, !!now?.snowing);
+  // Hourly reports can arrive before the measured totals. Never infer an absent amount while loading.
+  const snowCard = snowEnd && snowfall
+    ? recentSnowCard(snowEnd, snowfall.days, seen, !!historicalDay, liveCard, flurries)
+    : liveCard?.estimate ? liveCard : null;
   const wind = heroWind(live, current);
   const gust = currentGust(live, wind.mph, current.wind_gust_mph);
   const heroWindMph = wind.mph;
@@ -637,6 +639,7 @@ useEffect(() => {
     historicalDay?.station_id ?? hourlyId, tileDate);
   const sunText = daylight && daylightText(daylight, !historicalDay, nowMs);
   const sunHours = sunText ? sunText.total : sunshineStats?.sunshineHours;
+  const sunHeadline = sunshineHeadline(sunHours);
   const notice = historicalDay ? null : hourlyNotice(nowMs, dbObservedAt, current.hours_ago,
     live?.observed_at, summary.timezone, summary.today_daytime, !!daylight);
   const observedLine = heroFooter(estimate, nowMs, dbObservedAt, instant => formatStationClock(instant, summary.timezone))
@@ -846,7 +849,7 @@ useEffect(() => {
               <Sun size={18} className="stat-icon sunshine-icon" />
               <span className="stat-value">
                 {daylight?.status === 'no_daylight' ? 'No daylight' : sunHours != null
-                  ? <>{formatSunshineHours(sunHours)}<span style={{ fontSize: '0.7em', marginLeft: '1px' }}>hrs</span></>
+                  ? <>{sunHeadline.value}<span style={{ fontSize: '0.7em', marginLeft: '1px' }}>{sunHeadline.unit}</span></>
                   : '--'}
               </span>
               <span className="stat-label">{sunText ? historicalDay ? 'SUNSHINE' : 'SUN SO FAR' : 'SUN 8–6'}</span>
@@ -878,7 +881,8 @@ useEffect(() => {
       {/* Past days: the NWS forecast captured for the day against what was measured (hidden until captured). */}
       {historicalDay && stationId && <ForecastVsMeasuredTile stationId={stationId} date={historicalDay.local_date}
         measured={{ high_f: historicalDay.high_f, low_f: historicalDay.low_f, precip_in: historicalDay.precip_in,
-          snow_in: snowDay ? snowDay.snowfall_in ?? (snowDay.trace ? 0 : null) : null }}
+          precip_is_trace: precipText === 'Trace', snow_is_trace: snowDay?.trace,
+          snow_in: snowDay?.trace ? 0 : snowCard?.seen ? null : snowDay?.snowfall_in ?? null }}
         preliminary={!!historicalDay.is_preliminary} darkMode={darkMode} />}
 
       {/* NWS 7-day forecast (Today only) */}
@@ -1070,7 +1074,7 @@ useEffect(() => {
           
           {/* Line 2: Today's precip value */}
           <div className={`precip-value ${hasPrecipToday ? 'active' : ''}`}>
-            {todayPrecip == null ? '--' : `${todayPrecip.toFixed(2)}"`}
+            {precipText}
           </div>
           
           {/* Line 3: "today" label */}
@@ -1085,7 +1089,7 @@ useEffect(() => {
           
           {/* Line 5: 7-day total */}
           <div className="precip-total">
-            {sevenDayPrecip == null ? '--' : `${sevenDayPrecip.toFixed(2)}"`}
+            {precipLabel(sevenDayPrecip, summary.daily_history?.some(d => evidence?.precipTraces.has(d.date)))}
           </div>
         </div>
       );
@@ -1098,32 +1102,31 @@ useEffect(() => {
     ============================================================ */}
 
 {(() => {
-  // Calculate snow card visibility once for both cards
-  const hasRecentSnow = summary.daily_history?.some(d => d.snow_in !== null && d.snow_in > 0) ?? false;
-  const normalSnowExpected = (summary.normal_snow_7day ?? 0) > 0;
-  const showSnowCard = normalSnowExpected || hasRecentSnow;
-  
-  // Snow card data (only if showing)
-  const yesterday = summary.daily_history?.find(d => d.day_label === "Yesterday");
-  const yesterdaySnow = yesterday?.snow_in ?? 0;
-  const hasSnowYesterday = yesterdaySnow >= 0.1;
-  const sevenDaySnow = summary.daily_history?.reduce((sum, day) => sum + (day.snow_in ?? 0), 0) ?? 0;
+  const showSnowCard = !!snowCard;
+  const hasSnowYesterday = !!snowDay?.trace || (snowDay?.snowfall_in ?? 0) > 0;
+  const yesterdaySeen = snowDate && seen.has(snowDate);
+  const weekStart = snowEnd && addDays(snowEnd, -6);
+  const weekSnow = weekStart && snowEnd && snowfall ? snowTotalText(snowfall.days, weekStart, snowEnd) : '--';
+  const weekSeen = weekStart && [...seen].some(date => date >= weekStart);
+  const yesterdayAmount = yesterdaySoFar && snowCard?.day === 'yesterday' && snowCard.estimate
+    ? snowCard.amount + ' est.' : !hasSnowYesterday && yesterdaySeen
+      ? 'Snow seen, amount not measured' : snowDay ? snowAmount(snowDay) : '--';
   
   return (
     <div className="half-cards-row">
       
       {/* Snow Card - conditional */}
       {showSnowCard && (
-        <div className={`summary-card half-card snow-card${snowDay ? ' clickable' : ''} ${darkMode ? 'dark' : ''}`}
-          {...(snowDay ? opens(() => setShowSnowfallModal(true), "View yesterday's snowfall details") : {})}>
+        <div className={`summary-card half-card snow-card clickable ${darkMode ? 'dark' : ''}`}
+          {...opens(() => setShowSnowfallModal(true), 'View snowfall details')}>
           <div className="snow-content">
             <div className="snow-title-row">
               <Snowflake className={`snow-title-icon ${hasSnowYesterday ? 'active' : ''}`} size={14} />
               <span className="snow-title">SNOWFALL{source && <> · {stationId}</>}</span>
             </div>
             
-            <div className={`snow-value ${hasSnowYesterday ? 'active' : ''}`}>
-              {yesterdaySnow.toFixed(1)}"
+            <div className={!hasSnowYesterday && yesterdaySeen ? 'snowfall-seen' : `snow-value ${hasSnowYesterday ? 'active' : ''}`}>
+              {yesterdayAmount}
             </div>
             
             <div className="snow-label">
@@ -1135,7 +1138,7 @@ useEffect(() => {
             </div>
             
             <div className="snow-total">
-              {sevenDaySnow.toFixed(1)}"
+              {weekSeen && (weekSnow === '--' || weekSnow === '0.0"') ? 'Amount not measured' : weekSnow}
             </div>
           </div>
         </div>
@@ -1338,7 +1341,7 @@ useEffect(() => {
                 {showSnowRecords ? (
                   records.daily.record_snow_in !== null ? `${records.daily.record_snow_in}"` : '--'
                 ) : (
-                  records.daily.record_precip_in !== null ? `${records.daily.record_precip_in}"` : '--'
+                  records.daily.record_precip_in !== null ? `${records.daily.record_precip_in.toFixed(2)}"` : '--'
                 )}
               </span>
               <span className="record-year">
@@ -1364,7 +1367,7 @@ useEffect(() => {
                     : '--'
                 ) : (
                   records.monthly.record_monthly_total_prcp_in !== null 
-                    ? `${records.monthly.record_monthly_total_prcp_in}"` 
+                    ? `${records.monthly.record_monthly_total_prcp_in.toFixed(2)}"`
                     : '--'
                 )}
               </span>
@@ -1548,18 +1551,22 @@ useEffect(() => {
 
 {todayAmounts && <Suspense fallback={null}><ForecastAmountsModal source={source} kind={todayAmounts.kind} detail={todayAmounts.detail}
   stationName={displayName} darkMode={darkMode} onClose={closeTodayAmounts} /></Suspense>}
-{showSnowfallModal && snowCard && snowDate && <Suspense fallback={null}><SnowfallModal
+{showSnowfallModal && snowCard && snowDate && snowEnd && <Suspense fallback={null}><SnowfallModal
   source={source}
   stationId={stationId}
   day={snowCard.stored}
-  date={snowDate}
+  date={snowEnd}
+  recentDays={snowfall?.days}
+  seen={seen}
+  seenText={snowCard.seen}
+  headlineDate={snowCard.day === 'yesterday' ? snowDate : snowEnd}
   estimate={snowCard.day === 'yesterday' ? snowCard.estimate : null}
   soFar={snowCard.day === 'today' ? snowCard.estimate : null}
   snowingNow={!!now?.snowing}
-  credits={snowfall?.data.credits ?? []}
-  note={snowfall?.data.note ?? ''}
+  credits={snowfall?.credits ?? []}
+  note={snowfall?.note ?? ''}
   stationName={displayName}
-  dateLabel={new Date(`${snowCard.day === 'today' && todayDate ? todayDate : snowDate}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}
+  dateLabel={new Date(`${snowCard.day === 'yesterday' ? snowDate : snowEnd}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}
   darkMode={darkMode}
   onClose={closeSnowfallModal}
 /></Suspense>}

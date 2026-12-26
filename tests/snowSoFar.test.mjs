@@ -27,11 +27,11 @@ test('parse: needs a total and hours; blocks default to empty', () => {
   assert.throws(() => parseSnowSoFar(null));
 });
 
-test('amounts: no "≈"; "Trace" below 0.05″', () => {
+test('amounts: no "≈"; small estimate below 0.05″', () => {
   assert.equal(estimateAmount(1.26), '1.3″');
   assert.equal(estimateAmount(0.3), '0.3″');
-  assert.equal(estimateAmount(0.02), 'Trace');
-  assert.equal(estimateAmount(0), 'Trace');
+  assert.equal(estimateAmount(0.02), '<0.05\u2033');
+  assert.equal(estimateAmount(0), '--');
   assert.equal(storedAmount(stored()), '2.1″');
   assert.equal(storedAmount(stored({ snowfall_in: 0.0, trace: true })), 'Trace');
   assert.equal(storedAmount(stored({ snowfall_in: 0.0 })), '0.0″');
@@ -59,10 +59,10 @@ const none = (over = {}) => est({ total_in: 0, nohrsc_in: 0, asos_in: 0, snowing
 const yest = (over = {}) => est({ date: '2026-12-16', day_complete: true, snowing_now: false, ...over });
 const card = c => c && [c.day, c.title, c.amount, c.tag];
 
-test('card: snowing now -> "Today\'s snowfall", amount + est.; Trace when nothing has added up', () => {
-  assert.deepEqual(card(todaySnowCard(stored(), yest(), none(), true)), ['today', "Today's snowfall", 'Trace', 'est.']);
+test('card: snowing now -> "Today\'s snowfall", distinguish estimates from unmeasured snow', () => {
+  assert.deepEqual(card(todaySnowCard(stored(), yest(), none(), true)), ['today', "Today's snowfall", 'Snow seen, amount not measured', null]);
   assert.deepEqual(card(todaySnowCard(null, null, est({ total_in: 0.31 }), true)), ['today', "Today's snowfall", '0.3″', 'est.']);
-  assert.deepEqual(card(todaySnowCard(null, null, null, true)), ['today', "Today's snowfall", 'Trace', 'est.']);   // so-far not loaded
+  assert.deepEqual(card(todaySnowCard(null, null, null, true)), ['today', "Today's snowfall", 'Snow seen, amount not measured', null]);   // so-far not loaded
 });
 
 test('card: snow today but not falling now -> still today\'s', () => {

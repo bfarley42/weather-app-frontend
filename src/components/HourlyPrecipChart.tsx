@@ -75,27 +75,10 @@ export default function HourlyPrecipChart({
     );
   }
 
-    // Prepare data from filtered set
-    const timestamps = filteredData.map(d => d.ts_local);
-    const historical = filterDate ? historicalPrecipitation(filteredData) : null;
-    const precipValues = historical ? historical.values : filteredData.map(d => d.precip_in ?? 0);
-
-  // Calculate cumulative values
-  const cumulativeValues: (number | null)[] = [];
-  let cumSum = 0;
-  precipValues.forEach(val => {
-    cumSum += val ?? 0;
-    cumulativeValues.push(Number(cumSum.toFixed(3)));
-  });
-  if (historical) cumulativeValues.splice(0, cumulativeValues.length, ...historical.cumulative);
-
-  // Calculate total
-    const displayTotal = precipValues.reduce<number>((sum, val) => sum + (val ?? 0), 0);
-    const reported = historicalDay && precipitationDisplay(historicalDay);
-    const publishedTotal = historicalDay?.sources?.prcp_in === 'daily_obs';
-    const historicalTotal = publishedTotal ? historicalDay?.precip_in ?? null : historical?.total ?? null;
-    const traceOnly = publishedTotal ? historicalDay?.precip_is_trace : historicalTotal === 0 && historical?.traces.some(Boolean);
-    const hasTrace = historical?.traces.some(Boolean);
+  const timestamps = filteredData.map(d => d.ts_local);
+  const { values: precipValues, cumulative: cumulativeValues, total, traces } = historicalPrecipitation(filteredData);
+  const reported = historicalDay && precipitationDisplay(historicalDay);
+  const hasTrace = traces.some(Boolean);
 
   // Format hour for x-axis
   const formatAxisLabel = (dateStr: string) => {
@@ -206,12 +189,10 @@ export default function HourlyPrecipChart({
         
         params.forEach((p: any) => {
           const color = p.color?.colorStops ? p.color.colorStops[0].color : p.color;
-          const trace = historical && (p.seriesName === 'Precipitation'
-            ? historical.traces[p.dataIndex]
-            : p.value === 0 && historical.traces.slice(0, p.dataIndex + 1).some(Boolean));
-          const value = historical
-            ? trace ? 'Trace' : p.value == null ? 'No report' : `${Number(p.value).toFixed(2)}"`
-            : typeof p.value === 'number' ? `${p.value.toFixed(3)}"` : `${p.value}"`;
+          const trace = (p.seriesName === 'Precipitation'
+            ? traces[p.dataIndex]
+            : p.value === 0 && traces.slice(0, p.dataIndex + 1).some(Boolean));
+          const value = trace ? 'Trace' : p.value == null ? 'No report' : `${Number(p.value).toFixed(2)}"`;
           html += `
             <div style="display:flex;align-items:center;gap:6px;margin:3px 0">
               <span style="display:inline-block;width:10px;height:10px;background:${color};border-radius:2px"></span>
@@ -281,7 +262,7 @@ export default function HourlyPrecipChart({
           }
         },
         axisLabel: {
-          formatter: (value: number) => value === 0 ? '0' : `${value.toFixed(2)}"`,
+          formatter: (value: number) => `${value.toFixed(2)}"`,
           fontSize: isMobile ? 9 : 11,
           color: darkMode ? '#64748b' : '#94a3b8'
         }
@@ -309,7 +290,7 @@ export default function HourlyPrecipChart({
           show: false
         },
         axisLabel: {
-          formatter: (value: number) => value === 0 ? '0' : `${value.toFixed(2)}"`,
+          formatter: (value: number) => `${value.toFixed(2)}"`,
           fontSize: isMobile ? 9 : 11,
           color: cumulativeColor
         }
@@ -322,14 +303,14 @@ export default function HourlyPrecipChart({
         name: 'Precipitation',
         type: 'bar',
         data: precipValues,
-        markPoint: historical ? {
+        markPoint: {
           symbolSize: 0,
-          data: historical.traces.flatMap((trace, index) => trace ? [{
+          data: traces.flatMap((trace, index) => trace ? [{
             name: 'Trace',
             coord: [index, 0],
-            label: { show: !historical.traces.slice(Math.max(0, index - 3), index).some(Boolean), formatter: 'Trace', position: 'top', color: darkMode ? '#e2e8f0' : '#1e293b', fontSize: 10 },
+            label: { show: !traces.slice(Math.max(0, index - 3), index).some(Boolean), formatter: 'Trace', position: 'top', color: darkMode ? '#e2e8f0' : '#1e293b', fontSize: 10 },
           }] : []),
-        } : undefined,
+        },
         barWidth: '60%',
         itemStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
@@ -367,14 +348,14 @@ export default function HourlyPrecipChart({
           ])
         },
         markPoint: {
-        data: historical && cumulativeValues[cumulativeValues.length - 1] == null ? [] : [
+        data: cumulativeValues[cumulativeValues.length - 1] == null ? [] : [
             {
             name: 'Total',  // ADD THIS LINE
             coord: [cumulativeValues.length - 1, cumulativeValues[cumulativeValues.length - 1]!],
             value: cumulativeValues[cumulativeValues.length - 1]!,
             label: {
                 show: true,
-                formatter: (params: any) => historical && params.value === 0 && hasTrace ? 'Trace' : `${params.value.toFixed(2)}"`,
+                formatter: (params: any) => params.value === 0 && hasTrace ? 'Trace' : `${params.value.toFixed(2)}"`,
                 position: 'top' as const,
                 offset: [0, -3],
                 fontSize: isMobile ? 11 : 13,
@@ -405,7 +386,7 @@ export default function HourlyPrecipChart({
         <div className="precip-total">
           <Droplets size={20} className="precip-icon" />
           <span className="precip-total-value">
-            {reported ? reported.text : historical ? historicalTotal == null ? '--' : traceOnly ? 'Trace' : `${historicalTotal.toFixed(2)}"` : `${displayTotal.toFixed(2)}"`}
+            {reported ? reported.text : total == null ? '--' : total === 0 && hasTrace ? 'Trace' : total.toFixed(2) + '"'}
           </span>
           <span className="precip-total-label">{reported?.note || 'total'}</span>
         </div>

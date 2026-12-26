@@ -1,3 +1,5 @@
+import { useSnowEvidence } from '../api/useSnowEvidence';
+import { dailySnowPlots } from '../utils/snowfall';
 import { useState, useEffect } from 'react';
 import ReactECharts from '../utils/ReactECharts';
 import * as echarts from '../utils/echarts';
@@ -183,6 +185,8 @@ export default function EnhancedWeatherChart({
     onDateRangeChange(range); // Trigger parent update
   };
 
+  const evidence = useSnowEvidence(stationId, stationId, showSnow ? startDate : undefined, endDate);
+  const plots = showSnow ? dailySnowPlots(data ?? [], evidence) : [];
   if (!data || data.length === 0) {
     return (
       <div style={{ padding: '40px', textAlign: 'center', color: '#666' }}>
@@ -225,7 +229,7 @@ export default function EnhancedWeatherChart({
   const maxTemps = data.map(d => d.tmax_f);
   const minTemps = data.map(d => d.tmin_f);
   // const precip = data.map(d => d.prcp_in || 0);
-  const precip = data.map(d => showSnow ? (d.snow_in || 0) : (d.prcp_in || 0));  // Toggle between precip and snow
+  const precip = showSnow ? plots.map(p => p.amount ?? 0) : data.map(d => d.prcp_in || 0);  // Toggle between precip and snow
 
 
   // ADD THESE LINES - Calculate average temperatures
@@ -472,6 +476,8 @@ const legendSettings = isMobile ? {
           if (param.seriesName.includes('Temp')) {
             unit = '°F';
             displayValue = value !== 'N/A' ? Math.round(value) : value;
+          } else if (param.seriesName === 'Snow') {
+            displayValue = plots[dateIdx].labelText;
           } else if (param.seriesName === 'Precipitation' || param.seriesName === 'Precip') {
             unit = '"';
             displayValue = value !== 'N/A' ? value.toFixed(2) : value;
@@ -869,7 +875,8 @@ markPoint: {
       {
         name: showSnow ? 'Snow' : 'Precip',  // Dynamic name
         type: 'bar',
-        data: precip,
+        data: showSnow ? plots : precip,
+        barMinHeight: showSnow ? 6 : 0,
         itemStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, 
             showSnow ? [

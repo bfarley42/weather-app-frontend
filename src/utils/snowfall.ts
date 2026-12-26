@@ -59,13 +59,13 @@ export interface SnowfallResponse {
 export const RANGE_MIN_SPREAD = 0.3;
 
 export function hasSnowfall(day: SnowfallDay | null | undefined): day is SnowfallDay {
-  return !!day && (day.trace || (day.snowfall_in ?? 0) >= 0.1);
+  return !!day && (day.trace || (day.snowfall_in ?? 0) > 0);
 }
 
 /** Past-day view: show the tile for snowfall, a trace, or snow on the ground. */
 export function hasSnowToShow(day: SnowfallDay | null | undefined): day is SnowfallDay {
   if (!day) return false;
-  return day.trace || (day.snowfall_in ?? 0) >= 0.1 || (day.snow_depth_in ?? 0) >= 1;
+  return day.trace || (day.snowfall_in ?? 0) > 0 || (day.snow_depth_in ?? 0) > 0;
 }
 
 export function inches(value: number | null | undefined, digits = 1): string {
@@ -73,8 +73,9 @@ export function inches(value: number | null | undefined, digits = 1): string {
 }
 
 export function snowAmount(day: SnowfallDay): string {
+  if (day.trace) return 'Trace';
   if (day.snowfall_in == null) return '--';
-  if (day.snowfall_in < 0.1) return day.trace ? 'Trace' : '0.0"';
+  if (day.snowfall_in > 0 && day.snowfall_in < 0.1) return inches(day.snowfall_in, 2);
   return inches(day.snowfall_in);
 }
 
@@ -104,8 +105,8 @@ export function sourceLabel(day: SnowfallDay): string {
 /** Morning snow depth. The tile passes hideZero (0" next to new snowfall reads as an error). */
 export function depthLabel(day: SnowfallDay, hideZero = false): string | null {
   if (day.snow_depth_in == null) return null;
-  if (day.snow_depth_in < 0.5) return hideZero ? null : 'No snow on the ground this morning';
-  return `${inches(day.snow_depth_in, 0)} on the ground this morning`;
+  if (day.snow_depth_in <= 0) return hideZero ? null : 'No snow on the ground this morning';
+  return `${inches(day.snow_depth_in, day.snow_depth_in < 1 ? 1 : 0)} on the ground this morning`;
 }
 
 export const STATUS_LABEL: Record<string, string> = {
@@ -188,13 +189,54 @@ export function snowBars(days: SnowfallDay[], end: string, count = 14): SnowBar[
   return Array.from({ length: count }, (_, i) => {
     const date = addDays(end, i - count + 1);
     const day = byDate.get(date);
-    return { date, inches: day ? day.snowfall_in : 0, trace: !!day?.trace && (day.snowfall_in ?? 0) < 0.1 };
+    return { date, inches: day?.trace ? 0 : day ? day.snowfall_in : 0, trace: !!day?.trace };
   });
 }
 
 /** Season-to-date snowfall through `end` from the days with a value; null when there are none. */
 export function seasonTotal(days: SnowfallDay[], start: string, end: string): number | null {
-  const known = days.filter(d => d.date >= start && d.date <= end && d.snowfall_in != null);
+  const known = days.filter(d => d.date >= start && d.date <= end && (d.trace || d.snowfall_in != null));
   if (!known.length) return null;
-  return Math.round(known.reduce((sum, d) => sum + (d.snowfall_in ?? 0), 0) * 10) / 10;
+  return Math.round(known.reduce((sum, d) => sum + (d.trace ? 0 : d.snowfall_in ?? 0), 0) * 10) / 10;
+}
+export const snowSeen = 'Snow seen, amount not measured';
+export const flurriesSeen = 'Flurries seen, amount not measured';
+
+export function snowPlot(bar: SnowBar, seen: boolean, flurries = false) {
+  const amount = bar.trace ? 0 : bar.inches;
+  const unmeasured = seen && !bar.trace && !amount;
+  const label = bar.trace ? 'Trace' : unmeasured ? (flurries ? flurriesSeen : snowSeen)
+    : amount == null ? 'No data' : inches(amount, amount > 0 && amount < 0.1 ? 2 : 1);
+  // A null value keeps ECharts' barMinHeight from drawing dry days.
+  const value = bar.trace || unmeasured ? 0.01 : amount || null;
+  const itemStyle = bar.trace ? { color: '#bce9ff', borderColor: '#67bde6', borderWidth: 1 }
+    : unmeasured ? { color: 'transparent', borderColor: '#359acb', borderWidth: 1.5 } : undefined;
+  return { value, itemStyle, labelText: label, unmeasured };
+}
+
+export function snowTotalText(days: SnowfallDay[], start: string, end: string) {
+  const total = seasonTotal(days, start, end);
+  if (total === 0 && days.some(d => d.trace && d.date >= start && d.date <= end)) return 'Trace';
+  return inches(total);
+}
+
+/** Daily chart rows may encode a reported trace as zero. Preserve positive daily measurements. */
+export function dailySnowPlots(rows: { obs_date: string; snow_in: number | null }[],
+  evidence?: { snowfall?: SnowfallResponse; seen: Set<string> }) {
+  const stored = new Map(evidence?.snowfall?.days.map(d => [d.date, d]));
+  return rows.map(row => {
+    const date = row.obs_date;
+    const day = stored.get(date);
+    const trace = !!day?.trace && !(row.snow_in && row.snow_in >= 0.1);
+    const amount = trace ? 0 : row.snow_in || day?.snowfall_in || row.snow_in;
+    const plot = snowPlot({ date, inches: amount, trace }, !!evidence?.seen.has(date));
+    const estimated = !row.snow_in && amount && day?.source !== 'station';
+    return { ...plot, trace, amount, labelText: plot.labelText + (estimated ? ' estimated' : '') };
+  });
+}
+
+export function cumulativeSnowText(total: number, bars: { trace: boolean; unmeasured: boolean }[]) {
+  if (total === 0 && bars.some(b => b.trace)) return 'Trace';
+  if (total === 0 && bars.some(b => b.unmeasured)) return 'Amount not measured';
+  return inches(total, 2);
 }

@@ -21,3 +21,8 @@ export function historicalPrecipitation(data: HourlyPrecipitation[]) {
   });
   return { traces, values, total, cumulative, observedCount: observed.length };
 }
+
+export function precipLabel(value: number | null | undefined, trace = false) {
+  if (value == null) return '--';
+  return isTracePrecipitation(value) || (trace && value < 0.01) ? 'Trace' : value.toFixed(2) + '"';
+}
