@@ -1,3 +1,4 @@
+import { dailyRainPlots } from '../utils/historicalPrecipitation';
 import { useSnowEvidence } from '../api/useSnowEvidence';
 import { dailySnowPlots } from '../utils/snowfall';
 import { useState, useEffect } from 'react';
@@ -185,8 +186,8 @@ export default function EnhancedWeatherChart({
     onDateRangeChange(range); // Trigger parent update
   };
 
-  const evidence = useSnowEvidence(stationId, stationId, showSnow ? startDate : undefined, endDate);
-  const plots = showSnow ? dailySnowPlots(data ?? [], evidence) : [];
+  const evidence = useSnowEvidence(stationId, stationId, startDate, endDate, false, !showSnow);
+  const plots = showSnow ? dailySnowPlots(data ?? [], evidence) : dailyRainPlots(data ?? [], evidence?.precipTraces);
   if (!data || data.length === 0) {
     return (
       <div style={{ padding: '40px', textAlign: 'center', color: '#666' }}>
@@ -228,8 +229,7 @@ export default function EnhancedWeatherChart({
   
   const maxTemps = data.map(d => d.tmax_f);
   const minTemps = data.map(d => d.tmin_f);
-  // const precip = data.map(d => d.prcp_in || 0);
-  const precip = showSnow ? plots.map(p => p.amount ?? 0) : data.map(d => d.prcp_in || 0);  // Toggle between precip and snow
+  const precip = plots.map(p => p.amount ?? 0);
 
 
   // ADD THESE LINES - Calculate average temperatures
@@ -476,11 +476,8 @@ const legendSettings = isMobile ? {
           if (param.seriesName.includes('Temp')) {
             unit = '°F';
             displayValue = value !== 'N/A' ? Math.round(value) : value;
-          } else if (param.seriesName === 'Snow') {
+          } else if (param.seriesType === 'bar' && plots[dateIdx]) {
             displayValue = plots[dateIdx].labelText;
-          } else if (param.seriesName === 'Precipitation' || param.seriesName === 'Precip') {
-            unit = '"';
-            displayValue = value !== 'N/A' ? value.toFixed(2) : value;
           }
           
           html += `
@@ -875,8 +872,8 @@ markPoint: {
       {
         name: showSnow ? 'Snow' : 'Precip',  // Dynamic name
         type: 'bar',
-        data: showSnow ? plots : precip,
-        barMinHeight: showSnow ? 6 : 0,
+        data: plots,
+        barMinHeight: 4,
         itemStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, 
             showSnow ? [

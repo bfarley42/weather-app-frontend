@@ -11,8 +11,8 @@ interface Evidence {
   precipTraces: Set<string>;
 }
 
-export function useSnowEvidence(station: string, hourlyStation: string, start?: string, end?: string, live = false) {
-  const key = [station, hourlyStation, start, end].join('|');
+export function useSnowEvidence(station: string, hourlyStation: string, start?: string, end?: string, live = false, rainHistory = false) {
+  const key = [station, hourlyStation, start, end, rainHistory, live].join('|');
   const [result, setResult] = useState<Evidence>();
   useEffect(() => {
     if (!station || !start || !end || start > end) return;
@@ -24,18 +24,18 @@ export function useSnowEvidence(station: string, hourlyStation: string, start?: 
       for (let from = start; from <= end && !signal.aborted; from = addDays(from, 31)) {
         const last = addDays(from, 30);
         const to = last < end ? last : end;
-        // Only Today needs hourly data for precipitation traces on its seven-day tile.
+        // Daily ACIS rows can encode traces as zero. Check station hours for history.
         const week = addDays(end, -6);
-        const query = new URLSearchParams({station: hourlyStation, start: from < week ? week : from, end: to});
+        const query = new URLSearchParams({station: hourlyStation, start: live && from < week ? week : from, end: to});
         const [snow, hours] = await Promise.allSettled([
-          fetchSnowfall(station, from, to).catch(error => {
+          rainHistory ? undefined : fetchSnowfall(station, from, to).catch(error => {
             if (signal.aborted) throw error;
             return fetchSnowfall(station, from, to);
           }),
-          live ? fetch(API_URL + '/api/weather/hourly?' + query, { signal }).then(async r => r.ok ? await r.json() as Hour[] : []) : [],
+          live || rainHistory ? fetch(API_URL + '/api/weather/hourly?' + query, { signal }).then(async r => r.ok ? await r.json() as Hour[] : []) : [],
         ]);
         if (signal.aborted) return;
-        if (snow.status === 'fulfilled' && snow.value.station_id === station) {
+        if (snow.status === 'fulfilled' && snow.value?.station_id === station) {
           data.snowfall = { ...snow.value, days: [...(data.snowfall?.days ?? []), ...snow.value.days] };
         }
         if (hours.status === 'fulfilled' && Array.isArray(hours.value)) for (const h of hours.value) {
@@ -49,6 +49,6 @@ export function useSnowEvidence(station: string, hourlyStation: string, start?: 
     void load();
     const timer = live ? setInterval(load, 10 * 60 * 1000) : undefined;
     return () => { controller.abort(); clearInterval(timer); };
-  }, [key, station, hourlyStation, start, end, live]);
+  }, [key, station, hourlyStation, start, end, live, rainHistory]);
   return result?.key === key ? result : undefined;
 }

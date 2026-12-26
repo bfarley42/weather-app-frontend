@@ -4,7 +4,7 @@ import { ExternalLink, Snowflake } from 'lucide-react';
 import * as echarts from '../utils/echarts';
 import { fetchSnowfall } from '../api/snowfall';
 import {
-  confidenceLabel, inches, missingSnow, traceLegend, NETWORK_LABEL, reportLine, seasonStart, snowPlot, snowTotalText, snowAmount, snowBars, snowRange, sourceLabel,
+  confidenceLabel, inches, missingSnow, NETWORK_LABEL, reportLine, seasonStart, snowPlot, snowTotalText, snowAmount, snowBars, snowRange, sourceLabel,
   STATUS_LABEL, type SnowCredit, type SnowfallDay,
 } from '../utils/snowfall';
 import { estimateAmount, estimateSource, type SnowSoFar } from '../utils/snowSoFar';
@@ -82,7 +82,6 @@ export default function SnowfallModal({ source, stationId, day, date, recentDays
     return { ...plotted, ...plot, labelText: estimated?.total_in ? estimateAmount(estimated.total_in) + ' estimated'
       : b.inches && source && source !== 'station' ? plot.labelText + ' estimated' : plot.labelText };
   }), [recentDays, seasonDays, day, date, estimate, soFar, today, headlineDate]);
-  const legend = traceLegend(bars);
   const missing = missingSnow(today && headlineDate === date);
   const total = seasonDays ? snowTotalText(seasonDays, start, date, today) : missingSnow(today);
   const range = day ? snowRange(day) : null;
@@ -132,7 +131,7 @@ export default function SnowfallModal({ source, stationId, day, date, recentDays
       axisLabel: { formatter: (v: number) => (v === 0 ? '0' : `${v}"`), fontSize: isMobile ? 9 : 11, color: darkMode ? '#64748b' : '#94a3b8' },
     },
     series: [{
-      name: 'Snowfall', type: 'bar', barWidth: '60%', barMinHeight: 6,
+      name: 'Snowfall', type: 'bar', barWidth: '60%', barMinHeight: 4,
       data: bars.map((b, i) => ({
         value: b.value,
         itemStyle: b.itemStyle ?? (b.value && i === bars.length - 1 ? { borderColor: darkMode ? '#e0f2fe' : '#0369a1', borderWidth: 1.5 } : undefined),
@@ -214,7 +213,6 @@ export default function SnowfallModal({ source, stationId, day, date, recentDays
               : <div className="precip-modal-loading"><div className="loading-spinner" /></div>}
           </div>
 
-          {legend && <div className="snowfall-key"><span className="trace" />{legend}</div>}
           <div className="snowfall-modal-stats">
             <div className={`snowfall-modal-stat ${darkMode ? 'dark' : ''}`}>
               <span className="snowfall-modal-stat-value">{total}</span>

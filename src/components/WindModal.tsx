@@ -1,3 +1,4 @@
+import { freshGrid } from '../utils/todayForecast';
 import type { TodayScope } from '../utils/todayForecast';
 import TodayPlot from './TodayPlot';
 // src/components/WindModal.tsx
@@ -124,6 +125,7 @@ export default function WindModal({
 
   if (!isOpen) return null;
 
+  const issued = forecast ?? (todayScope ? freshGrid(todayScope) : null);
   const filteredData = rowsForStationDate(hourlyData, filterDate ?? todayScope?.date ?? stationDate);
 
   // Calculate summary stats
@@ -228,9 +230,9 @@ export default function WindModal({
               <div className="wind-modal-header">
                 <h2 className="wind-modal-title">{stationName}</h2>
                 <div className="wind-modal-subtitle">
-                  {filterDate ? `${formatDayLabel(filterDate)} · Wind` : "Today's Wind"}
+                  {todayScope ? formatDayLabel(todayScope.date) + ' · Wind' : filterDate ? `${formatDayLabel(filterDate)} · Wind` : "Today's Wind"}
                 </div>
-                {forecast && <ForecastIssued issuedAt={forecast.issuedAt} timezone={forecast.timezone} />}
+                {issued && <ForecastIssued issuedAt={issued.issuedAt} timezone={issued.timezone} />}
               </div>
 
               {/* Summary Cards */}

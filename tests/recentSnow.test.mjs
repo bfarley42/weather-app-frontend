@@ -1,7 +1,8 @@
+import { dailyRainPlots } from '../src/utils/historicalPrecipitation.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { recentSnowCard, todaySnowCard } from '../src/utils/snowSoFar.ts';
-import { cumulativeSnowText, dailySnowPlots, traceLegend, snowBars, snowPlot, seasonTotal, snowTotalText } from '../src/utils/snowfall.ts';
+import { cumulativeSnowText, dailySnowPlots, snowBars, snowPlot, seasonTotal, snowTotalText } from '../src/utils/snowfall.ts';
 import { precipLabel } from '../src/utils/historicalPrecipitation.ts';
 import { sunshineHeadline } from '../src/utils/sunshineDisplay.ts';
 import { daylightText } from '../src/utils/daylight.ts';
@@ -41,10 +42,11 @@ test('Today and historical cards use the same inclusive 14 station dates', () =>
   }
 });
 
-test('trace key only appears for a visible trace', () => {
-  assert.equal(traceLegend(snowBars([measured],end)),null);
-  assert.equal(traceLegend(snowBars([trace],end)),'Trace (too little to measure)');
-  assert.equal(traceLegend(snowBars([trace],end,13)),null);
+test('history separates dry, trace, measured and missing rain without adding artificial amounts', () => {
+  const bars = dailyRainPlots([0, .0001, .04, null, 0].map((prcp_in,i) => ({obs_date:String(i),prcp_in})), new Set(['0','2']));
+  assert.deepEqual(bars.map(b => b.value), [0,0,.04,null,null]);
+  assert.deepEqual(bars.map(b => b.labelText), ['Trace','Trace','0.04"','No report','0.00"']);
+  assert.equal(bars.reduce((sum,b) => sum + b.amount,0),.04);
 });
 
 test('trace-only periods, mixed periods and zero bars keep drawing values out of totals', () => {
@@ -54,12 +56,12 @@ test('trace-only periods, mixed periods and zero bars keep drawing values out of
   assert.equal(snowTotalText([...days,measured], first, end), '2.1"');
   const bars = snowBars(days,end);
   const light = snowPlot(bars[0]);
-  assert.equal(light.value,.01);
+  assert.equal(light.value,0);
   assert.equal(light.labelText,'Trace');
   assert.notEqual(light.itemStyle.color,'transparent');
   assert.equal(snowPlot(bars[2],false).value,null);
   const [p] = dailySnowPlots([{obs_date:first,snow_in:0}], {snowfall:{days}});
-  assert.equal(p.value,.01);
+  assert.equal(p.value,0);
   assert.equal(p.amount,0);
   assert.equal(cumulativeSnowText(0,[p]),'Trace');
   assert.equal(cumulativeSnowText(0,[{trace:false,amount:null}]),'No report');

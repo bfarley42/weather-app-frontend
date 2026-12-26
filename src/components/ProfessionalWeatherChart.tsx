@@ -1,3 +1,4 @@
+import { dailyRainPlots } from '../utils/historicalPrecipitation';
 // src/components/ProfessionalWeatherChart.tsx
 import ReactECharts from '../utils/ReactECharts';
 import * as echarts from '../utils/echarts';
@@ -30,7 +31,7 @@ export default function ProfessionalWeatherChart({
   const dates = data.map(d => d.obs_date);
   const maxTemps = data.map(d => d.tmax_f);
   const minTemps = data.map(d => d.tmin_f);
-  const precip = data.map(d => d.prcp_in || 0);
+  const precip = dailyRainPlots(data);
 
   // Format date labels
   const formatDate = (dateStr: string) => {
@@ -90,8 +91,7 @@ export default function ProfessionalWeatherChart({
             unit = '°F';
             displayValue = value !== 'N/A' ? Math.round(value) : value;
           } else if (param.seriesName === 'Precipitation') {
-            unit = '"';
-            displayValue = value !== 'N/A' ? value.toFixed(2) : value;
+            displayValue = precip[param.dataIndex].labelText;
           }
           
           const color = param.seriesName.includes('High') ? '#ff6b6b' : 
@@ -379,6 +379,7 @@ export default function ProfessionalWeatherChart({
         name: 'Precipitation',
         type: 'bar',
         data: precip,
+        barMinHeight: 4,
         itemStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
             {

@@ -208,14 +208,11 @@ export function snowPlot(bar: SnowBar, today = false) {
   const labelText = bar.trace ? 'Trace' : amount == null ? missingSnow(today)
     : inches(amount, amount > 0 && amount < 0.1 ? 2 : 1);
   // Only the plotted trace has height. Null prevents ECharts from drawing zero bars.
-  const value = bar.trace ? 0.01 : amount || null;
-  const itemStyle = bar.trace ? { color: '#bce9ff', borderColor: '#67bde6', borderWidth: 1 } : undefined;
+  const value = bar.trace ? 0 : amount || null;
+  const itemStyle = bar.trace ? { color: '#60a5fa' } : undefined;
   return { value, itemStyle, labelText };
 }
 
-export function traceLegend(bars: { trace: boolean }[]) {
-  return bars.some(b => b.trace) ? 'Trace (too little to measure)' : null;
-}
 
 export function snowTotalText(days: SnowfallDay[], start: string, end: string, today = false) {
   const total = seasonTotal(days, start, end);

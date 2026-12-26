@@ -1,3 +1,4 @@
+import { forecastDay, periodLabel, forecastInches } from '../src/utils/forecastRows.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { HOUR, todayPlot, hourFormatter, tempMarks } from '../src/utils/todayForecast.ts';
@@ -56,11 +57,12 @@ test('wind and gusts never enter observation arrays or invent missing gusts', ()
   assert.deepEqual(p.future.slice(0, 2).map(p => p.row.max_gust_mph), [null, 22]);
 });
 
-test('native precipitation periods retain full amounts, excluding underway and overnight periods from the subtotal', () => {
+test('native precipitation periods exclude underway amounts and split only at midnight', () => {
   const p = todayPlot(scope(12.5), [report(12)], 'precip_in');
-  assert.deepEqual(p.blocks.map(b => b.amount), [.21, .24]);
+  assert.deepEqual(p.blocks.map(b => b.amount), [.21, .24 * (2 / 6)]);
   assert.equal(p.blocks[0].to - p.blocks[0].from, 6 * HOUR);
-  assert.equal(p.expected, .21);
+  assert.equal(p.expected, .29);
+  assert.equal(p.blocks[1].original, .24);
   assert.equal(p.measured[0].row.precip_in, .02);
   assert.equal(p.future[0].row.pop_pct, 52);
   assert.equal(todayPlot(scope(12.5, { amounts_shown: false }), [], 'precip_in').expected, null);
@@ -98,4 +100,28 @@ test('station midnights span 23 or 25 hours on DST transition dates', () => {
     const p = todayPlot({ date, timezone: 'America/Detroit', now: Date.parse(date + 'T13:00Z'), detail: null }, [], 'tmpf');
     assert.equal(p.end - p.start, hours * HOUR);
   }
+});
+
+test('both station days conserve the overnight amount and label the native duration', () => {
+  const blocks = [block(22, 28, .01)];
+  const first = forecastDay(blocks, date, timezone);
+  const second = forecastDay(blocks, iso(24).slice(0,10), timezone);
+  assert.equal(first.total, .01 * (2 / 6));
+  assert.equal(forecastInches(first.total), '<0.01"');
+  assert.ok(Math.abs(first.total + second.total - .01) < 1e-12);
+  assert.equal(second.items[0].amount_in, .01);
+  assert.equal(periodLabel(blocks), '6-hour periods');
+  assert.equal(periodLabel([block(0,3,0),block(3,6,.1)]), '3-hour periods');
+  assert.equal(periodLabel([...blocks,block(0,3,0)]), 'forecast periods');
+});
+
+test('station midnight boundaries exclude neighboring dry periods and preserve hourly chances', () => {
+  const blocks = [block(-3,0,0), block(21,24,.04), block(24,27,0)];
+  const day = forecastDay(blocks, date, timezone);
+  assert.equal(day.items.length, 1);
+  assert.equal(day.total, .04);
+  assert.equal(day.items[0].partial, false);
+  const p = todayPlot(scope(20, { hours: hours.map(h => ({ ...h, pop_pct: 13.5 })), qpf_blocks: blocks }), [], 'precip_in');
+  assert.equal(p.future[0].row.pop_pct, 13.5);
+  assert.equal(p.expected, .04);
 });

@@ -1,11 +1,11 @@
-// Forecast-day precipitation or snowfall: NWS amounts in their native (6-hour) periods as wide
+// Forecast-day precipitation or snowfall: NWS amounts in their native periods as wide
 // bars, the hourly chance of precipitation as a line. Same shell as the precipitation modal.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Droplets, Snowflake } from 'lucide-react';
 import * as echarts from '../utils/echarts';
 import { formatDayLabel } from '../utils/dayTiles';
-import { blockHours, blocksForDay, type ForecastDetail } from '../utils/forecastRows';
+import { blockHours, forecastDay, forecastInches as inches, periodLabel, type ForecastDetail } from '../utils/forecastRows';
 import { formatStationClock } from '../utils/metarTime';
 import ForecastIssued from './ForecastIssued';
 import './HourlyPrecipModal.css';
@@ -13,9 +13,8 @@ import './Snowfall.css';
 
 const hourLabel = (tsLocal: string) => {
   const h = Number(tsLocal.slice(11, 13));
-  return h === 0 ? '12a' : h === 12 ? '12p' : h < 12 ? `${h}a` : `${h - 12}p`;
+  return (h % 12 || 12) + (h < 12 ? ' AM' : ' PM');
 };
-const inches = (v: number, digits = 2) => `${v.toFixed(digits)}"`;
 
 export default function ForecastAmountsModal({ kind, detail, stationName, source, darkMode = false, onClose }: {
   kind: 'precip' | 'snow';
@@ -39,25 +38,26 @@ export default function ForecastAmountsModal({ kind, detail, stationName, source
   const snow = kind === 'snow';
   const rows = detail.rows;
   const blocks = snow ? detail.snowBlocks : detail.qpfBlocks;
-  const perHour = useMemo(() => blockHours(rows, blocks), [rows, blocks]);
-  const dayStart = rows[0]?.ts_utc, dayEnd = rows.length ? new Date(Date.parse(rows[rows.length - 1].ts_utc) + 3600000).toISOString() : undefined;
-  const day = dayStart && dayEnd ? blocksForDay(blocks, dayStart, dayEnd) : { items: [], total: 0 };
-  const amounts = detail.amountsShown !== false && blocks.length > 0;
+  const day = useMemo(() => forecastDay(blocks, detail.date, detail.timezone), [blocks, detail.date, detail.timezone]);
+  const perHour = useMemo(() => blockHours(rows, day.items.map(b => ({ ...b, amount_in: b.share }))), [rows, day]);
+  const amounts = detail.amountsShown !== false && day.items.length > 0;
+  const periods = periodLabel(blocks);
   const pops = rows.map(r => r.pop_pct);
   const maxPop = Math.max(-1, ...pops.map(p => p ?? -1));
   const maxPopRow = maxPop >= 0 ? rows[pops.indexOf(maxPop)] : null;
-  const wettest = day.items.reduce<typeof day.items[number] | null>((best, b) => (!best || b.amount_in > best.amount_in ? b : best), null);
+  const wettest = day.items.reduce<typeof day.items[number] | null>((best, b) => (!best || b.share > best.share ? b : best), null);
   const clock = (iso: string) => formatStationClock(Date.parse(iso), detail.timezone);
 
   const barTop = snow ? (darkMode ? 'rgba(186, 230, 253, 0.95)' : '#38bdf8') : (darkMode ? 'rgba(96, 165, 250, 0.95)' : '#3b82f6');
   const barBottom = snow ? (darkMode ? 'rgba(56, 189, 248, 0.5)' : 'rgba(14, 165, 233, 0.4)') : (darkMode ? 'rgba(37, 99, 235, 0.5)' : 'rgba(59, 130, 246, 0.35)');
   const lineColor = darkMode ? '#a5b4fc' : '#6366f1';
-  const maxAmount = Math.max(0, ...blocks.map(b => b.amount_in));
+  const maxAmount = Math.max(0, ...day.items.map(b => b.share));
   const option = useMemo<echarts.EChartsOption>(() => ({
     backgroundColor: 'transparent',
     grid: { top: 36, right: 40, bottom: 30, left: 44 },
     legend: { top: 0, textStyle: { color: darkMode ? '#cbd5e1' : '#475569', fontSize: 11 }, itemWidth: 14, itemHeight: 8 },
     tooltip: {
+      confine: true,
       trigger: 'axis',
       backgroundColor: darkMode ? 'rgba(30, 41, 59, 0.95)' : 'rgba(255, 255, 255, 0.98)',
       borderColor: darkMode ? '#475569' : '#e2e8f0',
@@ -68,8 +68,8 @@ export default function ForecastAmountsModal({ kind, detail, stationName, source
         const row = rows[p.dataIndex], block = perHour[p.dataIndex];
         const period = block.start && block.end ? `${clock(block.start)} – ${clock(block.end)}` : null;
         return `<div style="font-weight:600;margin-bottom:4px">${formatStationClock(Date.parse(row.ts_utc), detail.timezone)}</div>`
-          + `<div>Chance: ${row.pop_pct != null ? `${Math.round(row.pop_pct)}%` : '--'}</div>`
-          + (amounts && period ? `<div>${snow ? 'Snow' : 'Precip'} ${period}: ${inches(block.amount ?? 0, snow ? 1 : 2)}</div>` : '');
+          + `<div>Chance: ${row.pop_pct != null ? `${row.pop_pct}%` : '--'}</div>`
+          + (amounts && period ? `<div>${snow ? 'Snow' : 'Precip'} ${period}: ${inches(day.items.find(b => b.start === block.start)!.amount_in, snow ? 1 : 2)} expected</div>` : '');
       },
     },
     xAxis: {
@@ -88,7 +88,7 @@ export default function ForecastAmountsModal({ kind, detail, stationName, source
     ],
     series: [
       ...(amounts ? [{
-        name: snow ? 'Snow (6-hour periods)' : 'Precip (6-hour periods)', type: 'bar' as const, barCategoryGap: '0%', yAxisIndex: 0,
+        name: (snow ? 'Snow' : 'Precip') + ' (' + periods + ')', type: 'bar' as const, barCategoryGap: '0%', yAxisIndex: 0,
         data: perHour.map(h => h.amount ?? 0),
         itemStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: barTop }, { offset: 1, color: barBottom }]), opacity: 0.85 },
         label: { show: true, position: 'top' as const, fontSize: 11, color: darkMode ? '#e2e8f0' : '#1e293b',
@@ -102,7 +102,7 @@ export default function ForecastAmountsModal({ kind, detail, stationName, source
     ],
     animationDuration: 500,
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [rows, perHour, amounts, snow, darkMode, isMobile, maxAmount, barTop, barBottom, lineColor, detail.timezone]);
+  }), [rows, day, periods, perHour, amounts, snow, darkMode, isMobile, maxAmount, barTop, barBottom, lineColor, detail.timezone]);
 
   // ECharts directly, as in the snowfall modal (no dispose warning when closed quickly).
   const chartEl = useRef<HTMLDivElement>(null);
@@ -137,7 +137,7 @@ export default function ForecastAmountsModal({ kind, detail, stationName, source
               <span className="precip-total-label">{amounts ? 'expected' : 'highest chance'}</span>
             </div>
           </div>
-          <div className={`snowfall-chart-card ${darkMode ? 'dark' : ''}`}>
+          <div className={`snowfall-chart-card ${darkMode ? 'dark' : ''}`} style={{ height: 'auto' }}>
             <div ref={chartEl} style={{ height: isMobile ? 220 : 260, width: '100%' }} />
           </div>
           <div className="snowfall-modal-stats">
@@ -146,15 +146,11 @@ export default function ForecastAmountsModal({ kind, detail, stationName, source
               <span className="snowfall-modal-stat-label">Highest chance{maxPopRow ? ` (${clock(maxPopRow.ts_utc)})` : ''}</span>
             </div>
             <div className={`snowfall-modal-stat ${darkMode ? 'dark' : ''}`}>
-              <span className="snowfall-modal-stat-value">{amounts && wettest && wettest.amount_in > 0 ? inches(wettest.amount_in, snow ? 1 : 2) : '--'}</span>
-              <span className="snowfall-modal-stat-label">{amounts && wettest && wettest.amount_in > 0 ? `Most in one period (${clock(wettest.start)} – ${clock(wettest.end)})` : 'Most in one period'}</span>
+              <span className="snowfall-modal-stat-value">{amounts && wettest && wettest.share > 0 ? inches(wettest.share, snow ? 1 : 2) : '--'}</span>
+              <span className="snowfall-modal-stat-label">{amounts && wettest && wettest.share > 0 ? `Most in one period (${clock(wettest.start)} – ${clock(wettest.end)})` : 'Most in one period'}</span>
             </div>
           </div>
-          <p className="snowfall-modal-note">
-            {amounts
-              ? 'NWS forecasts amounts for 6-hour periods; a period that crosses midnight counts toward each day by its hours.'
-              : 'Amounts are not forecast this far ahead yet; the chance of precipitation is shown.'}
-          </p>
+          {!amounts && <p className="snowfall-modal-note">Only the chance of precipitation is available.</p>}
         </div>
       </div>
     </div>,

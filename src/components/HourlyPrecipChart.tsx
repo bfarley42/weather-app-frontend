@@ -98,10 +98,10 @@ export default function HourlyPrecipChart({
     }
     
     // Show every 3 hours
-    if (hour % 3 === 0) {
-      const ampm = hour >= 12 ? 'pm' : 'am';
+    if (hour % (isMobile ? 6 : 3) === 0) {
+      const ampm = hour >= 12 ? 'PM' : 'AM';
       const displayHour = hour % 12 || 12;
-      return `{small|${displayHour}${ampm}}`;
+      return `{small|${displayHour} ${ampm}}`;
     }
     
     return '';
@@ -177,6 +177,7 @@ export default function HourlyPrecipChart({
     },
 
     tooltip: {
+      confine: true,
       trigger: 'axis',
       backgroundColor: darkMode ? 'rgba(30, 41, 59, 0.95)' : 'rgba(255, 255, 255, 0.98)',
       borderColor: darkMode ? '#475569' : '#e2e8f0',
@@ -196,7 +197,7 @@ export default function HourlyPrecipChart({
           const trace = (p.seriesName === 'Precipitation'
             ? traces[p.dataIndex]
             : p.value === 0 && traces.slice(0, p.dataIndex + 1).some(Boolean));
-          const value = trace ? 'Trace' : p.value == null ? 'No report' : `${Number(p.value).toFixed(2)}"`;
+          const value = trace ? 'Trace' : p.seriesName === 'Precipitation' && precipValues[p.dataIndex] === 0 ? '0.00"' : p.value == null ? 'No report' : `${Number(p.value).toFixed(2)}"`;
           html += `
             <div style="display:flex;align-items:center;gap:6px;margin:3px 0">
               <span style="display:inline-block;width:10px;height:10px;background:${color};border-radius:2px"></span>
@@ -306,15 +307,8 @@ export default function HourlyPrecipChart({
       {
         name: 'Precipitation',
         type: 'bar',
-        data: precipValues,
-        markPoint: {
-          symbolSize: 0,
-          data: traces.flatMap((trace, index) => trace ? [{
-            name: 'Trace',
-            coord: [index, 0],
-            label: { show: !traces.slice(Math.max(0, index - 3), index).some(Boolean), formatter: 'Trace', position: 'top', color: darkMode ? '#e2e8f0' : '#1e293b', fontSize: 10 },
-          }] : []),
-        },
+        data: precipValues.map((v, i) => traces[i] ? { value: 0, itemStyle: { color: '#60a5fa' } } : v || null),
+        barMinHeight: 4,
         barWidth: '60%',
         itemStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
@@ -359,7 +353,7 @@ export default function HourlyPrecipChart({
             value: cumulativeValues[cumulativeValues.length - 1]!,
             label: {
                 show: true,
-                formatter: (params: any) => params.value === 0 && hasTrace ? 'Trace' : `${params.value.toFixed(2)}"`,
+                formatter: (params: any) => params.value === 0 && hasTrace ? '' : `${params.value.toFixed(2)}"`,
                 position: 'top' as const,
                 offset: [0, -3],
                 fontSize: isMobile ? 11 : 13,
@@ -386,7 +380,7 @@ export default function HourlyPrecipChart({
   return (
     <div className="hourly-precip-chart-container">
       {todayScope ? <TodayPlot scope={todayScope} rows={filteredData} metric="precip_in" dark={darkMode}
-        title={stationName + ' \u00b7 Precipitation'} cumulative={showCumulative} /> : <>
+        title={stationName} cumulative={showCumulative} /> : <>
       {/* Summary Header */}
       <div className={`precip-summary-header ${darkMode ? 'dark' : ''}`}>
         <div className="precip-total">

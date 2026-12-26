@@ -26,3 +26,14 @@ export function precipLabel(value: number | null | undefined, trace = false) {
   if (value == null) return '--';
   return isTracePrecipitation(value) || (trace && value < 0.01) ? 'Trace' : value.toFixed(2) + '"';
 }
+
+// ECharts draws zero at barMinHeight. Null suppresses an ordinary dry bar.
+export function dailyRainPlots(rows: { obs_date: string; prcp_in: number | null }[], traces?: Set<string>) {
+  return rows.map(({ obs_date, prcp_in }) => {
+    const trace = isTracePrecipitation(prcp_in) || (prcp_in === 0 && !!traces?.has(obs_date));
+    const amount = trace ? 0 : prcp_in;
+    return { amount, trace, value: trace ? 0 : amount || null,
+      itemStyle: trace ? { color: '#60a5fa' } : undefined,
+      labelText: trace ? 'Trace' : amount == null ? 'No report' : precipLabel(amount) };
+  });
+}

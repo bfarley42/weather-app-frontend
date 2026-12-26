@@ -999,7 +999,7 @@ markPoint: lastFeelsLike ? {
         />
       </div>}
 
-      {todayDate && <p className="today-period-caption">{formatDayLabel(todayDate)}</p>}
+      {todayDate && !todayScope && <p className="today-period-caption">{formatDayLabel(todayDate)}</p>}
       {todayDate ? <div className={`today-temperature-cards ${darkMode ? 'dark' : ''}`}>
         <button type="button" className="today-temperature-card" aria-pressed={showAvgLine} onClick={() => setShowAvgLine(v => !v)}>
           <span className="today-card-heading"><WiThermometer aria-hidden="true" size={18} />Average Temp</span>

@@ -1,5 +1,5 @@
 import { observationInstant, stationDate, stationInstant } from './todayTemperature.ts';
-import type { ForecastDetail } from './forecastRows';
+import { blocksForDay, type ForecastDetail } from './forecastRows.ts';
 
 export const HOUR = 3600000;
 export interface TodayScope {
@@ -52,14 +52,14 @@ export function todayPlot(scope: TodayScope, rows: Reading[], metric: Metric) {
   const future = (grid?.rows ?? []).map(row => ({ time: Date.parse(row.ts_utc), row }))
     .filter(p => p.time > cutoff && p.time < end && (p.row[field] != null || (wind && p.row.max_gust_mph != null)))
     .sort((a, b) => a.time - b.time);
-  // Never consume the grid's distributed hourly precip_in or prorate a block.
-  // A period crossing midnight retains its full label and is excluded from today's subtotal.
-  const blocks = rain && grid?.amountsShown === true ? grid.qpfBlocks.map(b => ({
-    from: Date.parse(b.start), to: Date.parse(b.end), amount: b.amount_in,
-  })).filter(b => b.from >= now && b.from > (last?.time ?? -Infinity) && b.from < end && b.to > b.from && b.amount >= 0)
-    .sort((a, b) => a.from - b.from) : [];
-  const whole = blocks.filter(b => b.to <= end);
-  const expected = whole.length ? whole.reduce((sum, b) => sum + b.amount, 0) : null;
+  // Only split at local midnight. An underway period cannot be separated from observations.
+  const remaining = rain && grid?.amountsShown ? grid.qpfBlocks.filter(b =>
+    Date.parse(b.start) >= now && Date.parse(b.start) < end && Date.parse(b.start) > (last?.time ?? -Infinity)) : [];
+  const day = blocksForDay(remaining, new Date(start).toISOString(), new Date(end).toISOString());
+  const blocks = day.items.map(b => ({
+    from: Date.parse(b.start), to: Date.parse(b.end), amount: b.share, original: b.amount_in,
+  })).sort((a, b) => a.from - b.from);
+  const expected = blocks.length ? day.total : null;
   const hasForecast = future.length > 0 || blocks.length > 0;
   const values = valid.map(p => p.row[metric]!);
   const high = Math.max(...values), low = Math.min(...values);
