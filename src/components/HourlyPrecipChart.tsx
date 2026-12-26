@@ -1,5 +1,5 @@
 import type { TodayScope } from '../utils/todayForecast';
-import TodayPlot from './TodayPlot';
+import { TodayAmounts } from './ForecastAmountsModal';
 // src/components/HourlyPrecipChart.tsx
 /**
  * Hourly precipitation chart for a single day
@@ -379,8 +379,7 @@ export default function HourlyPrecipChart({
 
   return (
     <div className="hourly-precip-chart-container">
-      {todayScope ? <TodayPlot scope={todayScope} rows={filteredData} metric="precip_in" dark={darkMode}
-        title={stationName} cumulative={showCumulative} /> : <>
+      {todayScope ? <TodayAmounts scope={todayScope} readings={filteredData} darkMode={darkMode} stationName={stationName} cumulative={showCumulative} /> : <>
       {/* Summary Header */}
       <div className={`precip-summary-header ${darkMode ? 'dark' : ''}`}>
         <div className="precip-total">

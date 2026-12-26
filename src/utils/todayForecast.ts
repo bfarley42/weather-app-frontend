@@ -1,3 +1,4 @@
+import { historicalPrecipitation } from './historicalPrecipitation.ts';
 import { observationInstant, stationDate, stationInstant } from './todayTemperature.ts';
 import { blocksForDay, type ForecastDetail } from './forecastRows.ts';
 
@@ -48,16 +49,17 @@ export function todayPlot(scope: TodayScope, rows: Reading[], metric: Metric) {
   const field = rain ? 'pop_pct' : metric;
   const valid = measured.filter(p => p.row[metric] != null);
   const last = valid.at(-1);
-  const cutoff = Math.max(last?.time ?? start - 1, now);
+  // An observed bucket covers that hour, including a reported zero or trace.
+  const boundary = last ? last.time + HOUR : start + Math.floor((now - start) / HOUR) * HOUR;
+  const cutoff = rain ? boundary - 1 : Math.max(last?.time ?? start - 1, now);
   const future = (grid?.rows ?? []).map(row => ({ time: Date.parse(row.ts_utc), row }))
     .filter(p => p.time > cutoff && p.time < end && (p.row[field] != null || (wind && p.row.max_gust_mph != null)))
     .sort((a, b) => a.time - b.time);
-  // Only split at local midnight. An underway period cannot be separated from observations.
-  const remaining = rain && grid?.amountsShown ? grid.qpfBlocks.filter(b =>
-    Date.parse(b.start) >= now && Date.parse(b.start) < end && Date.parse(b.start) > (last?.time ?? -Infinity)) : [];
-  const day = blocksForDay(remaining, new Date(start).toISOString(), new Date(end).toISOString());
+  const remaining = rain && grid?.amountsShown ? grid.qpfBlocks : [];
+  const day = blocksForDay(remaining, new Date(boundary).toISOString(), new Date(end).toISOString());
   const blocks = day.items.map(b => ({
-    from: Date.parse(b.start), to: Date.parse(b.end), amount: b.share, original: b.amount_in,
+    from: Math.max(boundary, Date.parse(b.start)), to: Date.parse(b.end), amount: b.share,
+    original: b.amount_in, sourceStart: Date.parse(b.start),
   })).sort((a, b) => a.from - b.from);
   const expected = blocks.length ? day.total : null;
   const hasForecast = future.length > 0 || blocks.length > 0;
@@ -72,7 +74,7 @@ export function todayPlot(scope: TodayScope, rows: Reading[], metric: Metric) {
     if (Math.round(max.row[metric]!) > Math.round(high)) labels.push({ kind: 'high', time: max.time, value: max.row[metric]! });
     if (Math.round(min.row[metric]!) < Math.round(low)) labels.push({ kind: 'low', time: min.time, value: min.row[metric]! });
   }
-  return { start, end, measured, future, blocks, expected, hasForecast, high, low, last, marks, labels };
+  return { grid, boundary, start, end, measured, future, blocks, expected, hasForecast, high, low, last, marks, labels };
 }
 
 // Suppress an endpoint badge if it rounds to the same degree as an extreme.
@@ -80,4 +82,39 @@ export function tempMarks(values: number[]) {
   if (!values.length) return [];
   const candidates = [Math.max(...values), Math.min(...values), values[values.length - 1]];
   return candidates.filter((v, i) => candidates.findIndex(n => Math.round(n) === Math.round(v)) === i);
+}
+
+export function todayRain(scope: TodayScope, readings: Reading[]) {
+  const plot = todayPlot(scope, readings, 'precip_in');
+  const { start, end, boundary, measured } = plot;
+  const grid = plot.grid;
+  const amounts = historicalPrecipitation(measured.map(({ row }) => ({
+    ts_local: row.ts_local, ts_utc: row.ts_utc ?? null, precip_in: row.precip_in ?? null,
+  })));
+  const clock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone: scope.timezone });
+  const rows = Array.from({ length: (end - start) / HOUR }, (_, i) => {
+    const time = start + i * HOUR;
+    const hour = clock.format(time);
+    const index = measured.findIndex(p => p.time === time);
+    const forecast = time >= boundary;
+    return {
+      ts_utc: new Date(time).toISOString(), ts_local: scope.date + 'T' + hour + ':00:00',
+      group: Math.floor(Number(hour) / 3), forecast,
+      measured: measured[index]?.row.precip_in ?? null,
+      cumulative: amounts.cumulative[index] ?? null,
+      pop_pct: forecast ? grid?.rows.find(r => Date.parse(r.ts_utc) === time)?.pop_pct ?? null : null,
+      amount: amounts.values[index] ?? null, trace: !!amounts.traces[index],
+    };
+  });
+  const groups = Array.from({ length: 8 }, (_, i) => {
+    const hours = rows.filter(r => r.group === i);
+    const observed = hours.filter(h => h.measured != null);
+    const chances = hours.flatMap(h => h.pop_pct == null ? [] : [h.pop_pct]);
+    return {
+      hours, observed, chance: chances.length ? Math.max(...chances) : null,
+      amount: observed.length ? observed.reduce((sum, h) => sum + (h.amount ?? 0), 0) : null,
+      trace: observed.some(h => h.trace),
+    };
+  });
+  return { ...plot, rows, groups, total: amounts.total, trace: amounts.traces.some(Boolean) };
 }

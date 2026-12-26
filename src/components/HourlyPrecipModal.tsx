@@ -123,12 +123,12 @@ export default function HourlyPrecipModal({
 
   const modalContent = (
     <div 
-      className={`precip-modal-overlay ${darkMode ? 'dark' : ''}`}
+      className={`precip-modal-overlay ${todayScope ? 'snowfall-modal-overlay' : ''} ${darkMode ? 'dark' : ''}`}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="precip-modal">
+      <div className={todayScope ? 'precip-modal snowfall-modal' : 'precip-modal'}>
         <button 
           className="precip-modal-close"
           onClick={onClose}

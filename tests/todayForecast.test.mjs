@@ -1,7 +1,7 @@
 import { forecastDay, periodLabel, forecastInches } from '../src/utils/forecastRows.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HOUR, todayPlot, hourFormatter, tempMarks } from '../src/utils/todayForecast.ts';
+import { HOUR, todayRain, todayPlot, hourFormatter, tempMarks } from '../src/utils/todayForecast.ts';
 import { parseForecastDetail } from '../src/utils/forecastRows.ts';
 
 const date = '2026-12-26', timezone = 'America/Los_Angeles';
@@ -57,12 +57,12 @@ test('wind and gusts never enter observation arrays or invent missing gusts', ()
   assert.deepEqual(p.future.slice(0, 2).map(p => p.row.max_gust_mph), [null, 22]);
 });
 
-test('native precipitation periods exclude underway amounts and split only at midnight', () => {
+test('native precipitation periods include only unobserved hours through local midnight', () => {
   const p = todayPlot(scope(12.5), [report(12)], 'precip_in');
-  assert.deepEqual(p.blocks.map(b => b.amount), [.21, .24 * (2 / 6)]);
-  assert.equal(p.blocks[0].to - p.blocks[0].from, 6 * HOUR);
-  assert.equal(p.expected, .29);
-  assert.equal(p.blocks[1].original, .24);
+  assert.deepEqual(p.blocks.map(b => b.amount), [.06, .21, .24 * (2 / 6)]);
+  assert.equal(p.blocks[1].to - p.blocks[1].from, 6 * HOUR);
+  assert.ok(Math.abs(p.expected - .35) < 1e-12);
+  assert.equal(p.blocks[2].original, .24);
   assert.equal(p.measured[0].row.precip_in, .02);
   assert.equal(p.future[0].row.pop_pct, 52);
   assert.equal(todayPlot(scope(12.5, { amounts_shown: false }), [], 'precip_in').expected, null);
@@ -124,4 +124,23 @@ test('station midnight boundaries exclude neighboring dry periods and preserve h
   const p = todayPlot(scope(20, { hours: hours.map(h => ({ ...h, pop_pct: 13.5 })), qpf_blocks: blocks }), [], 'precip_in');
   assert.equal(p.future[0].row.pop_pct, 13.5);
   assert.equal(p.expected, .04);
+});
+
+test('Seattle groups measurements, preserves traces and uses the highest remaining hourly chance', () => {
+  const p = todayRain(scope(11.7, { qpf_blocks: [block(10,16,.08),block(16,22,.11),block(22,28,.03)] }),
+    [report(3), report(4), {...report(5),precip_in:.0001}, {...report(10),precip_in:.0001}, {...report(11),precip_in:null}]);
+  assert.equal(p.groups.length, 8);
+  assert.equal(p.groups[1].amount, .04);
+  assert.equal(p.total, .04);
+  assert.equal(p.groups[3].trace, true);
+  assert.equal(p.groups[3].amount, 0);
+  assert.equal(p.groups[0].amount, null);
+  assert.equal(p.groups[4].chance, 56);
+  assert.deepEqual(p.groups[4].hours.map(h=>h.pop_pct), [48,52,56]);
+  assert.equal(p.blocks[0].from, midnight + 11 * HOUR);
+  assert.equal(p.blocks[0].amount, .08 * (5/6));
+  assert.equal(p.blocks[1].amount,.11);
+  assert.equal(p.blocks.length,3);
+  assert.equal(p.expected.toFixed(2),'0.19');
+  assert.equal(todayRain({...scope(13),detail:null},[report(12)]).expected,null);
 });
