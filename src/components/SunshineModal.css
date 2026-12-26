@@ -459,7 +459,7 @@
 }
 .daylight-plot button:focus:not(:focus-visible) { outline: none; }
 .daylight-span { position: absolute; inset-block: 0; background: var(--day); }
-.daylight-bar { position: absolute; bottom: 0; inset-inline: 6%; border-radius: 3px 3px 0 0; }
+.daylight-bar { transform-origin: center bottom; position: absolute; bottom: 0; inset-inline: 6%; border-radius: 3px 3px 0 0; }
 .daylight-chart .missing {
   background: repeating-linear-gradient(135deg, var(--day) 0 4px, #94a3b880 4px 6px);
 }

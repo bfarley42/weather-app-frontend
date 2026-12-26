@@ -6,8 +6,9 @@
  * - Max gust labeled on chart
  * - Cyan/teal color scheme
  */
-import { useEffect, useRef, useState } from 'react';
-import ReactECharts from '../utils/ReactECharts';
+import { useEffect, useState } from 'react';
+import ModalChart from './ModalChart';
+import { chartDuration } from '../utils/chartMotion';
 import * as echarts from '../utils/echarts';
 import { observationClock } from '../utils/observationClock';
 import { withEstimatedDashes } from '../utils/estimated';
@@ -33,7 +34,6 @@ export default function WindChart({
   filterDate,
   timezone,
 }: WindChartProps) {
-  const chartRef = useRef<ReactECharts | null>(null);
   const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768);
 
   useEffect(() => {
@@ -42,17 +42,6 @@ export default function WindChart({
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // Cleanup
-  useEffect(() => {
-    return () => {
-      if (chartRef.current) {
-        const instance = chartRef.current.getEchartsInstance();
-        if (instance && !instance.isDisposed()) {
-          instance.dispose();
-        }
-      }
-    };
-  }, []);
 
   if (!data || data.length === 0) {
     return (
@@ -299,9 +288,7 @@ if (gustParam && gustParam.value !== null && gustParam.value !== undefined && !i
       }
     ],
 
-    animation: true,
-    animationDuration: 600,
-    animationEasing: 'cubicOut'
+    animationDuration: chartDuration.wind
   };
 
   // A single missing hour filled from its neighbours (backend) is drawn dashed.
@@ -318,14 +305,8 @@ if (gustParam && gustParam.value !== null && gustParam.value !== undefined && !i
         ? '0 2px 8px rgba(0, 0, 0, 0.3)' 
         : '0 2px 8px rgba(0, 0, 0, 0.08)'
     }}>
-      <ReactECharts
-        ref={chartRef}
-        option={option}
-        style={{ height: '100%', width: '100%' }}
-        opts={{ renderer: 'canvas' }}
-        notMerge={true}
-        lazyUpdate={true}
-      />
+      <ModalChart key={(filterDate ?? data[0]?.ts_local.slice(0, 10) ?? '')} option={option}
+          inputs={[data, darkMode, isMobile, timezone]} />
     </div>
   );
 }

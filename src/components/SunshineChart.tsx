@@ -1,14 +1,18 @@
-import { useState } from 'react';
+import { useChartReveal } from './useChartReveal';
+import { chartDuration } from '../utils/chartMotion';
+import { useRef, useState } from 'react';
 import { daylightPlot, initialSunshineHour, type Daylight } from '../utils/daylight';
 import { sunshineBarStyle } from '../utils/sunshineDisplay';
 
 export default function SunshineChart({ day, historical, showCutoff }: { day: Daylight; historical: boolean; showCutoff: boolean }) {
+  const root = useRef<HTMLDivElement>(null);
+  useChartReveal(root, day.local_date, chartDuration.sunshine);
   const [focus, setFocus] = useState<string | null>(null);
   const { hours, edges, cutoff } = daylightPlot(day);
   const markCutoff = showCutoff && cutoff > 0 && cutoff < 100;
   const active = hours.find(h => h.start_utc === focus) ?? initialSunshineHour(hours, historical);
   return (
-    <div className="daylight-chart">
+    <div className="daylight-chart" ref={root}>
       <div className="daylight-plot" role="group" aria-label="Hourly sunshine intensity">
         {[0, 25, 50, 75, 100].map(y => <span key={y} className="daylight-grid" style={{ bottom: y + '%' }}>{y}%</span>)}
         {hours.map(h => {
@@ -28,8 +32,8 @@ export default function SunshineChart({ day, historical, showCutoff }: { day: Da
             </button>
           );
         })}
-        {edges.map(x => <i key={x} style={{ left: x + '%' }} />)}
-        {markCutoff && <i className="daylight-cutoff" style={{ left: cutoff + '%' }} />}
+        {edges.map(x => <i key={x} data-reveal={x / 100} style={{ left: x + '%' }} />)}
+        {markCutoff && <i data-reveal={cutoff / 100} className="daylight-cutoff" style={{ left: cutoff + '%' }} />}
       </div>
       <div className="daylight-info" aria-live="polite">{active?.info ?? 'Select an hour for sunshine details.'}</div>
       <div className="sunshine-legend">

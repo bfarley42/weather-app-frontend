@@ -9,8 +9,9 @@ import TodayPlot from './TodayPlot';
  * - Original purple gradient color scheme
  */
 
-import { useState, useEffect, useRef, useCallback } from 'react';
-import ReactECharts from '../utils/ReactECharts';
+import { useState, useEffect, useCallback } from 'react';
+import ModalChart from './ModalChart';
+import { chartDuration } from '../utils/chartMotion';
 import { formatDayLabel } from '../utils/dayTiles';
 import * as echarts from '../utils/echarts';
 import { API_URL } from '../config';
@@ -80,26 +81,15 @@ export default function HourlyChartSimple({
 }: HourlyChartSimpleProps) {
   const [activeRange, setActiveRange] = useState<string>(initialRange);
   const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768);
-  const chartRef = useRef<ReactECharts | null>(null);
-  const isUnmounting = useRef(false);
   const [showFeelsLike, setShowFeelsLike] = useState(initialFeelsLike);
   const [showNormals, setShowNormals] = useState(false);
   const [showAvgLine, setShowAvgLine] = useState(false);
   const [normals, setNormals] = useState<NormalData[]>([]);
 
-  // The cards also render when normals load, but hidden normal lines do not
-  // change the chart. New formatter closures would otherwise make the wrapper
-  // reset the entire option (and replay its animation) on those renders.
+  // Loading hidden normals should not interrupt the opening animation.
   const chartInputs = [data, stationName, darkMode, isMobile, activeRange,
     filterDate, timezone, todayDate, showFeelsLike, showNormals, showAvgLine,
     showNormals ? normals : null];
-  const appliedChartInputs = useRef(chartInputs);
-  const shouldSetChartOption = () => {
-    const changed = chartInputs.some((input, index) => !Object.is(input, appliedChartInputs.current[index]));
-    if (changed) appliedChartInputs.current = chartInputs;
-    return changed;
-  };
-
   // Sync activeRange with initialRange prop when it changes
   useEffect(() => {
     setActiveRange(initialRange);
@@ -134,23 +124,7 @@ export default function HourlyChartSimple({
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // Mark component as unmounting and dispose chart to prevent echarts errors
-  useEffect(() => {
-    isUnmounting.current = false;
-    return () => {
-      isUnmounting.current = true;
-      // Dispose the chart instance to prevent "disconnect" errors
-      if (chartRef.current) {
-        const echartsInstance = chartRef.current.getEchartsInstance();
-        if (echartsInstance && !echartsInstance.isDisposed()) {
-          echartsInstance.dispose();
-        }
-      }
-    };
-  }, []);
-
   const handleRangeClick = useCallback((range: string) => {
-    if (isUnmounting.current) return;
     setActiveRange(range);
     onDateRangeChange(range);
   }, [onDateRangeChange]);
@@ -874,9 +848,7 @@ markPoint: lastFeelsLike ? {
       }] : [])
     ],
     
-    animation: true,
-    animationDuration: 800,
-    animationEasing: 'cubicOut'
+    animationDuration: chartDuration.temperature
   };
 
   // A single missing hour filled from its neighbours (backend) is drawn dashed.
@@ -988,15 +960,8 @@ markPoint: lastFeelsLike ? {
         padding: isMobile ? '8px' : '16px',
         boxShadow: '0 2px 8px rgba(0, 0, 0, 0.08)'
       }}>
-        <ReactECharts
-          ref={chartRef}
-          option={option}
-          style={{ height: '100%', width: '100%' }}
-          opts={{ renderer: 'canvas' }}
-          notMerge={true}
-          lazyUpdate={true}
-          shouldSetOption={shouldSetChartOption}
-        />
+        <ModalChart key={(filterDate ?? data[0]?.ts_local.slice(0, 10) ?? '') + String(showFeelsLike)} option={option}
+          inputs={chartInputs} />
       </div>}
 
       {todayDate && !todayScope && <p className="today-period-caption">{formatDayLabel(todayDate)}</p>}

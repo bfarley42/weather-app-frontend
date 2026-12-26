@@ -1,3 +1,5 @@
+import { useChartReveal } from './useChartReveal';
+import { chartDuration } from '../utils/chartMotion';
 import { formatDayLabel } from '../utils/dayTiles';
 import ForecastIssued from './ForecastIssued';
 import './Snowfall.css';
@@ -31,6 +33,8 @@ export default function TodayPlot({ scope, rows, metric, dark, title, average, n
   const { start, end, measured, future, hasForecast, last, high, low, marks, labels } = useMemo(
     () => todayPlot(scope, rows, metric), [scope, rows, metric]);
   const wind = metric === 'avg_wspd_mph';
+  useChartReveal(root, scope.date + metric, wind ? chartDuration.wind : chartDuration.temperature);
+  const fraction = (time: number) => (time - start) / (end - start);
   const temp = !wind;
   const feels = metric === 'feelslike_f';
   const gray = dark ? '#b5c1d1' : '#8493a8';
@@ -128,28 +132,30 @@ export default function TodayPlot({ scope, rows, metric, dark, title, average, n
       })}
       {ticks.map(t => <text key={t} x={x(t)} y={bottom + 20}>{clock(t)}</text>)}
       {wind && <text x={left - 6} y={17} textAnchor="end">mph</text>}
-      {hasForecast && <g>
+      {hasForecast && <g data-reveal={fraction(now)}>
         <line x1={x(now)} x2={x(now)} y1={top - 6} y2={bottom} stroke={ink} strokeWidth="1" />
         <text x={x(now)} y={18} fontWeight="600">Now</text>
       </g>}
+      <g data-sweep="">
       {feels && path(measured, 'tmpf', gray)}
       {feels && future.length > 0 && path(actualLine, 'tmpf', gray, true)}
       {[average, ...(normals ?? [])].map((v, i) => v != null && <g key={i}>
         <line x1={left} x2={right} y1={y(v)} y2={y(v)} stroke={ink} strokeDasharray="2 4" />
-        <text x={left + 2} y={y(v) - 5} textAnchor="start">{i ? 'Normal' : 'Avg'} {degrees(v)}</text>
+        <text data-reveal="0" x={left + 2} y={y(v) - 5} textAnchor="start">{i ? 'Normal' : 'Avg'} {degrees(v)}</text>
       </g>)}
       {path(measured, metric, color)}
       {wind && <>
         {measured.map(({ time, row }) => row.max_gust_mph != null && row.max_gust_mph > 0 &&
           <rect key={time} x="-3" y="-3" width="6" height="6" fill={gust} transform={'translate(' + x(time) + ' ' + y(row.max_gust_mph) + ') rotate(45)'} />)}
-        {peakGust > 0 && <text x={x(measured.find(p => p.row.max_gust_mph === peakGust)!.time)} y={y(peakGust) - 9} fill={gust}>{Math.round(peakGust)}</text>}
+        {peakGust > 0 && <text data-reveal={fraction(measured.find(p => p.row.max_gust_mph === peakGust)!.time)} x={x(measured.find(p => p.row.max_gust_mph === peakGust)!.time)} y={y(peakGust) - 9} fill={gust}>{Math.round(peakGust)}</text>}
         {path(future, 'max_gust_mph', gust, true)}
       </>}
       {future.length > 0 && path(futureLine, metric, color, true)}
+      </g>
       {selection != null && <line x1={x(selection)} x2={x(selection)} y1={top} y2={bottom} stroke={ink} opacity=".45" strokeDasharray="2 3" />}
       {temp && marks.map(v => {
         const time = v === last?.row[metric] ? last.time : measured.find(p => p.row[metric] === v)!.time;
-        return <g key={v} transform={'translate(' + clamp(x(time), 19) + ' ' + (y(v) + (v === low ? 15 : -15)) + ')'}>
+        return <g key={v} data-reveal={fraction(time)} transform={'translate(' + clamp(x(time), 19) + ' ' + (y(v) + (v === low ? 15 : -15)) + ')'}>
           <rect x="-17" y="-10" width="34" height="20" rx="5" fill={v === high ? '#bd3649' : v === low ? '#2575b8' : '#64748b'} />
           <text y="4" fill="white" fontWeight="600">{degrees(v)}</text>
         </g>;
@@ -161,7 +167,7 @@ export default function TodayPlot({ scope, rows, metric, dark, title, average, n
         const cy = feels && highLabel
           ? Math.min(y(l.value), ...combined.flatMap(p => p.row.tmpf != null && Math.abs(x(p.time) - cx) < 78 ? [y(p.row.tmpf)] : [])) - 16
           : y(l.value) + (highLabel ? -16 : 16);
-        return <g key={l.kind}>
+        return <g key={l.kind} data-reveal={fraction(l.time)}>
           {feels && <line x1={x(l.time)} x2={x(l.time)} y1={cy} y2={y(l.value)} stroke={color} strokeDasharray="2 3" />}
           <rect x={cx - 63} y={cy - 10} width="126" height="20" rx="5" fill={dark ? '#172337' : 'white'} stroke={color} />
           <text x={cx} y={cy + 4} fill={color} fontWeight="600">{feels ? 'Feels-like' : 'Forecast'} {l.kind} {degrees(l.value)}</text>

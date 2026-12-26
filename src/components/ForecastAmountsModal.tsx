@@ -1,8 +1,10 @@
+import ModalChart from './ModalChart';
+import { chartDuration } from '../utils/chartMotion';
 import { HOUR, todayRain, type TodayScope, type Reading } from '../utils/todayForecast';
 import { precipLabel } from '../utils/historicalPrecipitation';
 // Forecast-day precipitation or snowfall: NWS amounts in their native periods as wide
 // bars, the hourly chance of precipitation as a line. Same shell as the precipitation modal.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Droplets, Snowflake } from 'lucide-react';
 import * as echarts from '../utils/echarts';
@@ -178,28 +180,14 @@ function AmountsChart({ detail, date, timezone, today, stationName, source, dark
         ...(maxPop >= 0 || amounts ? [{
           name: maxPop >= 0 ? 'Chance' : '', type: 'line' as const, yAxisIndex: 1, data: pops, smooth: true, showSymbol: false, emphasis: { disabled: true },
           lineStyle: { width: 2, color: lineColor, type: today ? 'dashed' as const : 'solid' as const }, itemStyle: { color: lineColor },
-          markLine: today ? { silent: true, symbol: 'none', lineStyle: { type: 'solid' as const, width: 1, color: darkMode ? '#cbd5e1' : '#475569' },
+          markLine: today ? { animation: false, silent: true, symbol: 'none', lineStyle: { type: 'solid' as const, width: 1, color: darkMode ? '#cbd5e1' : '#475569' },
             label: { formatter: 'Now', fontSize: 10, textBorderWidth: 0, color: darkMode ? '#cbd5e1' : '#475569' }, data: [{ xAxis: Math.min(rows.length - 1, (today.boundary - today.start) / HOUR) }] } : undefined,
         }] : []),
       ],
-      animationDuration: 500,
+      animationDuration: snow ? chartDuration.snow : chartDuration.precipitation,
     };
     return { option, amounts, day, maxPop, maxPopRow, wettest, clock };
   }, [today, detail, date, timezone, snow, darkMode, isMobile, cumulative, height]);
-
-  // ECharts directly, as in the snowfall modal (no dispose warning when closed quickly).
-  const chartEl = useRef<HTMLDivElement>(null);
-  const chart = useRef<echarts.ECharts | null>(null);
-  useEffect(() => {
-    const el = chartEl.current;
-    if (!el) return;
-    const instance = echarts.init(el, undefined, { renderer: 'canvas' });
-    chart.current = instance;
-    const observer = new ResizeObserver(() => instance.resize());
-    observer.observe(el);
-    return () => { observer.disconnect(); instance.dispose(); chart.current = null; };
-  }, []);
-  useEffect(() => { chart.current?.setOption(option, true); }, [option]);
 
   const Icon = snow ? Snowflake : Droplets;
   return <>
@@ -225,7 +213,7 @@ function AmountsChart({ detail, date, timezone, today, stationName, source, dark
             </div>
           </div>}
           <div className={`snowfall-chart-card ${darkMode ? 'dark' : ''}`} style={{ height: 'auto' }}>
-            <div ref={chartEl} style={{ height, width: '100%' }} />
+            <ModalChart key={date} option={option} height={height} />
           </div>
           {(!today || today.hasForecast) && <div className="snowfall-modal-stats">
             <div className={`snowfall-modal-stat ${darkMode ? 'dark' : ''}`}>

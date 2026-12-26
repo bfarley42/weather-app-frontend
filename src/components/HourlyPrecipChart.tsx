@@ -8,8 +8,9 @@ import { TodayAmounts } from './ForecastAmountsModal';
  * - Toggle for cumulative line overlay
  * - Apple Weather-inspired styling
  */
-import { useState, useEffect, useRef } from 'react';
-import ReactECharts from '../utils/ReactECharts';
+import { useState, useEffect } from 'react';
+import ModalChart from './ModalChart';
+import { chartDuration } from '../utils/chartMotion';
 import * as echarts from '../utils/echarts';
 import { Droplets } from 'lucide-react';
 import type { HistoricalDay } from '../api/historicalDay';
@@ -44,7 +45,6 @@ export default function HourlyPrecipChart({
 }: HourlyPrecipChartProps) {
   const [showCumulative, setShowCumulative] = useState(false);
   const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768);
-  const chartRef = useRef<ReactECharts | null>(null);
 
   // Detect mobile
   useEffect(() => {
@@ -53,17 +53,6 @@ export default function HourlyPrecipChart({
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // Cleanup chart on unmount
-  useEffect(() => {
-    return () => {
-      if (chartRef.current) {
-        const instance = chartRef.current.getEchartsInstance();
-        if (instance && !instance.isDisposed()) {
-          instance.dispose();
-        }
-      }
-    };
-  }, []);
 
   const filteredData = filterDate ? [...data].sort((a, b) => a.ts_local.localeCompare(b.ts_local)) : data;
 
@@ -372,9 +361,7 @@ export default function HourlyPrecipChart({
       }] : [])
     ],
 
-    animation: true,
-    animationDuration: 800,
-    animationEasing: 'cubicOut'
+    animationDuration: chartDuration.precipitation
   };
 
   return (
@@ -402,14 +389,8 @@ export default function HourlyPrecipChart({
           ? '0 2px 8px rgba(0, 0, 0, 0.3)' 
           : '0 2px 8px rgba(0, 0, 0, 0.08)'
       }}>
-        <ReactECharts
-          ref={chartRef}
-          option={option}
-          style={{ height: '100%', width: '100%' }}
-          opts={{ renderer: 'canvas' }}
-          notMerge={true}
-          lazyUpdate={true}
-        />
+        <ModalChart key={(filterDate ?? data[0]?.ts_local.slice(0, 10) ?? '')} option={option}
+          inputs={[data, darkMode, isMobile, stationName, showCumulative, historicalDay]} />
       </div>
 
       </>}

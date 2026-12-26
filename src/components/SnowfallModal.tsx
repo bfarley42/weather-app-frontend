@@ -1,3 +1,5 @@
+import ModalChart from './ModalChart';
+import { chartDuration } from '../utils/chartMotion';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ExternalLink, Snowflake } from 'lucide-react';
@@ -74,14 +76,16 @@ export default function SnowfallModal({ source, stationId, day, date, recentDays
   }, [stationId, start, date, seasonKey]);
 
   const seasonDays = season?.key === seasonKey ? season.days : undefined;   // undefined: loading; null: failed
-  const bars = useMemo(() => snowBars(recentDays ?? seasonDays ?? (day ? [day] : []), date).map(b => {
+  // A separate season-total response must not interrupt the recent bars.
+  const chartDays = recentDays ?? seasonDays;
+  const bars = useMemo(() => snowBars(chartDays ?? (day ? [day] : []), date).map(b => {
     const estimated = b.date === headlineDate ? estimate ?? soFar : null;
     const plotted = estimated?.total_in ? { ...b, inches: estimated.total_in } : b;
     const source = recentDays?.find(d => d.date === b.date)?.source;
     const plot = snowPlot(plotted, today && b.date === date);
     return { ...plotted, ...plot, labelText: estimated?.total_in ? estimateAmount(estimated.total_in) + ' estimated'
       : b.inches && source && source !== 'station' ? plot.labelText + ' estimated' : plot.labelText };
-  }), [recentDays, seasonDays, day, date, estimate, soFar, today, headlineDate]);
+  }), [recentDays, chartDays, day, date, estimate, soFar, today, headlineDate]);
   const missing = missingSnow(today && headlineDate === date);
   const total = seasonDays ? snowTotalText(seasonDays, start, date, today) : missingSnow(today);
   const range = day ? snowRange(day) : null;
@@ -141,24 +145,11 @@ export default function SnowfallModal({ source, stationId, day, date, recentDays
         borderRadius: [3, 3, 0, 0],
       },
     }],
-    animationDuration: 600,
+    animationDuration: chartDuration.snow,
   }), [bars, barTop, barBottom, maxValue, darkMode, isMobile]);
 
-  // ECharts directly (not echarts-for-react): that wrapper warns when a chart is disposed
-  // before its first render finishes, which a quickly closed modal does.
-  const chartEl = useRef<HTMLDivElement>(null);
-  const chart = useRef<echarts.ECharts | null>(null);
   const loaded = !!recentDays || seasonDays !== undefined;
-  useEffect(() => {
-    const el = chartEl.current;
-    if (!loaded || !el) return;
-    const instance = echarts.init(el, undefined, { renderer: 'canvas' });
-    chart.current = instance;
-    const observer = new ResizeObserver(() => instance.resize());
-    observer.observe(el);
-    return () => { observer.disconnect(); instance.dispose(); chart.current = null; };
-  }, [loaded]);
-  useEffect(() => { chart.current?.setOption(option, true); }, [option, loaded]);
+
 
   return createPortal(
     <div className={`precip-modal-overlay snowfall-modal-overlay ${darkMode ? 'dark' : ''}`}
@@ -209,7 +200,7 @@ export default function SnowfallModal({ source, stationId, day, date, recentDays
 
           <div className={`snowfall-chart-card ${darkMode ? 'dark' : ''}`}>
             {loaded
-              ? <div ref={chartEl} style={{ height: '100%', width: '100%' }} role="img" aria-label="Daily snowfall for the last 14 days" />
+              ? <ModalChart key={date} option={option} label="Daily snowfall for the last 14 days" />
               : <div className="precip-modal-loading"><div className="loading-spinner" /></div>}
           </div>
 

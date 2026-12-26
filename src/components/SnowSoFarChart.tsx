@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef } from 'react';
+import ModalChart from './ModalChart';
+import { chartDuration } from '../utils/chartMotion';
+import { useMemo } from 'react';
 import * as echarts from '../utils/echarts';
 import { soFarBars, type SnowSoFar } from '../utils/snowSoFar';
 
@@ -65,24 +67,9 @@ export default function SnowSoFarChart({ estimate, title, darkMode, isMobile }: 
           areaStyle: { color: darkMode ? 'rgba(56, 189, 248, 0.15)' : 'rgba(14, 165, 233, 0.12)' },
         },
       ],
-      animationDuration: 600,
+      animationDuration: chartDuration.snow,
     };
   }, [bars, title, darkMode, isMobile]);
 
-  // ECharts directly, as in SnowfallModal (the wrapper warns when a quickly closed modal disposes it).
-  const el = useRef<HTMLDivElement>(null);
-  const chart = useRef<echarts.ECharts | null>(null);
-  useEffect(() => {
-    const node = el.current;
-    if (!node) return;
-    const instance = echarts.init(node, undefined, { renderer: 'canvas' });
-    chart.current = instance;
-    const observer = new ResizeObserver(() => instance.resize());
-    observer.observe(node);
-    return () => { observer.disconnect(); instance.dispose(); chart.current = null; };
-  }, []);
-  useEffect(() => { chart.current?.setOption(option, true); }, [option]);
-
-  return <div ref={el} style={{ height: '100%', width: '100%' }} role="img"
-    aria-label={`${title}: about ${estimate.total_in.toFixed(1)} inches so far`} />;
+  return <ModalChart key={estimate.date} option={option} label={`${title}: about ${estimate.total_in.toFixed(1)} inches so far`} />;
 }

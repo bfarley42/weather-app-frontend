@@ -5,7 +5,7 @@
  * - Nighttime hours shown in gray
  */
 import { rowsForStationDate } from '../utils/stationDayRows';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { formatDayLabel } from '../utils/dayTiles';
 import { formatSunshineHours, sunshineHeadline } from '../utils/sunshineDisplay';
@@ -72,13 +72,15 @@ export default function SunshineModal({
   const [historicalEstimate, setHistoricalEstimate] = useState<HistoricalSunshine | null>(null);
   const [historicalContext, setHistoricalContext] = useState<HistoricalDay | null>(null);
 
+  const loadedDay = useRef<string | undefined>(undefined);
   // Only legacy responses need a separate hourly fetch.
   useEffect(() => {
     if (daylight || !isOpen || !stationId) return;
     const controller = new AbortController();
 
     async function fetchData() {
-      setLoading(true);
+      const requestDay = [stationId, filterDate, windowDate].join('|');
+      if (loadedDay.current !== requestDay) setLoading(true);
       setError(null);
 
       try {
@@ -105,7 +107,10 @@ export default function SunshineModal({
             setHistoricalContext(day);
           }
         }
-        if (!controller.signal.aborted) setHourlyData(data);
+        if (!controller.signal.aborted) {
+          loadedDay.current = requestDay;
+          setHourlyData(data);
+        }
       } catch (err) {
         if (controller.signal.aborted) return;
         setError(err instanceof Error ? err.message : 'Failed to load data');
