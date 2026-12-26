@@ -13,5 +13,5 @@ export function sunshineBarStyle(factor: number | null) {
 export function sunshineHeadline(hours: number | null | undefined) {
   if (hours == null) return { value: '--', unit: 'hrs' };
   if (hours < 0.1) return { value: String(Math.round(hours * 60)), unit: 'min' };
-  return { value: hours.toFixed(1), unit: 'hrs' };
+  return { value: formatSunshineHours(hours), unit: 'hrs' };
 }

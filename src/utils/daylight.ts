@@ -52,14 +52,12 @@ export function daylightText(d: Daylight, today: boolean, now: number) {
   const eligible = d.eligible_daylight_hours?.toFixed(2);
   const covered = d.observed_daylight_hours?.toFixed(2);
   const pending = spans.length && Date.parse(spans[0][0]) > now ? 'Sunrise ' + clock(spans[0][0]) : 'First hour in progress';
-  const daylightHours = d.eligible_daylight_hours?.toFixed(1);
-  const roundedPercent = d.sunshine_pct == null ? '' : Math.round(d.sunshine_pct) + '% of ';
-  const note = s === 'partial' ? d.observed_daylight_hours?.toFixed(1) + ' of ' + daylightHours + ' daylight hours covered'
+  const note = s === 'partial' ? covered + ' of ' + eligible + ' daylight hours covered'
     : s === 'no_observations' ? 'No usable sky reports for this day'
     : s === 'pending' ? pending
     : s === 'no_daylight' ? 'Polar night · No daylight on this date'
     : s === 'unavailable' ? 'Sunrise and sunset unavailable'
-    : roundedPercent + daylightHours + ' daylight hours' + (s === 'complete_so_far' ? ' so far' : '');
+    : (percent ? percent + ' of ' : '') + eligible + ' daylight hours' + (s === 'complete_so_far' ? ' so far' : '');
   const detail = s === 'partial' ? covered + ' of ' + eligible + ' h covered'
     : s === 'no_observations' ? 'No sky reports' : s === 'pending' ? pending : percent;
   // The station's local day can span two UTC dates or multiple daylight intervals.

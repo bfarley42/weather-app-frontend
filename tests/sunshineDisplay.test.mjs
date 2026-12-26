@@ -20,6 +20,7 @@ test('positive low sun gets a visible pale bar without changing its percentage',
 test('modal headline switches units below one tenth of an hour', () => {
   assert.deepEqual(sunshineHeadline(.075419355), {value:'5', unit:'min'});
   assert.deepEqual(sunshineHeadline(.099), {value:'6', unit:'min'});
-  assert.deepEqual(sunshineHeadline(.1), {value:'0.1', unit:'hrs'});
-  assert.deepEqual(sunshineHeadline(8.162), {value:'8.2', unit:'hrs'});
+  assert.deepEqual(sunshineHeadline(.1), {value:'0.10', unit:'hrs'});
+  assert.deepEqual(sunshineHeadline(.354), {value:'0.35', unit:'hrs'});
+  assert.deepEqual(sunshineHeadline(8.162), {value:'8.16', unit:'hrs'});
 });

@@ -8,7 +8,7 @@ import { rowsForStationDate } from '../utils/stationDayRows';
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { formatDayLabel } from '../utils/dayTiles';
-import { sunshineHeadline } from '../utils/sunshineDisplay';
+import { formatSunshineHours, sunshineHeadline } from '../utils/sunshineDisplay';
 import type { Daylight, daylightText } from '../utils/daylight';
 import LegacySunshineChart from './LegacySunshineChart';
 import SunshineChart from './SunshineChart';
@@ -147,15 +147,15 @@ export default function SunshineModal({
   // With a window (as the tile), the headline is the tile's value.
   const summary = !daylight && windowStats ? {
     sunshineHours: windowStats.sunshineHours,
-    sunshinePct: windowStats.sunshinePct == null ? null : Math.round(windowStats.sunshinePct),
+    sunshinePct: windowStats.sunshinePct == null ? null : windowStats.sunshinePct.toFixed(1),
     daylightHours: (() => {
       const hours = windowStats.daylightHours ?? historicalEstimate?.coveredDaylightHours ?? null;
-      return hours == null ? '--' : Number(hours.toFixed(1));
+      return formatSunshineHours(hours);
     })(),
   } : !daylight && filterDate && historicalEstimate ? {
     sunshineHours: historicalEstimate.estimatedHours,
-    sunshinePct: historicalEstimate.estimatedPct == null ? null : Math.round(historicalEstimate.estimatedPct),
-    daylightHours: Number(historicalEstimate.daylightHours.toFixed(1)),
+    sunshinePct: historicalEstimate.estimatedPct == null ? null : historicalEstimate.estimatedPct.toFixed(1),
+    daylightHours: formatSunshineHours(historicalEstimate.daylightHours),
   } : { sunshineHours: null, sunshinePct: null, daylightHours: null };
 
   const headline = sunshineHeadline(daylight ? sunText?.total : windowStats === null ? null : summary.sunshineHours);

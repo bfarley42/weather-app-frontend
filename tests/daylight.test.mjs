@@ -20,21 +20,21 @@ const view = patch => daylightText(select({...day, ...patch}), true, Date.parse(
 
 test('complete uses API total, percentage and hourly contributions', () => {
   assert.equal(view({}).total.toFixed(2), '1.10');
-  assert.equal(view({}).note, '55% of 2.0 daylight hours');
+  assert.equal(view({}).note, '55.0% of 2.00 daylight hours');
   assert.equal(daylightPlot(day).hours.reduce((n,h) => n+h.sunshine_hours,0), view({}).total);
   assert.doesNotMatch(view({sunshine_pct:null}).note, /%/);
-  assert.match(view({sunshine_pct:0,estimated_sunshine_hours:0}).note, /^0%/);
+  assert.match(view({sunshine_pct:0,estimated_sunshine_hours:0}).note, /^0.0%/);
 });
 
 test('complete so far uses eligible daylight and station cutoff', () => {
   const t = view({status:'complete_so_far', timezone:'America/Anchorage', cutoff_utc:iso(20),
     daylight_intervals_utc:[[iso(19),iso(21)]], eligible_daylight_hours:1});
-  assert.match(t.note, /1.0 daylight hours so far/);
+  assert.match(t.note, /1.00 daylight hours so far/);
   assert.equal(t.cutoff, 'Through 12:00 PM');
 });
 test('partial coverage stays distinct from possible daylight and never implies a percentage', () => {
   const t = view({status:'partial', observed_daylight_hours:1, eligible_daylight_hours:15.2605, estimated_sunshine_hours:.25});
-  assert.equal(t.note, '1.0 of 15.3 daylight hours covered');
+  assert.equal(t.note, '1.00 of 15.26 daylight hours covered');
   assert.equal(t.total, .25);
   assert.doesNotMatch(t.detail, /%/);
 });
@@ -128,6 +128,7 @@ test('sunset at 5:06 PM sits just past the 5 PM tick', () => {
 
 test('summary rounds only the displayed numbers', () => {
   const t = view({sunshine_pct:89.24, eligible_daylight_hours:9.08, estimated_sunshine_hours:8.162});
-  assert.equal(t.note, '89% of 9.1 daylight hours');
+  assert.equal(t.note, '89.2% of 9.08 daylight hours');
   assert.equal(t.total, 8.162);
+  assert.equal(view({sunshine_pct:3.87, eligible_daylight_hours:9.1}).note, '3.9% of 9.10 daylight hours');
 });
