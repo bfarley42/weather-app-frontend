@@ -193,7 +193,7 @@ export default function SunshineModal({
                 {sunText.interval && <small>{sunText.interval}{sunText.cutoff && <> · {sunText.cutoff}</>}</small>}
               </div>
               {daylight.hours.length > 0 && daylight.status !== 'no_daylight' && daylight.status !== 'unavailable' &&
-                <SunshineChart day={daylight} today={!filterDate} dark={darkMode} />}
+                <SunshineChart day={daylight} showCutoff={!!sunText.cutoff} />}
             </>
           ) : loading ? (
             <div className="sunshine-modal-loading">

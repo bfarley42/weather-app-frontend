@@ -60,7 +60,9 @@ export function daylightText(d: Daylight, today: boolean, now: number) {
     : (percent ? percent + ' of ' : '') + eligible + ' daylight hours' + (s === 'complete_so_far' ? ' so far' : '');
   const detail = s === 'partial' ? covered + ' of ' + eligible + ' h covered'
     : s === 'no_observations' ? 'No sky reports' : s === 'pending' ? pending : percent;
-  const cutoff = today && spans.length ? 'Through ' + clock(d.cutoff_utc) : '';
+  // The station's local day can span two UTC dates or multiple daylight intervals.
+  const beforeSunset = spans.some(([, end]) => Date.parse(d.cutoff_utc) < Date.parse(end));
+  const cutoff = today && beforeSunset ? 'Through ' + clock(d.cutoff_utc) : '';
   return { interval, cutoff, total, note, detail, midnightSun };
 }
 

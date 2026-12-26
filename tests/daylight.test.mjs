@@ -27,7 +27,8 @@ test('complete uses API total, percentage and hourly contributions', () => {
 });
 
 test('complete so far uses eligible daylight and station cutoff', () => {
-  const t = view({status:'complete_so_far', timezone:'America/Anchorage', cutoff_utc:iso(20), eligible_daylight_hours:1});
+  const t = view({status:'complete_so_far', timezone:'America/Anchorage', cutoff_utc:iso(20),
+    daylight_intervals_utc:[[iso(19),iso(21)]], eligible_daylight_hours:1});
   assert.match(t.note, /1.00 daylight hours so far/);
   assert.equal(t.cutoff, 'Through 12:00 PM');
 });
@@ -76,4 +77,16 @@ test('fall back keeps both 01:00 observations with their offsets', () => {
   assert.equal(p.hours.length,25);
   assert.equal(p.hours[1].label,'1:00 AM UTC-04:00');
   assert.equal(p.hours[2].label,'1:00 AM UTC-05:00');
+});
+
+test('Today cutoff stops at station sunset, even on the next UTC date', () => {
+  const station = { ...day, timezone: 'America/Los_Angeles',
+    daylight_intervals_utc: [[iso(13), iso(27)]] };
+  const cutoff = (offset, today = true) => daylightText({
+    ...station, cutoff_utc: new Date(Date.parse(iso(27)) + offset).toISOString(),
+  }, today, Date.parse(iso(29))).cutoff;
+  assert.equal(cutoff(-60000), 'Through 7:59 PM');
+  assert.equal(cutoff(0), '');
+  assert.equal(cutoff(60000), '');
+  assert.equal(cutoff(-60000, false), '');
 });
