@@ -1,5 +1,5 @@
 import { useChartReveal } from './useChartReveal';
-import { chartDuration } from '../utils/chartMotion';
+import { chartDuration } from '../utils/chartDesign';
 import { useRef, useState } from 'react';
 import { daylightPlot, initialSunshineHour, type Daylight } from '../utils/daylight';
 import { sunshineBarStyle } from '../utils/sunshineDisplay';

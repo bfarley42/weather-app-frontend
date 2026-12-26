@@ -7,13 +7,14 @@ import { motionQuery, openingDuration, revealDelay } from '../utils/chartMotion'
 function revealLabels(chart: echarts.ECharts, duration: number) {
   const zr = chart.getZr();
   zr.storage.getDisplayList(true);
-  const first = chart.convertToPixel({ xAxisIndex: 0 }, 0);
-  const step = chart.convertToPixel({ xAxisIndex: 0 }, 1) - first;
-  const axes = chart.getOption().xAxis as { data?: unknown[]; boundaryGap?: boolean }[];
+  const axes = chart.getOption().xAxis as { data?: unknown[]; boundaryGap?: boolean; type?: string; min?: number; max?: number }[];
+  const time = axes[0]?.type === 'time' || axes[0]?.type === 'value';
+  const first = chart.convertToPixel({ xAxisIndex: 0 }, time ? axes[0].min! : 0);
+  const step = chart.convertToPixel({ xAxisIndex: 0 }, time ? axes[0].max! : 1) - first;
   const count = axes[0]?.data?.length ?? 0;
-  const edge = axes[0]?.boundaryGap === false ? 0 : .5;
+  const edge = time || axes[0]?.boundaryGap === false ? 0 : .5;
   const left = first - edge * step;
-  const width = (count - 1 + edge * 2) * step;
+  const width = time ? step : (count - 1 + edge * 2) * step;
   zr.storage.traverse(el => {
     const label = el.getTextContent();
     if (!label || !label.style.text) return;
@@ -36,11 +37,12 @@ interface Props {
   height?: number;
   label?: string;
   inputs?: unknown[];
+  onHour?: (time: number) => void;
 }
 
 // Key by local day (and the temperature switch). A refresh updates this
 // instance without replaying its entrance, even if the option is rebuilt.
-export default function ModalChart({ option, height, label, inputs }: Props) {
+export default function ModalChart({ option, height, label, inputs, onHour }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const instance = useRef<echarts.ECharts | null>(null);
   const previous = useRef<unknown[] | null>(null);
@@ -48,6 +50,10 @@ export default function ModalChart({ option, height, label, inputs }: Props) {
     const el = root.current!;
     const chart = echarts.init(el, undefined, { renderer: 'canvas' });
     instance.current = chart;
+    if (onHour) chart.on('updateAxisPointer', event => {
+      const axis = (event as { axesInfo?: { axisDim: string; value: number }[] }).axesInfo?.find(a => a.axisDim === 'x');
+      if (axis) onHour(axis.value);
+    });
     const observer = new ResizeObserver(() => {
       // The initial delivery is not a resize. A redundant resize stops ECharts' clip.
       if (Math.abs(el.clientWidth - chart.getWidth()) >= 1 || Math.abs(el.clientHeight - chart.getHeight()) >= 1)
@@ -64,7 +70,7 @@ export default function ModalChart({ option, height, label, inputs }: Props) {
       instance.current = null;
       previous.current = null;
     };
-  }, []);
+  }, [onHour]);
   useLayoutEffect(() => {
     const chart = instance.current!;
     const next = inputs ?? [option];

@@ -1,12 +1,12 @@
+import { sunshineColor } from './chartDesign.ts';
+
 export function formatSunshineHours(hours: number | null | undefined) {
   return hours == null ? '--' : hours.toFixed(2);
 }
 
 export function sunshineBarStyle(factor: number | null) {
   if (factor == null || factor <= 0) return null;
-  const background = factor >= 0.8 ? '#f59e0b'
-    : factor >= 0.5 ? '#fbbf24'
-    : factor >= 0.25 ? '#fcd34d' : '#ffeb99';
+  const background = sunshineColor(factor);
   return { height: factor * 100 + '%', minHeight: 6, background };
 }
 

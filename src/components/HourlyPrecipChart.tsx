@@ -10,7 +10,7 @@ import { TodayAmounts } from './ForecastAmountsModal';
  */
 import { useState, useEffect } from 'react';
 import ModalChart from './ModalChart';
-import { chartDuration } from '../utils/chartMotion';
+import { chartDesign, chartDuration, cumulativeStyle, traceBars } from '../utils/chartDesign';
 import * as echarts from '../utils/echarts';
 import { Droplets } from 'lucide-react';
 import type { HistoricalDay } from '../api/historicalDay';
@@ -87,7 +87,7 @@ export default function HourlyPrecipChart({
     }
     
     // Show every 3 hours
-    if (hour % (isMobile ? 6 : 3) === 0) {
+    if (hour % 3 === 0) {
       const ampm = hour >= 12 ? 'PM' : 'AM';
       const displayHour = hour % 12 || 12;
       return `{small|${displayHour} ${ampm}}`;
@@ -124,9 +124,8 @@ export default function HourlyPrecipChart({
   };
 
   // Colors
-  const barTop = darkMode ? 'rgba(90, 200, 255, 0.95)' : '#1440aed8';
-  const barBottom = darkMode ? 'rgba(0, 70, 130, 0.90)' : 'rgba(0,111,190,0.45)';
-  const cumulativeColor = darkMode ? '#14ae82e0' : '#14AE82';
+  const theme = chartDesign(darkMode);
+  const cumulativeColor = theme.cumulative;
 
   // Calculate y-axis max for precip bars
   const maxPrecip = Math.max(0, ...precipValues.filter((value): value is number => value != null));
@@ -297,43 +296,26 @@ export default function HourlyPrecipChart({
         name: 'Precipitation',
         type: 'bar',
         data: precipValues.map((v, i) => traces[i] ? { value: 0, itemStyle: { color: '#60a5fa' } } : v || null),
-        barMinHeight: 4,
         barWidth: '60%',
         itemStyle: {
-          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: barTop },
-            { offset: 1, color: barBottom }
-          ]),
+          color: theme.measuredRain,
           borderRadius: [3, 3, 0, 0]
         },
         emphasis: {
           itemStyle: {
-            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-              { offset: 0, color: darkMode ? 'rgba(120, 220, 255, 1)' : '#2563eb' },
-              { offset: 1, color: darkMode ? 'rgba(30, 100, 160, 1)' : 'rgba(0,130,210,0.7)' }
-            ])
+            color: theme.rainHover
           }
         },
         yAxisIndex: 0,
         z: 2
       },
+      ...traceBars('Precipitation', traces, '60%', '#60a5fa'),
       // Cumulative line (when enabled)
       ...(showCumulative ? [{
         name: 'Cumulative',
         type: 'line' as const,
         data: cumulativeValues,
-        smooth: true,
-        symbol: 'none',
-        lineStyle: {
-          width: 2.5,
-          color: cumulativeColor
-        },
-        areaStyle: {
-          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: darkMode ? 'rgba(20, 174, 130, 0.3)' : 'rgba(20, 174, 130, 0.25)' },
-            { offset: 1, color: darkMode ? 'rgba(20, 174, 130, 0.05)' : 'rgba(20, 174, 130, 0.02)' }
-          ])
-        },
+        ...cumulativeStyle(darkMode),
         markPoint: {
         data: cumulativeValues[cumulativeValues.length - 1] == null ? [] : [
             {
@@ -382,12 +364,10 @@ export default function HourlyPrecipChart({
       <div style={{
         width: '100%',
         height: isMobile ? 'clamp(230px, 85dvh - 200px, 340px)' : 'clamp(280px, 80dvh - 240px, 380px)',
-        background: darkMode ? '#1e293b' : '#ffffff',
+        background: theme.panel,
         borderRadius: '12px',
         padding: isMobile ? '8px' : '16px',
-        boxShadow: darkMode 
-          ? '0 2px 8px rgba(0, 0, 0, 0.3)' 
-          : '0 2px 8px rgba(0, 0, 0, 0.08)'
+        boxShadow: theme.shadow
       }}>
         <ModalChart key={(filterDate ?? data[0]?.ts_local.slice(0, 10) ?? '')} option={option}
           inputs={[data, darkMode, isMobile, stationName, showCumulative, historicalDay]} />

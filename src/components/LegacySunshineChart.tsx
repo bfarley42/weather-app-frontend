@@ -6,7 +6,7 @@
  */
 import { useEffect, useState } from 'react';
 import ModalChart from './ModalChart';
-import { chartDuration } from '../utils/chartMotion';
+import { chartDuration, sunshineColor } from '../utils/chartDesign';
 import * as echarts from '../utils/echarts';
 import { legacySunFactor, type HistoricalSunshine } from '../utils/historicalSunshine';
 import { observationClock } from '../utils/observationClock';
@@ -165,12 +165,7 @@ export default function LegacySunshineChart({
       return darkMode ? '#1e293b' : '#cbd5e1'; // Night - gray
     }
     if (d.value == null) return 'transparent';
-    // Gradient from gray (0%) to gold (100%)
-    const intensity = d.value / 100;
-    if (intensity >= 0.8) return '#f59e0b'; // Bright sun
-    if (intensity >= 0.5) return '#fbbf24'; // Moderate sun
-    if (intensity >= 0.25) return '#fcd34d'; // Light sun
-    return darkMode ? '#475569' : '#94a3b8'; // Cloudy
+    return d.value > 0 ? sunshineColor(d.value / 100) : 'transparent';
   });
 
   const option: echarts.EChartsOption = {

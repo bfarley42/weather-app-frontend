@@ -1,6 +1,5 @@
 import { freshGrid } from '../utils/todayForecast';
 import type { TodayScope } from '../utils/todayForecast';
-import TodayPlot from './TodayPlot';
 // src/components/WindModal.tsx
 /**
  * Modal for displaying hourly wind speed breakdown
@@ -290,8 +289,7 @@ export default function WindModal({
               </div>
 
               {/* Chart */}
-              {todayScope ? <TodayPlot scope={todayScope} rows={filteredData} metric="avg_wspd_mph" dark={darkMode} /> : <>
-              <WindChart
+              <WindChart todayScope={todayScope}
                 data={filteredData}
                 darkMode={darkMode}
                 filterDate={filterDate}
@@ -302,14 +300,14 @@ export default function WindModal({
               <div className="wind-legend">
                 <div className="legend-item">
                   <div className="legend-line wind-line" />
-                  <span>Wind Speed</span>
+                  <span>{todayScope ? 'Measured' : 'Wind Speed'}</span>
                 </div>
                 <div className="legend-item">
                   <div className="legend-diamond" />
                   <span>Gusts</span>
                 </div>
+                {todayScope && issued && <div className="legend-item"><div className="forecast-line" />Forecast</div>}
               </div>
-              </>}
             </>
           )}
         </div>

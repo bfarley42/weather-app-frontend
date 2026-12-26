@@ -1,5 +1,5 @@
 import ModalChart from './ModalChart';
-import { chartDuration } from '../utils/chartMotion';
+import { chartDuration, chartDesign } from '../utils/chartDesign';
 import { useMemo } from 'react';
 import * as echarts from '../utils/echarts';
 import { soFarBars, type SnowSoFar } from '../utils/snowSoFar';
@@ -18,6 +18,7 @@ export default function SnowSoFarChart({ estimate, title, darkMode, isMobile }: 
   const bars = useMemo(() => soFarBars(estimate), [estimate]);
   const option = useMemo<echarts.EChartsOption>(() => {
     const maxCum = Math.max(0, ...bars.map(b => b.cum));
+    const theme = chartDesign(darkMode);
     const text = darkMode ? '#e2e8f0' : '#1e293b';
     const muted = darkMode ? '#94a3b8' : '#64748b';
     return {
@@ -41,13 +42,13 @@ export default function SnowSoFarChart({ estimate, title, darkMode, isMobile }: 
         type: 'category',
         data: bars.map(b => b.label),
         axisTick: { show: false },
-        axisLine: { lineStyle: { color: darkMode ? '#475569' : '#cbd5e1' } },
+        axisLine: { lineStyle: { color: theme.axis } },
         axisLabel: { interval: isMobile ? 5 : 2, fontSize: isMobile ? 9 : 11, color: muted },
       },
       yAxis: {
         type: 'value', min: 0, max: maxCum > 1 ? undefined : 1,
-        axisLine: { show: true, lineStyle: { color: darkMode ? '#475569' : '#cbd5e1' } },
-        splitLine: { lineStyle: { color: darkMode ? 'rgba(71, 85, 105, 0.4)' : 'rgba(203, 213, 225, 0.6)', type: 'dashed' } },
+        axisLine: { show: true, lineStyle: { color: theme.axis } },
+        splitLine: { lineStyle: { color: theme.grid, type: 'dashed' } },
         axisLabel: { formatter: (v: number) => (v === 0 ? '0' : `${v}″`), fontSize: isMobile ? 9 : 11, color: darkMode ? '#64748b' : '#94a3b8' },
       },
       series: [

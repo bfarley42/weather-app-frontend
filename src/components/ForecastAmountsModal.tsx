@@ -1,5 +1,5 @@
 import ModalChart from './ModalChart';
-import { chartDuration } from '../utils/chartMotion';
+import { chartDesign, chartDuration, cumulativeStyle, lineArea, nowRule, totalBadge, traceBars } from '../utils/chartDesign';
 import { HOUR, todayRain, type TodayScope, type Reading } from '../utils/todayForecast';
 import { precipLabel } from '../utils/historicalPrecipitation';
 // Forecast-day precipitation or snowfall: NWS amounts in their native periods as wide
@@ -88,26 +88,37 @@ function AmountsChart({ detail, date, timezone, today, stationName, source, dark
     const wettest = day.items.reduce<typeof day.items[number] | null>((best, b) => (!best || b.share > best.share ? b : best), null);
     const clock = (iso: string) => formatStationClock(Date.parse(iso), timezone);
 
-    const barTop = snow ? (darkMode ? 'rgba(186, 230, 253, 0.95)' : '#38bdf8') : (darkMode ? 'rgba(96, 165, 250, 0.95)' : '#3b82f6');
-    const barBottom = snow ? (darkMode ? 'rgba(56, 189, 248, 0.5)' : 'rgba(14, 165, 233, 0.4)') : (darkMode ? 'rgba(37, 99, 235, 0.5)' : 'rgba(59, 130, 246, 0.35)');
-    const lineColor = darkMode ? '#a5b4fc' : '#6366f1';
-    const maxAmount = Math.max(0, ...day.items.map(b => b.share), ...(today?.groups.map(g => g.amount ?? 0) ?? []),
-      cumulative ? today?.total ?? 0 : 0);
+    const theme = chartDesign(darkMode);
+    const lineColor = theme.chance;
+    const showTotal = !!today && cumulative;
+    const lastTotal = today?.rows.filter(r => r.cumulative != null).at(-1);
+    const totalScale = Math.max(.5, Math.ceil((lastTotal?.cumulative ?? 0) * 2) / 2);
+    const maxAmount = Math.max(0, ...day.items.map(b => b.share), ...(today?.groups.map(g => g.amount ?? 0) ?? []));
     const ceiling = Math.max(snow ? 1 : .25, Math.ceil(maxAmount * 4) / 4);
-    const forecastColor = new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: barTop }, { offset: 1, color: barBottom }]);
+    const forecastColor = snow ? theme.snow : theme.rain;
     const measuredColor = darkMode ? '#3b82f6' : '#2563eb';
 
     const label = (value: number, index: number) => {
       if (value + Number.EPSILON < .01) return '';
       const near = pops.slice(Math.max(0, index - 1), index + 2).filter((v): v is number => v != null);
-      const labelY = value / ceiling * 100 + 11 / (height - 66) * 100;
+      const plotHeight = height - (showTotal && isMobile ? 85 : 66);
+      const labelY = (value / ceiling + 11 / plotHeight) * 100;
+      if (showTotal && today && lastTotal) {
+        const radius = isMobile ? 2 : 1;
+        const nearby = today.rows.slice(Math.max(0, index - radius), index + radius + 1)
+          .flatMap(r => r.cumulative == null ? [] : [r.cumulative / totalScale * plotHeight]);
+        const y = labelY * plotHeight / 100;
+        if (y >= Math.min(...nearby) - 8 && y <= Math.max(...nearby) + 8) return '';
+        const badgeY = (lastTotal.cumulative ?? 0) / totalScale * plotHeight + 16;
+        if (Math.abs(index - today.rows.indexOf(lastTotal)) <= radius * 2 && Math.abs(y - badgeY) < 16) return '';
+      }
       if (near.length && Math.min(...near) - 6 < labelY && Math.max(...near) + 6 > labelY) return '';
       return inches(value, snow ? 1 : 2);
     };
-    const labelStyle = { show: true, textBorderColor: darkMode ? '#1e293b' : '#fff', textBorderWidth: 2, position: 'top' as const, fontSize: 11, color: darkMode ? '#e2e8f0' : '#1e293b' };
+    const labelStyle = { show: true, textBorderColor: darkMode ? '#1e293b' : '#fff', textBorderWidth: today ? 2 : 0, position: 'top' as const, fontSize: 11, color: darkMode ? '#e2e8f0' : '#1e293b' };
     const option: echarts.EChartsOption = {
       backgroundColor: 'transparent',
-      grid: { top: 36, right: 40, bottom: 30, left: 44 },
+      grid: { top: showTotal && isMobile ? 55 : 36, right: showTotal ? 78 : 40, bottom: 30, left: 44 },
       legend: { top: 0, textStyle: { color: darkMode ? '#cbd5e1' : '#475569', fontSize: 11 }, itemWidth: 14, itemHeight: 8 },
       tooltip: {
         confine: true, axisPointer: { type: 'none' },
@@ -124,7 +135,11 @@ function AmountsChart({ detail, date, timezone, today, stationName, source, dark
               ? 'Forecast ' + (h.pop_pct == null ? 'unavailable' : h.pop_pct + '%')
               : h.measured == null ? 'No report' : precipLabel(h.measured)));
             const periods = today.blocks.filter(b => group.hours.some(h => Date.parse(h.ts_utc) >= b.from && Date.parse(h.ts_utc) < b.to));
-            for (const b of periods) details.push(clock(new Date(b.sourceStart).toISOString()) + '–' +
+            if (cumulative) {
+            const total = group.hours.filter(h => h.cumulative != null).at(-1)?.cumulative;
+            if (total != null) details.push('Cumulative ' + inches(total));
+          }
+          for (const b of periods) details.push(clock(new Date(b.sourceStart).toISOString()) + '–' +
               clock(new Date(b.to).toISOString()) + ': ' + inches(b.original) + ' expected');
             return details.join('<br/>');
           }
@@ -142,16 +157,22 @@ function AmountsChart({ detail, date, timezone, today, stationName, source, dark
           formatter: (v: string, i: number) => (i % 6 === 0 ? hourLabel(v) : '') },
       },
       yAxis: [
-        { type: 'value', min: 0, max: ceiling, show: !!today || amounts,
+        { type: 'value', min: 0, max: !today && maxAmount > (snow ? 1 : .25) ? undefined : ceiling, show: !!today || amounts,
           axisLine: { show: true, lineStyle: { color: darkMode ? '#475569' : '#cbd5e1' } },
           splitLine: { lineStyle: { color: darkMode ? 'rgba(71, 85, 105, 0.4)' : 'rgba(203, 213, 225, 0.6)', type: 'dashed' } },
           axisLabel: { formatter: (v: number) => (v === 0 ? '0' : `${v}"`), fontSize: isMobile ? 9 : 11, color: darkMode ? '#64748b' : '#94a3b8' } },
         { type: 'value', min: 0, max: 100, show: maxPop >= 0, splitLine: { show: false },
           axisLabel: { formatter: '{value}%', fontSize: isMobile ? 9 : 11, color: darkMode ? '#64748b' : '#94a3b8' } },
+        ...(showTotal ? [{
+          type: 'value' as const, position: 'right' as const, min: 0, offset: 38,
+          max: totalScale,
+          splitLine: { show: false }, axisLine: { show: true, lineStyle: { color: theme.cumulative } },
+          axisLabel: { formatter: (v: number) => inches(v), color: theme.cumulative, fontSize: isMobile ? 9 : 11 },
+        }] : []),
       ],
       series: [
         ...(today ? [{
-          type: 'bar' as const, name: 'Measured', barCategoryGap: '0%', barGap: '-100%', barMinHeight: 4, barWidth: '110%', emphasis: { disabled: true },
+          type: 'bar' as const, name: 'Measured', barCategoryGap: '0%', barGap: '-100%', barWidth: '110%', emphasis: { disabled: true },
           data: today.rows.map(h => {
             const g = today.groups[h.group];
             return h.forecast ? null : g.amount || (g.trace ? 0 : null);
@@ -163,9 +184,13 @@ function AmountsChart({ detail, date, timezone, today, stationName, source, dark
             return h === g.observed[Math.floor((g.observed.length - 1) / 2)] ? label(g.amount ?? 0, p.dataIndex) : '';
           } },
         }] : []),
+        ...(today ? traceBars('Measured', today.rows.map(h => {
+          const group = today.groups[h.group];
+          return !h.forecast && group.trace && group.amount === 0;
+        }), '110%', measuredColor) : []),
         ...(amounts ? [{
           name: today ? 'Forecast' : (snow ? 'Snow' : 'Precip') + ' (' + periods + ')', type: 'bar' as const, barCategoryGap: '0%', barGap: '-100%', yAxisIndex: 0,
-          barWidth: today ? '110%' : '100%', emphasis: { disabled: true },
+          barWidth: today ? '110%' : '100%', emphasis: { disabled: !!today },
           data: perHour.map(h => h.amount || null),
           itemStyle: { color: today ? (darkMode ? '#80adde' : '#60a5fa') : forecastColor, opacity: today ? 1 : 0.85 },
           labelLayout: { hideOverlap: true },
@@ -176,12 +201,13 @@ function AmountsChart({ detail, date, timezone, today, stationName, source, dark
             } },
         }] : []),
         ...(today && cumulative ? [{ name: 'Cumulative', type: 'line' as const, data: today.rows.map(r => r.cumulative),
-          showSymbol: false, lineStyle: { color: '#fba45b' } }] : []),
+          showSymbol: false, yAxisIndex: 2, ...cumulativeStyle(darkMode),
+          markPoint: lastTotal ? totalBadge(lastTotal.cumulative, today.rows.indexOf(lastTotal), isMobile, darkMode) : undefined }] : []),
         ...(maxPop >= 0 || amounts ? [{
-          name: maxPop >= 0 ? 'Chance' : '', type: 'line' as const, yAxisIndex: 1, data: pops, smooth: true, showSymbol: false, emphasis: { disabled: true },
+          name: maxPop >= 0 ? 'Chance' : '', type: 'line' as const, yAxisIndex: 1, data: pops, smooth: true, showSymbol: false, emphasis: { disabled: !!today },
           lineStyle: { width: 2, color: lineColor, type: today ? 'dashed' as const : 'solid' as const }, itemStyle: { color: lineColor },
-          markLine: today ? { animation: false, silent: true, symbol: 'none', lineStyle: { type: 'solid' as const, width: 1, color: darkMode ? '#cbd5e1' : '#475569' },
-            label: { formatter: 'Now', fontSize: 10, textBorderWidth: 0, color: darkMode ? '#cbd5e1' : '#475569' }, data: [{ xAxis: Math.min(rows.length - 1, (today.boundary - today.start) / HOUR) }] } : undefined,
+          areaStyle: today ? lineArea('chance', darkMode, true) : undefined,
+          markLine: today ? nowRule(Math.min(rows.length - 1, (today.boundary - today.start) / HOUR), darkMode) : undefined,
         }] : []),
       ],
       animationDuration: snow ? chartDuration.snow : chartDuration.precipitation,
@@ -212,7 +238,7 @@ function AmountsChart({ detail, date, timezone, today, stationName, source, dark
               <span className="precip-total-label">{amounts ? 'expected' : 'highest chance'}</span>
             </div>
           </div>}
-          <div className={`snowfall-chart-card ${darkMode ? 'dark' : ''}`} style={{ height: 'auto' }}>
+          <div className={`snowfall-chart-card ${darkMode ? 'dark' : ''}`} style={today ? { height: 'auto' } : undefined}>
             <ModalChart key={date} option={option} height={height} />
           </div>
           {(!today || today.hasForecast) && <div className="snowfall-modal-stats">

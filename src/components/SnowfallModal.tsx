@@ -1,5 +1,5 @@
 import ModalChart from './ModalChart';
-import { chartDuration } from '../utils/chartMotion';
+import { chartDesign, chartDuration, traceBars } from '../utils/chartDesign';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ExternalLink, Snowflake } from 'lucide-react';
@@ -95,8 +95,6 @@ export default function SnowfallModal({ source, stationId, day, date, recentDays
   const amount = headline ? estimateAmount(headline.total_in)
     : day && (day.trace || day.snowfall_in != null) ? snowAmount(day) : null;
 
-  const barTop = darkMode ? 'rgba(186, 230, 253, 0.95)' : '#38bdf8';
-  const barBottom = darkMode ? 'rgba(56, 189, 248, 0.55)' : 'rgba(14, 165, 233, 0.45)';
   const maxValue = Math.max(0, ...bars.map(b => b.inches ?? 0));
   const option = useMemo<echarts.EChartsOption>(() => ({
     backgroundColor: 'transparent',
@@ -135,18 +133,20 @@ export default function SnowfallModal({ source, stationId, day, date, recentDays
       axisLabel: { formatter: (v: number) => (v === 0 ? '0' : `${v}"`), fontSize: isMobile ? 9 : 11, color: darkMode ? '#64748b' : '#94a3b8' },
     },
     series: [{
-      name: 'Snowfall', type: 'bar', barWidth: '60%', barMinHeight: 4,
+      name: 'Snowfall', type: 'bar', barWidth: '60%',
       data: bars.map((b, i) => ({
         value: b.value,
-        itemStyle: b.itemStyle ?? (b.value && i === bars.length - 1 ? { borderColor: darkMode ? '#e0f2fe' : '#0369a1', borderWidth: 1.5 } : undefined),
+        itemStyle: i === bars.length - 1 && b.value != null
+          ? { ...b.itemStyle, borderColor: darkMode ? '#e0f2fe' : '#0369a1', borderWidth: b.trace ? 1 : 1.5 }
+          : b.itemStyle,
       })),
       itemStyle: {
-        color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: barTop }, { offset: 1, color: barBottom }]),
+        color: chartDesign(darkMode).measuredSnow,
         borderRadius: [3, 3, 0, 0],
       },
-    }],
+    }, ...traceBars('Snowfall', bars.map(b => b.trace), '60%', '#60a5fa', darkMode ? '#e0f2fe' : '#0369a1')],
     animationDuration: chartDuration.snow,
-  }), [bars, barTop, barBottom, maxValue, darkMode, isMobile]);
+  }), [bars, maxValue, darkMode, isMobile]);
 
   const loaded = !!recentDays || seasonDays !== undefined;
 

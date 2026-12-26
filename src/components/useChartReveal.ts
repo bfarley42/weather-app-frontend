@@ -1,7 +1,7 @@
 import { useLayoutEffect, type RefObject } from 'react';
 import { cubicOut, motionQuery, revealDelay } from '../utils/chartMotion';
 
-// One timeline for the entire day. Animate the clip, never the path or dash offset.
+// The daylight DOM bars follow the same timing as the native ECharts bars.
 export function useChartReveal(root: RefObject<HTMLElement | null>, day: string, duration: number) {
   useLayoutEffect(() => {
     const node = root.current;
@@ -9,10 +9,6 @@ export function useChartReveal(root: RefObject<HTMLElement | null>, day: string,
     if (!node || media.matches || !node.animate) return;
     const animations: Animation[] = [];
     const timing = { duration, easing: cubicOut };
-    node.querySelectorAll('[data-sweep]').forEach(el => {
-      animations.push(el.animate([{ clipPath: 'inset(-10% 100% -10% 0)' },
-        { clipPath: 'inset(-10% 0 -10% 0)' }], timing));
-    });
     node.querySelectorAll('.daylight-bar').forEach(el => {
       animations.push(el.animate([{ transform: 'scaleY(0)' }, { transform: 'scaleY(1)' }], timing));
     });

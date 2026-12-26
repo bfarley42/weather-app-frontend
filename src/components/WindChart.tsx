@@ -8,7 +8,9 @@
  */
 import { useEffect, useState } from 'react';
 import ModalChart from './ModalChart';
-import { chartDuration } from '../utils/chartMotion';
+import { chartDesign, chartDuration, lineArea } from '../utils/chartDesign';
+import TodayPlot from './TodayPlot';
+import type { TodayScope } from '../utils/todayForecast';
 import * as echarts from '../utils/echarts';
 import { observationClock } from '../utils/observationClock';
 import { withEstimatedDashes } from '../utils/estimated';
@@ -22,6 +24,7 @@ interface HourlyData {
 }
 
 interface WindChartProps {
+  todayScope?: TodayScope;
   data: HourlyData[];
   darkMode?: boolean;
   filterDate?: string;
@@ -29,6 +32,7 @@ interface WindChartProps {
 }
 
 export default function WindChart({
+  todayScope,
   data,
   darkMode = false,
   filterDate,
@@ -43,7 +47,7 @@ export default function WindChart({
   }, []);
 
 
-  if (!data || data.length === 0) {
+  if (!data || (!todayScope && data.length === 0)) {
     return (
       <div style={{ 
         padding: '40px 20px', 
@@ -97,10 +101,8 @@ export default function WindChart({
   });
 
   // Colors
-  const windColor = darkMode ? '#22d3ee' : '#0891b2';
-  const gustColor = darkMode ? '#f97316' : '#ea580c';
-  const areaColorTop = darkMode ? 'rgba(34, 211, 238, 0.3)' : 'rgba(8, 145, 178, 0.2)';
-  const areaColorBottom = darkMode ? 'rgba(34, 211, 238, 0.05)' : 'rgba(8, 145, 178, 0.02)';
+  const theme = chartDesign(darkMode);
+  const { wind: windColor, gust: gustColor } = theme;
 
   // Calculate y-axis max
   const allValues = [
@@ -231,12 +233,7 @@ if (gustParam && gustParam.value !== null && gustParam.value !== undefined && !i
   itemStyle: {
     color: windColor
   },
-  areaStyle: {
-    color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-      { offset: 0, color: areaColorTop },
-      { offset: 1, color: areaColorBottom }
-    ])
-  },
+  areaStyle: lineArea('wind', darkMode),
   emphasis: {
     scale: true,
     lineStyle: {
@@ -298,15 +295,15 @@ if (gustParam && gustParam.value !== null && gustParam.value !== undefined && !i
     <div style={{
       width: '100%',
       height: isMobile ? 'clamp(150px, 90dvh - 390px, 300px)' : 'clamp(250px, 85dvh - 367px, 340px)',
-      background: darkMode ? '#1e293b' : '#ffffff',
+      background: theme.panel,
       borderRadius: '12px',
       padding: isMobile ? '8px' : '12px',
-      boxShadow: darkMode 
-        ? '0 2px 8px rgba(0, 0, 0, 0.3)' 
-        : '0 2px 8px rgba(0, 0, 0, 0.08)'
+      boxShadow: theme.shadow
     }}>
+      {todayScope ? <TodayPlot key={todayScope.date} option={option} scope={todayScope} rows={sortedData}
+        metric="avg_wspd_mph" dark={darkMode} mobile={isMobile} inputs={[data, todayScope, darkMode, isMobile]} /> :
       <ModalChart key={(filterDate ?? data[0]?.ts_local.slice(0, 10) ?? '')} option={option}
-          inputs={[data, darkMode, isMobile, timezone]} />
+          inputs={[data, darkMode, isMobile, timezone]} />}
     </div>
   );
 }

@@ -11,9 +11,10 @@ import TodayPlot from './TodayPlot';
 
 import { useState, useEffect, useCallback } from 'react';
 import ModalChart from './ModalChart';
-import { chartDuration } from '../utils/chartMotion';
+import { chartDesign, chartDuration, lineArea } from '../utils/chartDesign';
+import ForecastIssued from './ForecastIssued';
+import { freshGrid } from '../utils/todayForecast';
 import { formatDayLabel } from '../utils/dayTiles';
-import * as echarts from '../utils/echarts';
 import { API_URL } from '../config';
 import './HourlyChartSimple.css';
 import { observationClock } from '../utils/observationClock';
@@ -87,7 +88,7 @@ export default function HourlyChartSimple({
   const [normals, setNormals] = useState<NormalData[]>([]);
 
   // Loading hidden normals should not interrupt the opening animation.
-  const chartInputs = [data, stationName, darkMode, isMobile, activeRange,
+  const chartInputs = [todayScope, data, stationName, darkMode, isMobile, activeRange,
     filterDate, timezone, todayDate, showFeelsLike, showNormals, showAvgLine,
     showNormals ? normals : null];
   // Sync activeRange with initialRange prop when it changes
@@ -312,8 +313,10 @@ export default function HourlyChartSimple({
     return { avgTemp, minTemp, maxTemp, days, avgNormalHigh, avgNormalLow, normalAvg, deviation };
   })();
 
+  const theme = chartDesign(darkMode);
+  const issued = todayScope && freshGrid(todayScope);
   const option: any = {
-    backgroundColor: darkMode ? '#1a1a2e' : '#ffffff',
+    backgroundColor: theme.temperaturePanel,
     
     title: {
       text: shortenStationName(stationName),
@@ -570,26 +573,16 @@ export default function HourlyChartSimple({
       symbolSize: 4,
       showSymbol: false,
         itemStyle: {
-        color: darkMode ? '#18a32fff' : '#bd0b0bd5',
+        color: showFeelsLike && todayScope ? (darkMode ? '#b5c1d1' : '#8493a8') : darkMode ? '#18a32fff' : '#bd0b0bd5',
         borderColor: darkMode ? '#1a1a2e' : '#fff',
         borderWidth: 2
       },
       lineStyle: {
         width: 2.0,
-        opacity: showFeelsLike ? 0.5 : 1,  // ADD THIS - fade when feels like shown
-        color: showFeelsLike ? 
-        new echarts.graphic.LinearGradient(0, 0, 1, 0, [
-          { offset: 0, color: darkMode ? '#b6bdbae0' : '#aca6a4f1' },
-          { offset: 1, color: darkMode ? '#848f8cff' : '#867777b6' }
-        ])        
-        :
-        new echarts.graphic.LinearGradient(0, 0, 1, 0, [
-          { offset: 0, color: darkMode ? '#0fc076c2' : '#a52b06f1' },
-          { offset: 1, color: darkMode ? '#119675ff' : '#910404b6' }
-        ])
-
-
+        opacity: showFeelsLike ? (todayScope ? 0.8 : 0.5) : 1,
+        color: showFeelsLike ? theme.comparison : theme.temperature
       },
+      areaStyle: showFeelsLike ? undefined : lineArea('temperature', darkMode),
 markPoint: showFeelsLike ? undefined : (lastTemp ? {
   data: [
     {
@@ -654,15 +647,16 @@ markPoint: showFeelsLike ? undefined : (lastTemp ? {
   name: 'Feels Like',
   type: 'line',
   data: feelsLike,
+  areaStyle: lineArea('feels', darkMode),
   smooth: true,
   connectNulls: !filterDate,
   symbol: 'none',
   lineStyle: {
     width: 2,  // Make it prominent
-    color: darkMode ? '#e74b0eff' : '#e25614ff'
+    color: theme.feels
   },
     itemStyle: {
-        color: darkMode ? '#e74b0eff': '#e25614ff', // 👈 match line
+        color: theme.feels, // 👈 match line
         opacity: darkMode ? 0.8: 0.5,
       },
 markPoint: lastFeelsLike ? {
@@ -948,23 +942,23 @@ markPoint: lastFeelsLike ? {
 
 
       {/* Chart */}
-      {todayScope && todayDate ? <TodayPlot scope={todayScope} rows={data} dark={darkMode}
-        title={stationName} metric={showFeelsLike ? 'feelslike_f' : 'tmpf'}
-        average={showAvgLine ? periodStats.avgTemp : null}
-        normals={showNormals ? [periodStats.avgNormalHigh, periodStats.avgNormalLow] : []} />
-        : <div style={{
+      {issued && <ForecastIssued issuedAt={issued.issuedAt} timezone={issued.timezone} />}
+      <div style={{
         width: '100%',
         height: isMobile ? '420px' : '520px',
-        background: darkMode ? '#1a1a2e' : '#ffffff',
+        background: theme.temperaturePanel,
         borderRadius: isMobile ? '8px' : '12px',
         padding: isMobile ? '8px' : '16px',
         boxShadow: '0 2px 8px rgba(0, 0, 0, 0.08)'
       }}>
+        {todayScope && todayDate ? <TodayPlot key={todayDate + String(showFeelsLike)} option={option}
+          scope={todayScope} rows={data} metric={showFeelsLike ? 'feelslike_f' : 'tmpf'}
+          dark={darkMode} mobile={isMobile} inputs={chartInputs} /> :
         <ModalChart key={(filterDate ?? data[0]?.ts_local.slice(0, 10) ?? '') + String(showFeelsLike)} option={option}
-          inputs={chartInputs} />
-      </div>}
+          inputs={chartInputs} />}
+      </div>
 
-      {todayDate && !todayScope && <p className="today-period-caption">{formatDayLabel(todayDate)}</p>}
+      {todayDate && <p className="today-period-caption">{formatDayLabel(todayDate)}</p>}
       {todayDate ? <div className={`today-temperature-cards ${darkMode ? 'dark' : ''}`}>
         <button type="button" className="today-temperature-card" aria-pressed={showAvgLine} onClick={() => setShowAvgLine(v => !v)}>
           <span className="today-card-heading"><WiThermometer aria-hidden="true" size={18} />Average Temp</span>
