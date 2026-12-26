@@ -7,10 +7,12 @@ import { sunshineBarStyle } from '../utils/sunshineDisplay';
 export default function SunshineChart({ day, historical, showCutoff }: { day: Daylight; historical: boolean; showCutoff: boolean }) {
   const root = useRef<HTMLDivElement>(null);
   useChartReveal(root, day.local_date, chartDuration.sunshine);
-  const [focus, setFocus] = useState<string | null>(null);
+  const [selection, setSelection] = useState<string | null>(null);
+  const [hover, setHover] = useState<string | null>(null);
   const { hours, edges, cutoff } = daylightPlot(day);
   const markCutoff = showCutoff && cutoff > 0 && cutoff < 100;
-  const active = hours.find(h => h.start_utc === focus) ?? initialSunshineHour(hours, historical);
+  const selected = hours.find(h => h.start_utc === selection);
+  const active = selected ?? hours.find(h => h.start_utc === hover) ?? initialSunshineHour(hours, historical);
   return (
     <div className="daylight-chart" ref={root}>
       <div className="daylight-plot" role="group" aria-label="Hourly sunshine intensity">
@@ -20,8 +22,11 @@ export default function SunshineChart({ day, historical, showCutoff }: { day: Da
           const hour = Number(h.local_start.slice(11, 13));
           return (
             <button type="button" key={h.start_utc} aria-label={h.info}
-              onFocus={() => setFocus(h.start_utc)} onPointerEnter={() => setFocus(h.start_utc)}
-              onClick={() => setFocus(h.start_utc)} className={h === active && h.status === 'observed' ? 'selected' : ''}>
+              aria-pressed={h === selected}
+              onFocus={() => setSelection(h.start_utc)}
+              onPointerEnter={() => { if (!selected) setHover(h.start_utc); }}
+              onClick={() => setSelection(h.start_utc)}
+              className={h === active ? 'selected' : ''}>
               {h.segments.map(seg => (
                 <span key={seg.left} className={'daylight-span ' + h.status}
                   style={{ left: seg.left + '%', width: seg.width + '%' }}>
