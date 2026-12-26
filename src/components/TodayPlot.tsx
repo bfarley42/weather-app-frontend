@@ -2,7 +2,7 @@ import { formatDayLabel } from '../utils/dayTiles';
 import ForecastIssued from './ForecastIssued';
 import './Snowfall.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { HOUR, hourFormatter, todayPlot, type Metric, type Reading, type TodayScope } from '../utils/todayForecast';
+import { HOUR, hourFormatter, temperatureReadout, temperatureScale, todayPlot, type Metric, type Reading, type TodayScope } from '../utils/todayForecast';
 import './TodayPlot.css';
 
 interface Props {
@@ -32,6 +32,8 @@ export default function TodayPlot({ scope, rows, metric, dark, title, average, n
     () => todayPlot(scope, rows, metric), [scope, rows, metric]);
   const wind = metric === 'avg_wspd_mph';
   const temp = !wind;
+  const feels = metric === 'feelslike_f';
+  const gray = dark ? '#b5c1d1' : '#8493a8';
   const clock = useMemo(() => hourFormatter(timezone).format, [timezone]);
   const compact = width < 500;
   const height = compact ? 242 : 300;
@@ -47,18 +49,22 @@ export default function TodayPlot({ scope, rows, metric, dark, title, average, n
   const combined = [...measured, ...future];
   const axisValues = [...combined.flatMap(p => [p.row[metric], wind ? p.row.max_gust_mph : p.row.tmpf]), ...(normals ?? []), average];
   const values = axisValues.filter((v): v is number => v != null);
-  const floor = temp && values.length ? Math.floor(Math.min(...values)) - 2 : 0;
-  const rawMax = Math.max(floor + 4, ...values);
-  const interval = Math.ceil((rawMax - floor + (temp ? 2 : 0)) / 4);
-  const y = (v: number) => bottom - (bottom - top) * (v - floor) / (4 * interval);
+  const { floor, interval, count } = wind
+    ? { floor: 0, interval: Math.ceil(Math.max(4, ...values) / 4), count: 4 }
+    : temperatureScale(values);
+  const y = (v: number) => bottom - (bottom - top) * (v - floor) / (count * interval);
   const path = (points: Point[], key: keyof Omit<Reading, 'ts_local' | 'ts_utc'>, stroke: string, dashed = false) => {
     const valid = points.filter(p => p.row[key] != null);
     // Cubic segments pass through the samples. Keep gaps and all hit tests on the raw data.
     const joined = (i: number) => i > 0 && i < valid.length &&
-      (valid[i].time - valid[i - 1].time <= HOUR || (dashed && i === 1 && valid[0] === last));
+      (valid[i].time - valid[i - 1].time <= HOUR || (dashed && i === 1 && measured.includes(valid[0])));
     const coords = valid.map(p => ({ x: x(p.time), y: y(p.row[key]!) }));
+    // The final forecast bucket extends to midnight, without adding a tappable sample.
+    if (temp && dashed && valid.at(-1)?.time === end - HOUR) coords.push({ x: right, y: coords.at(-1)!.y });
     const d = coords.map((p, i) => {
+      if (i === valid.length) return 'L' + p.x + ' ' + p.y;
       if (!joined(i)) return 'M' + p.x + ' ' + p.y;
+      if (temp && dashed && i === 1 && measured.includes(valid[0])) return 'L' + p.x + ' ' + p.y;
       const prev = coords[i - 1], dx = (p.x - prev.x) / 3;
       const slope = (j: number) => {
         const a = joined(j) ? coords[j].y - coords[j - 1].y : 0;
@@ -68,8 +74,8 @@ export default function TodayPlot({ scope, rows, metric, dark, title, average, n
       return 'C' + [prev.x + dx, prev.y + slope(i - 1), p.x - dx, p.y - slope(i), p.x, p.y].join(' ');
     }).join(' ');
     return <g fill={stroke}>
-      <path d={d} fill="none" stroke={stroke} strokeWidth={2.3} strokeDasharray={dashed ? '5 4' : undefined} />
-      {coords.map((p, i) => !joined(i) && !joined(i + 1) &&
+      <path d={d} fill="none" stroke={stroke} strokeWidth={stroke === gray ? 1.7 : 2.3} strokeDasharray={dashed ? '5 4' : undefined} />
+      {coords.map((p, i) => i < valid.length && !joined(i) && !joined(i + 1) &&
         <line key={i} x1={p.x - 3} x2={p.x + 3} y1={p.y} y2={p.y} stroke={stroke} strokeWidth="2" />)}
     </g>;
   };
@@ -78,16 +84,20 @@ export default function TodayPlot({ scope, rows, metric, dark, title, average, n
       Number(clock(t).split(' ')[0]) % (compact ? 6 : 3) === 0));
   const activeTime = (combined.some(p => p.time === selection) ? selection : undefined) ?? last?.time ?? future[0]?.time;
   const active = combined.find(p => p.time === activeTime);
-  const predicted = activeTime != null && (activeTime > now || (!active && activeTime === now));
-  const readout = activeTime == null ? 'No readings yet' : [clock(activeTime), predicted ? 'Forecast' : 'Measured',
-  active && active.row[metric] != null && (wind ? Math.round(active.row[metric]!) + ' mph' : degrees(active.row[metric]!)),
-  wind && active?.row.max_gust_mph != null && 'Gust ' + Math.round(active.row.max_gust_mph) + ' mph',
-  ].filter(Boolean).join(' · ');
+  const predicted = !!active && future.includes(active);
+  const readout = !active ? 'No readings yet' : temp
+    ? temperatureReadout(clock(active.time), active.row, feels, predicted)
+    : [clock(active.time), predicted ? 'Forecast' : 'Measured',
+      active.row.avg_wspd_mph != null && Math.round(active.row.avg_wspd_mph) + ' mph',
+      active.row.max_gust_mph != null && 'Gust ' + Math.round(active.row.max_gust_mph) + ' mph',
+    ].filter(Boolean).join(' · ');
   const choices = [...new Set(combined.map(p => p.time))].sort((a, b) => a - b);
   function pick(px: number) {
     if (choices.length) select(choices.reduce((a, b) => Math.abs(x(a) - px) < Math.abs(x(b) - px) ? a : b));
   }
   const peakGust = Math.max(...measured.map(p => p.row.max_gust_mph ?? 0));
+  const lastActual = measured.filter(p => p.row.tmpf != null).at(-1);
+  const actualLine = lastActual ? [lastActual, ...future] : future;
   const futureLine = last && future.length ? [last, ...future] : future;
   return <div ref={root} className={'today-plot' + (dark ? ' dark' : '')} style={{ color: ink }}>
     {title && <div className="snowfall-modal-header">
@@ -97,8 +107,11 @@ export default function TodayPlot({ scope, rows, metric, dark, title, average, n
     {!wind && hasForecast && <ForecastIssued issuedAt={scope.detail?.issuedAt ?? null} timezone={timezone} />}
     <div className={'snowfall-chart-card tp-chart' + (dark ? ' dark' : '')}>
     <div className="tp-key">
-      <span><i style={{ borderColor: color }} />Measured</span>
-      {hasForecast && <span><i style={{ borderColor: color, borderTopStyle: 'dashed' }} />Forecast</span>}
+      {temp && <span><i style={{ borderColor: color }} />{feels ? 'Feels like' : 'Temperature'}</span>}
+      {feels && <span><i style={{ borderColor: gray }} />Temperature</span>}
+      {temp && <span className="tp-divider" />}
+      <span><i style={{ borderColor: wind ? color : ink }} />Measured</span>
+      {hasForecast && <span><i className="tp-dashed" style={{ color: wind ? color : ink }} />Forecast</span>}
       {wind && combined.some(p => p.row.max_gust_mph != null) && <span style={{ color: gust }}>◆ Gusts</span>}
     </div>
     <svg viewBox={'0 0 ' + width + ' ' + height} role="slider" tabIndex={0} aria-label="Hourly weather"
@@ -107,7 +120,7 @@ export default function TodayPlot({ scope, rows, metric, dark, title, average, n
       onPointerDown={e => pick(e.clientX - e.currentTarget.getBoundingClientRect().left)}
       onPointerMove={e => { if (e.pointerType === 'mouse' || e.buttons) pick(e.clientX - e.currentTarget.getBoundingClientRect().left); }}>
       {hasForecast && <rect x={x(now)} y={top} width={right - x(now)} height={bottom - top} fill={color} opacity=".045" />}
-      {[0, 1, 2, 3, 4].map(i => {
+      {Array.from({ length: count + 1 }, (_, i) => i).map(i => {
         const v = floor + i * interval;
         return <g key={i}>
           <line x1={left} x2={right} y1={y(v)} y2={y(v)} stroke={grid} strokeDasharray="4 4" opacity=".6" />
@@ -120,7 +133,8 @@ export default function TodayPlot({ scope, rows, metric, dark, title, average, n
         <line x1={x(now)} x2={x(now)} y1={top - 6} y2={bottom} stroke={ink} strokeWidth="1" />
         <text x={x(now)} y={18} fontWeight="600">Now</text>
       </g>}
-      {temp && metric === 'feelslike_f' && path(measured, 'tmpf', '#94a3b8')}
+      {feels && path(measured, 'tmpf', gray)}
+      {feels && future.length > 0 && path(actualLine, 'tmpf', gray, true)}
       {[average, ...(normals ?? [])].map((v, i) => v != null && <g key={i}>
         <line x1={left} x2={right} y1={y(v)} y2={y(v)} stroke={ink} strokeDasharray="2 4" />
         <text x={left + 2} y={y(v) - 5} textAnchor="start">{i ? 'Normal' : 'Avg'} {degrees(v)}</text>
@@ -133,6 +147,7 @@ export default function TodayPlot({ scope, rows, metric, dark, title, average, n
         {path(future, 'max_gust_mph', gust, true)}
       </>}
       {future.length > 0 && path(futureLine, metric, color, true)}
+      {selection != null && <line x1={x(selection)} x2={x(selection)} y1={top} y2={bottom} stroke={ink} opacity=".45" strokeDasharray="2 3" />}
       {temp && marks.map(v => {
         const time = v === last?.row[metric] ? last.time : measured.find(p => p.row[metric] === v)!.time;
         return <g key={v} transform={'translate(' + clamp(x(time), 19) + ' ' + (y(v) + (v === low ? 15 : -15)) + ')'}>
@@ -140,11 +155,19 @@ export default function TodayPlot({ scope, rows, metric, dark, title, average, n
           <text y="4" fill="white" fontWeight="600">{degrees(v)}</text>
         </g>;
       })}
-      {labels.map(l => <g key={l.kind} transform={'translate(' + clamp(x(l.time), 59) + ' ' + (y(l.value) + (l.kind === 'high' ? -16 : 16)) + ')'}>
-        <rect x="-57" y="-10" width="114" height="20" rx="5" fill={dark ? '#172337' : 'white'} stroke={color} />
-        <text y="4" fill={color} fontWeight="600">Forecast {l.kind} {degrees(l.value)}</text>
-      </g>)}
-      {selection != null && <line x1={x(selection)} x2={x(selection)} y1={top} y2={bottom} stroke={ink} opacity=".6" strokeDasharray="2 3" />}
+      {labels.map(l => {
+        const cx = clamp(x(l.time), 65);
+        const highLabel = l.kind === 'high';
+        // Reserve room above both curves so a feels-like badge cannot hide the join.
+        const cy = feels && highLabel
+          ? Math.min(y(l.value), ...combined.flatMap(p => p.row.tmpf != null && Math.abs(x(p.time) - cx) < 78 ? [y(p.row.tmpf)] : [])) - 16
+          : y(l.value) + (highLabel ? -16 : 16);
+        return <g key={l.kind}>
+          {feels && <line x1={x(l.time)} x2={x(l.time)} y1={cy} y2={y(l.value)} stroke={color} strokeDasharray="2 3" />}
+          <rect x={cx - 63} y={cy - 10} width="126" height="20" rx="5" fill={dark ? '#172337' : 'white'} stroke={color} />
+          <text x={cx} y={cy + 4} fill={color} fontWeight="600">{feels ? 'Feels-like' : 'Forecast'} {l.kind} {degrees(l.value)}</text>
+        </g>;
+      })}
     </svg>
     <div className="tp-readout" aria-live="polite">{readout}</div>
     </div>

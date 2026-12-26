@@ -1,7 +1,7 @@
 import { forecastDay, periodLabel, forecastInches } from '../src/utils/forecastRows.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HOUR, todayRain, todayPlot, hourFormatter, tempMarks } from '../src/utils/todayForecast.ts';
+import { HOUR, todayRain, temperatureReadout, temperatureScale, todayPlot, hourFormatter, tempMarks } from '../src/utils/todayForecast.ts';
 import { parseForecastDetail } from '../src/utils/forecastRows.ts';
 
 const date = '2026-12-26', timezone = 'America/Los_Angeles';
@@ -44,8 +44,9 @@ test('midday: extrema stay measured, forecast labels and feels-like reflect thei
   assert.equal(p.future[0].time, Date.parse(iso(13)));
   assert.equal(hourFormatter(timezone).format(p.future[0].time), '1 PM');
   const feels = todayPlot(scope(12.5), data, 'feelslike_f');
-  assert.deepEqual(feels.labels.map(l => l.value), [46, 31]);
-  assert.equal(todayPlot(scope(12.5, { hours: hours.map(h => ({ ...h, feels_like_f: null })) }), data, 'feelslike_f').hasForecast, false);
+  assert.deepEqual(feels.labels.map(l => Math.round(l.value)), [55, 31]);
+  const withoutApparent = hours.map(h => ({ ...h, feels_like_f: null }));
+  assert.deepEqual(todayPlot(scope(12.5, { hours: withoutApparent }), data, 'feelslike_f').labels, feels.labels);
   assert.deepEqual(tempMarks([38, 41, 40.9]), [41, 38]);
   assert.deepEqual(tempMarks([41, 41]), [41]);
   assert.deepEqual(todayPlot(scope(12.5), [report(1, 38), report(12, 55)], 'tmpf').labels, []);
@@ -143,4 +144,33 @@ test('Seattle groups measurements, preserves traces and uses the highest remaini
   assert.equal(p.blocks.length,3);
   assert.equal(p.expected.toFixed(2),'0.19');
   assert.equal(todayRain({...scope(13),detail:null},[report(12)]).expected,null);
+});
+
+test('Seattle join preserves the real wind chill drop and both raw temperatures', () => {
+  const rows = [[47,7.863663],[48,7.1139126],[48.2,13.23397]].map(([tmpf,avg_wspd_mph],i) =>
+    ({...report(10+i,tmpf), avg_wspd_mph, feelslike_f: 99}));
+  const forecast = [[44,11.5],[44,12.7],[45,12.7]].map(([temp_f,wind_mph],i) =>
+    ({...hours[13+i],temp_f,wind_mph,feels_like_f: 99}));
+  const s = scope(12.5,{hours:forecast});
+  const p = todayPlot(s,rows,'feelslike_f');
+  const points = [...p.measured,...p.future];
+  assert.deepEqual(points.map(p=>p.row.tmpf),[47,48,48.2,44,44,45]);
+  assert.deepEqual(points.map(p=>Number(p.row.feelslike_f.toFixed(1))),[43.2,44.7,42.8,38,37.6,38.9]);
+  assert.equal(temperatureReadout('11 AM',points[1].row,true,false),'11 AM · Feels like 45° · Temperature 48°');
+  assert.equal(temperatureReadout('1 PM',points[3].row,true,true),'1 PM · Forecast · Feels like 38° · Temperature 44°');
+  assert.equal(temperatureReadout('1 PM',points[3].row,false,true),'1 PM · Forecast · Temperature 44°');
+  assert.deepEqual(p.marks,[]);
+  assert.deepEqual(p.labels.map(l=>[l.kind,Math.round(l.value)]),[['high',45],['low',38]]);
+  assert.equal(todayPlot(s,rows,'tmpf').future[0].row.tmpf,44);
+  assert.equal(rows[1].feelslike_f,99);
+  assert.deepEqual(temperatureScale([36,48.2]),{floor:35,interval:5,count:3});
+});
+
+test('consistent heat index on both sides and missing wind leaves the gray temperature available', () => {
+  const s = scope(11.5,{hours:[{...hours[12],temp_f:90,humidity_pct:70},{...hours[13],temp_f:44,wind_mph:null}]});
+  const p = todayPlot(s,[{...report(11,90),relh_pct:70}],'feelslike_f');
+  assert.equal(p.last.row.feelslike_f,p.future[0].row.feelslike_f);
+  assert.ok(p.last.row.feelslike_f > 90);
+  assert.equal(p.future[1].row.feelslike_f,null);
+  assert.equal(p.future[1].row.tmpf,44);
 });
