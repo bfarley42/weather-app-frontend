@@ -313,7 +313,7 @@
 .dark .forecast-vs-lead { border-color: #475569; }
 .forecast-vs-tile .snowfall-meta { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; }
 
-.snowfall-seen { font-size: 1rem; font-weight: 600; line-height: 1.4; text-align: center; }
+.snowfall-status { font-size: 1rem; font-weight: 600; line-height: 1.4; text-align: center; }
 .snowfall-key { text-align: center; font-size: .85rem; margin: 6px auto 12px; }
 .snowfall-key span { display: inline-block; width: 14px; height: 7px; border: 1.5px solid #359acb; margin: 0 4px; }
 .snowfall-key .trace { background: #bce9ff; }

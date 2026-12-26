@@ -616,17 +616,8 @@ useEffect(() => {
   const heroSky = now ? now.skyCode : current.sky_code;
   const heroWx = now ? now.wxCode : current.wx_code;
   const heroCondition = now ? now.label : current.condition;
-  // Keep station-local observations separate from reported accumulations.
-  const seen = new Set(evidence?.seen);
-  const condition = historicalDay?.daytime_condition;
-  const flurries = (condition?.label ?? historicalDay?.dominant_condition ?? today?.dominant_condition) === 'Flurries';
-  if (snowEnd && (flurries || (condition?.weather_hours?.snow ?? 0) > 0 ||
-      (!historicalDay && (now?.snowing || todaySoFar?.hours.some(h => h.snow_coded))))) seen.add(snowEnd);
-  const liveCard = historicalDay ? null : todaySnowCard(snowDay, yesterdaySoFar, todaySoFar, !!now?.snowing);
-  // Hourly reports can arrive before the measured totals. Never infer an absent amount while loading.
-  const snowCard = snowEnd && snowfall
-    ? recentSnowCard(snowEnd, snowfall.days, seen, !!historicalDay, liveCard, flurries)
-    : liveCard?.estimate ? liveCard : null;
+  const liveCard = historicalDay ? null : todaySnowCard(snowDay, yesterdaySoFar, todaySoFar);
+  const snowCard = snowEnd && snowfall && recentSnowCard(snowEnd, snowfall.days, !!historicalDay, liveCard);
   const wind = heroWind(live, current);
   const gust = currentGust(live, wind.mph, current.wind_gust_mph);
   const heroWindMph = wind.mph;
@@ -882,7 +873,7 @@ useEffect(() => {
       {historicalDay && stationId && <ForecastVsMeasuredTile stationId={stationId} date={historicalDay.local_date}
         measured={{ high_f: historicalDay.high_f, low_f: historicalDay.low_f, precip_in: historicalDay.precip_in,
           precip_is_trace: precipText === 'Trace', snow_is_trace: snowDay?.trace,
-          snow_in: snowDay?.trace ? 0 : snowCard?.seen ? null : snowDay?.snowfall_in ?? null }}
+          snow_in: snowDay?.trace ? 0 : snowDay?.snowfall_in ?? null }}
         preliminary={!!historicalDay.is_preliminary} darkMode={darkMode} />}
 
       {/* NWS 7-day forecast (Today only) */}
@@ -1104,14 +1095,11 @@ useEffect(() => {
 {(() => {
   const showSnowCard = !!snowCard;
   const hasSnowYesterday = !!snowDay?.trace || (snowDay?.snowfall_in ?? 0) > 0;
-  const yesterdaySeen = snowDate && seen.has(snowDate);
   const weekStart = snowEnd && addDays(snowEnd, -6);
-  const weekSnow = weekStart && snowEnd && snowfall ? snowTotalText(snowfall.days, weekStart, snowEnd) : '--';
-  const weekSeen = weekStart && [...seen].some(date => date >= weekStart);
-  const yesterdayAmount = yesterdaySoFar && snowCard?.day === 'yesterday' && snowCard.estimate
-    ? snowCard.amount + ' est.' : !hasSnowYesterday && yesterdaySeen
-      ? 'Snow seen, amount not measured' : snowDay ? snowAmount(snowDay) : '--';
-  
+  const weekSnow = weekStart && snowEnd && snowfall ? snowTotalText(snowfall.days, weekStart, snowEnd, true) : 'Not reported yet';
+  const yesterdayAmount = snowCard && snowCard.day === 'yesterday' && snowCard.estimate
+    ? snowCard.amount + ' est.' : snowDay ? snowAmount(snowDay) : 'No report';
+
   return (
     <div className="half-cards-row">
       
@@ -1125,7 +1113,7 @@ useEffect(() => {
               <span className="snow-title">SNOWFALL{source && <> · {stationId}</>}</span>
             </div>
             
-            <div className={!hasSnowYesterday && yesterdaySeen ? 'snowfall-seen' : `snow-value ${hasSnowYesterday ? 'active' : ''}`}>
+            <div className={`snow-value ${hasSnowYesterday ? 'active' : ''}`}>
               {yesterdayAmount}
             </div>
             
@@ -1138,7 +1126,7 @@ useEffect(() => {
             </div>
             
             <div className="snow-total">
-              {weekSeen && (weekSnow === '--' || weekSnow === '0.0"') ? 'Amount not measured' : weekSnow}
+              {weekSnow}
             </div>
           </div>
         </div>
@@ -1557,8 +1545,7 @@ useEffect(() => {
   day={snowCard.stored}
   date={snowEnd}
   recentDays={snowfall?.days}
-  seen={seen}
-  seenText={snowCard.seen}
+  today={!historicalDay}
   headlineDate={snowCard.day === 'yesterday' ? snowDate : snowEnd}
   estimate={snowCard.day === 'yesterday' ? snowCard.estimate : null}
   soFar={snowCard.day === 'today' ? snowCard.estimate : null}

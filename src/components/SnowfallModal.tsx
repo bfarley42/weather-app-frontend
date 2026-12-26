@@ -4,7 +4,7 @@ import { ExternalLink, Snowflake } from 'lucide-react';
 import * as echarts from '../utils/echarts';
 import { fetchSnowfall } from '../api/snowfall';
 import {
-  confidenceLabel, inches, NETWORK_LABEL, reportLine, seasonStart, snowPlot, snowTotalText, snowAmount, snowBars, snowRange, sourceLabel,
+  confidenceLabel, inches, missingSnow, traceLegend, NETWORK_LABEL, reportLine, seasonStart, snowPlot, snowTotalText, snowAmount, snowBars, snowRange, sourceLabel,
   STATUS_LABEL, type SnowCredit, type SnowfallDay,
 } from '../utils/snowfall';
 import { estimateAmount, estimateSource, type SnowSoFar } from '../utils/snowSoFar';
@@ -14,8 +14,7 @@ import './Snowfall.css';
 
 interface Props {
   recentDays?: SnowfallDay[];
-  seen: Set<string>;
-  seenText?: string;
+  today: boolean;
   headlineDate: string;
   stationId: string;
   /** The stored (measured) day; null when only an estimate is available. */
@@ -42,7 +41,7 @@ const shortDate = (date: string) => `${MONTHS[Number(date.slice(5, 7)) - 1]} ${N
 
 /** Snowfall for one day, styled like the precipitation modal: the last 14 days, the
  *  season so far, snow depth, then who measured it and the credits. */
-export default function SnowfallModal({ source, stationId, day, date, recentDays, seen, seenText, headlineDate, estimate = null, soFar = null, snowingNow = false, credits, note, stationName, dateLabel,
+export default function SnowfallModal({ source, stationId, day, date, recentDays, today, headlineDate, estimate = null, soFar = null, snowingNow = false, credits, note, stationName, dateLabel,
   darkMode, onClose }: Props) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768);
@@ -79,15 +78,19 @@ export default function SnowfallModal({ source, stationId, day, date, recentDays
     const estimated = b.date === headlineDate ? estimate ?? soFar : null;
     const plotted = estimated?.total_in ? { ...b, inches: estimated.total_in } : b;
     const source = recentDays?.find(d => d.date === b.date)?.source;
-    const plot = snowPlot(plotted, seen.has(b.date), b.date === headlineDate && !!seenText?.startsWith('Flurries'));
+    const plot = snowPlot(plotted, today && b.date === date);
     return { ...plotted, ...plot, labelText: estimated?.total_in ? estimateAmount(estimated.total_in) + ' estimated'
       : b.inches && source && source !== 'station' ? plot.labelText + ' estimated' : plot.labelText };
-  }), [recentDays, seasonDays, day, date, estimate, soFar, seen, seenText, headlineDate]);
-  const seasonLabel = seasonDays ? snowTotalText(seasonDays, start, date) : '--';
-  const total = seasonLabel === '0.0"' && bars.some(b => b.unmeasured) ? '--' : seasonLabel;
+  }), [recentDays, seasonDays, day, date, estimate, soFar, today, headlineDate]);
+  const legend = traceLegend(bars);
+  const missing = missingSnow(today && headlineDate === date);
+  const total = seasonDays ? snowTotalText(seasonDays, start, date, today) : missingSnow(today);
   const range = day ? snowRange(day) : null;
   const shown = day?.observers.length ?? 0;
   const headline = estimate ?? (day ? null : soFar);     // no measured day: the estimate is the headline
+
+  const amount = headline ? estimateAmount(headline.total_in)
+    : day && (day.trace || day.snowfall_in != null) ? snowAmount(day) : null;
 
   const barTop = darkMode ? 'rgba(186, 230, 253, 0.95)' : '#38bdf8';
   const barBottom = darkMode ? 'rgba(56, 189, 248, 0.55)' : 'rgba(14, 165, 233, 0.45)';
@@ -176,9 +179,11 @@ export default function SnowfallModal({ source, stationId, day, date, recentDays
           <div className={`precip-summary-header ${darkMode ? 'dark' : ''}`}>
             <div className="precip-total">
               <Snowflake size={20} className="snowfall-modal-flake" aria-hidden="true" />
-              {seenText ? <span className="snowfall-seen">{seenText}</span> : <>
-              <span className="precip-total-value">{day ? snowAmount(day) : headline ? estimateAmount(headline.total_in) : '--'}</span>
-              <span className="precip-total-label">{day ? (range ? `estimated range ${range}` : day.source === 'station' ? 'snowfall' : 'estimated') : headline ? 'estimated' : 'snowfall'}</span></>}
+              {amount ? <>
+                <span className="precip-total-value">{amount}</span>
+                <span className="precip-total-label">{headline ? 'estimated' : range ? 'estimated range ' + range
+                  : day?.source === 'station' || day?.trace ? 'snowfall' : 'estimated'}</span>
+              </> : <span className="snowfall-status">{missing}</span>}
             </div>
           </div>
 
@@ -209,22 +214,19 @@ export default function SnowfallModal({ source, stationId, day, date, recentDays
               : <div className="precip-modal-loading"><div className="loading-spinner" /></div>}
           </div>
 
-          <div className="snowfall-key">
-            {bars.some(b => b.trace) && <><span className="trace" />Trace </>}
-            {bars.some(b => b.unmeasured) && <><span />Snow seen, amount not measured</>}
-          </div>
+          {legend && <div className="snowfall-key"><span className="trace" />{legend}</div>}
           <div className="snowfall-modal-stats">
             <div className={`snowfall-modal-stat ${darkMode ? 'dark' : ''}`}>
               <span className="snowfall-modal-stat-value">{total}</span>
               <span className="snowfall-modal-stat-label">Season to date</span>
             </div>
             <div className={`snowfall-modal-stat ${darkMode ? 'dark' : ''}`}>
-              <span className="snowfall-modal-stat-value">{day?.snow_depth_in != null ? inches(day.snow_depth_in, day.snow_depth_in > 0 && day.snow_depth_in < 1 ? 1 : 0) : '--'}</span>
+              <span className="snowfall-modal-stat-value">{day?.snow_depth_in != null ? inches(day.snow_depth_in, day.snow_depth_in > 0 && day.snow_depth_in < 1 ? 1 : 0) : missing}</span>
               <span className="snowfall-modal-stat-label">Snow on the ground (morning)</span>
             </div>
           </div>
 
-          {day && !seenText && <div className="snowfall-modal-facts">
+          {day && <div className="snowfall-modal-facts">
             <span><span className={`snowfall-dot ${day.confidence}`} aria-hidden="true" />{confidenceLabel(day.confidence)}</span>
             <span>{sourceLabel(day)}</span>
           </div>}

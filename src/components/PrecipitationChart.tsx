@@ -120,7 +120,7 @@ useEffect(() => {
   });
 
   // Get daily values
-  const dailyValues = showSnow ? plots.map(p => p.amount ?? 0) : data.map(d => d.prcp_in || 0);
+  const dailyValues = showSnow ? plots.map(p => p.amount) : data.map(d => d.prcp_in || 0);
 
   // Fetch last year's data when compareLY is enabled
 useEffect(() => {
@@ -162,19 +162,21 @@ useEffect(() => {
 }, [compareLY, stationId, startDate, endDate]);
 
   // Calculate cumulative observed
-  const cumulativeObserved: number[] = [];
+  const cumulativeObserved: (number | null)[] = [];
   let cumSum = 0;
   dailyValues.forEach(val => {
+    if (val == null) { cumulativeObserved.push(null); return; }
     cumSum += val;
     cumulativeObserved.push(cumSum);
   });
 
+  const lastObserved = cumulativeObserved.reduce<number>((last, value, i) => value == null ? last : i, -1);
   // Match normals to dates and calculate cumulative normals
   const normalsMap = new Map(normals.map(n => [n.mmdd, n]));
   const cumulativeNormals: number[] = [];
   let cumNormalSum = 0;
 
-  const maxDailyValue = Math.max(...dailyValues);
+  const maxDailyValue = Math.max(0, ...dailyValues.filter((v): v is number => v != null));
   const defaultAxisMax = showSnow ? 3 : 1;  // 3" for snow, 1" for precip
   const dailyAxisMax = maxDailyValue > defaultAxisMax ? undefined : defaultAxisMax;
   
@@ -201,8 +203,8 @@ useEffect(() => {
   };
 
   // Calculate last year's daily and cumulative values
-const lastYearDaily: number[] = [];
-const lastYearCumulative: number[] = [];
+const lastYearDaily: (number | null)[] = [];
+const lastYearCumulative: (number | null)[] = [];
 
 if (compareLY && lastYearData.length > 0) {
   let lyCumSum = 0;
@@ -210,9 +212,10 @@ if (compareLY && lastYearData.length > 0) {
   dates.forEach((_, idx) => {
     const lyRecord = lastYearData[idx];
     const lyValue = lyRecord 
-      ? (showSnow ? (priorPlots[idx]?.amount ?? 0) : (lyRecord.prcp_in || 0))
+      ? (showSnow ? (priorPlots[idx]?.amount ?? null) : (lyRecord.prcp_in || 0))
       : 0;
     lastYearDaily.push(lyValue);
+    if (lyValue == null) { lastYearCumulative.push(null); return; }
     lyCumSum += lyValue;
     lastYearCumulative.push(lyCumSum);
   });
@@ -233,6 +236,7 @@ if (compareLY && lastYearData.length > 0) {
     return name;
   }; 
 
+  const lastPrevious = lastYearCumulative.reduce<number>((last, value, i) => value == null ? last : i, -1);
   const dataType = showSnow ? 'Snow' : 'Precip';
   const barTop = showSnow
     ? (darkMode ? 'rgba(175, 215, 255, 0.98)' : 'rgba(205, 235, 255, 0.98)')
@@ -548,10 +552,10 @@ areaStyle: {
         }
     },
     markPoint: {
-  data: [
+  data: lastObserved < 0 ? [] : [
     {
-      coord: [cumulativeObserved.length - 1, cumulativeObserved[cumulativeObserved.length - 1]],
-      value: cumulativeObserved[cumulativeObserved.length - 1],
+      coord: [lastObserved, cumulativeObserved[lastObserved]],
+      value: cumulativeObserved[lastObserved],
       label: {
         show: true,
         formatter: (params: any) => cumulativeSnowText(params.value, plots),
@@ -620,12 +624,12 @@ areaStyle: {
     ])
   },
   markPoint: {
-    data: [
+    data: lastPrevious < 0 ? [] : [
       {
-        coord: [lastYearCumulative.length - 1, lastYearCumulative[lastYearCumulative.length - 1]],
+        coord: [lastPrevious, lastYearCumulative[lastPrevious]],
         label: {
           show: true,
-          formatter: () => cumulativeSnowText(lastYearCumulative.at(-1) ?? 0, priorPlots),
+          formatter: () => cumulativeSnowText(lastYearCumulative[lastPrevious] ?? 0, priorPlots),
           position: 'top',
           offset: [0, -3],
           fontSize: isMobile ? 11 : 13,
@@ -668,10 +672,10 @@ lineStyle: {
         opacity: darkMode ? 0.8: 0.5,
       },
 markPoint: {
-  data: [
+  data: lastObserved < 0 ? [] : [
     {
-      coord: [cumulativeObserved.length - 1, cumulativeObserved[cumulativeObserved.length - 1]],
-      value: cumulativeObserved[cumulativeObserved.length - 1],
+      coord: [lastObserved, cumulativeObserved[lastObserved]],
+      value: cumulativeObserved[lastObserved],
       label: {
         show: true,
         formatter: (params: any) => cumulativeSnowText(params.value, plots),
