@@ -48,7 +48,7 @@ test('falls back to NWS high/low windows when the range is missing', () => {
 
 test('precipitation miss threshold', () => {
   const wet = compare(snap({ precip_in: 0.6 }), measured).find(r => r.key === 'precip');
-  assert.deepEqual([wet.forecast, wet.measured, wet.diff, wet.miss], ['0.6"', '0.05"', '+0.55"', true]);
+  assert.deepEqual([wet.forecast, wet.measured, wet.diff, wet.miss], ['0.60"', '0.05"', '+0.55"', true]);
 });
 
 test('snow: range text, inside the range is not a miss, outside is', () => {
@@ -68,4 +68,11 @@ test('nothing measured: no rows', () => {
 test('partial same-day capture is noted', () => {
   assert.equal(partialNote(snap({ lead_days: 0, hours_covered: 9 })), "Forecast covered 9 of the day's hours");
   assert.equal(partialNote(snap()), null);
+});
+
+test('comparison precipitation keeps hundredths and distinguishes reported traces', () => {
+  const row = trace => compare(snap({ precip_in:0 }), {...measured, precip_in:0, precip_is_trace:trace}).find(r => r.key === 'precip');
+  assert.equal(row(true).measured, 'Trace');
+  assert.equal(row(false).measured, '0.00"');
+  assert.equal(row(true).forecast, '0.00"');
 });

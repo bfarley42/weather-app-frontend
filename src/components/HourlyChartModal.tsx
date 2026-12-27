@@ -1,3 +1,4 @@
+import type { TodayScope } from '../utils/todayForecast';
 // src/components/HourlyChartModal.tsx
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
@@ -22,6 +23,7 @@ interface HourlyWeather {
 }
 
 interface HourlyChartModalProps {
+  todayScope?: TodayScope;
   stationId: string;
   stationName: string;
   darkMode?: boolean;
@@ -43,6 +45,7 @@ const rangeToHours: Record<string, number> = {
 };
 
 export default function HourlyChartModal({
+  todayScope,
   stationId,
   stationName,
   darkMode = false,
@@ -68,7 +71,7 @@ export default function HourlyChartModal({
 
   // Fetch data when modal opens or range changes
   useEffect(() => {
-    if (!isOpen || !stationId) return;
+    if (!isOpen || !stationId || forecast) return;
     const controller = new AbortController();
 
     async function fetchHourlyData() {
@@ -77,11 +80,6 @@ export default function HourlyChartModal({
       setError(null);
 
       try {
-      if (forecast) {
-        setHourlyData(forecast.rows);
-        setTimeout(() => { if (!controller.signal.aborted) setChartReady(true); }, 150);
-        return;
-      }
       // Use date-specific endpoint if filterDate provided
       if (todayHero && !timezone) throw new Error('Station timezone unavailable');
       const url = todayHero
@@ -190,21 +188,21 @@ export default function HourlyChartModal({
 
         {/* Content */}
         <div className="hourly-modal-content">
-          {loading ? (
+          {loading && !forecast ? (
             <div className="hourly-modal-loading">
               <div className="loading-spinner" />
               <span>Loading hourly data...</span>
             </div>
-          ) : error ? (
+          ) : error && !forecast ? (
             <div className="hourly-modal-error">
               <span>⚠️ {error}</span>
               <button onClick={() => setAttempt(value => value + 1)}>Retry</button>
             </div>
-          ) : hourlyData.length === 0 ? (
+          ) : (forecast?.rows ?? hourlyData).length === 0 && !todayScope ? (
             <div className="hourly-modal-loading">
               <span>No hourly data available</span>
             </div>
-          ) : !chartReady ? (
+          ) : !chartReady && !forecast ? (
             <div className="hourly-modal-loading">
               <div className="loading-spinner" />
               <span>Preparing chart...</span>
@@ -212,8 +210,8 @@ export default function HourlyChartModal({
           ) : (
             <>
             {forecast && <ForecastIssued issuedAt={forecast.issuedAt} timezone={forecast.timezone} />}
-            <HourlyChartSimple
-              data={hourlyData}
+            <HourlyChartSimple todayScope={todayScope}
+              data={forecast?.rows ?? hourlyData}
               stationId={stationId}
               stationName={stationName}
               darkMode={darkMode}

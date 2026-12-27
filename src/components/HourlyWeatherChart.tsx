@@ -1,3 +1,4 @@
+import { isTracePrecipitation, precipLabel } from '../utils/historicalPrecipitation';
 // src/components/HourlyWeatherChart.tsx
 import { useState } from 'react';
 import ReactECharts from '../utils/ReactECharts';
@@ -268,8 +269,7 @@ const titleSettings = {
             unit = '°F';
             displayValue = value !== 'N/A' ? Math.round(value) : value;
           } else if (param.seriesName === 'Precipitation') {
-            unit = '"';
-            displayValue = value !== 'N/A' ? value.toFixed(2) : value;
+            displayValue = precipLabel(data[param.dataIndex].precip_in);
           } else if (param.seriesName === 'Wind Speed' || param.seriesName === 'Wind Gusts') {
             unit = ' mph';
             displayValue = value !== 'N/A' ? Math.round(value) : value;
@@ -793,7 +793,8 @@ markPoint: lastFeelsLike ? {
     ...(showWindOrPrecip === 'precip' ? [{
       name: 'Precipitation',
       type: 'bar',
-      data: precip,
+      data: precip.map(v => isTracePrecipitation(v) ? { value: 0, itemStyle: { color: '#60a5fa' } } : v || null),
+      barMinHeight: 4,
       itemStyle: {
         color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
           { offset: 0, color: darkMode ? 'rgba(90, 200, 255, 0.95)' : 'rgba(74, 177, 245, 0.95)' },

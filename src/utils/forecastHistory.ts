@@ -20,6 +20,8 @@ export interface ForecastSnapshot {
 }
 
 export interface Measured {
+  precip_is_trace?: boolean;
+  snow_is_trace?: boolean;
   high_f: number | null;
   low_f: number | null;
   precip_in: number | null;
@@ -98,16 +100,17 @@ export function compare(s: ForecastSnapshot, m: Measured): ComparisonRow[] {
   const snowForecast = s.snow_low_in !== null && s.snow_high_in !== null
     ? { text: s.snow_low_in === s.snow_high_in ? inch(s.snow_low_in) : `${s.snow_low_in}–${s.snow_high_in}"`, low: s.snow_low_in, high: s.snow_high_in }
     : s.snow_in !== null ? { text: inch(s.snow_in), low: s.snow_in, high: s.snow_in } : null;
-  const snowy = (snowForecast && snowForecast.high > 0) || (m.snow_in ?? 0) > 0;
+  const snowy = m.snow_is_trace || (snowForecast && snowForecast.high > 0) || (m.snow_in ?? 0) > 0;
   if (s.precip_in !== null && m.precip_in !== null) {
     const d = s.precip_in - m.precip_in;
-    rows.push({ key: 'precip', label: 'Precip', forecast: inch(s.precip_in), measured: inch(m.precip_in),
+    rows.push({ key: 'precip', label: 'Precip', forecast: s.precip_in.toFixed(2) + '"',
+      measured: m.precip_is_trace ? 'Trace' : m.precip_in.toFixed(2) + '"',
       diff: signed(Math.round(d * 100) / 100, v => `${v.toFixed(2)}"`), delta: d, miss: Math.abs(d) >= PRECIP_MISS_IN });
   }
   if (snowy && snowForecast && m.snow_in !== null) {
     const outside = m.snow_in < snowForecast.low - SNOW_MISS_IN / 2 || m.snow_in > snowForecast.high + SNOW_MISS_IN / 2;
     const d = m.snow_in < snowForecast.low ? snowForecast.low - m.snow_in : m.snow_in > snowForecast.high ? snowForecast.high - m.snow_in : 0;
-    rows.push({ key: 'snow', label: 'Snow', forecast: snowForecast.text, measured: inch(m.snow_in),
+    rows.push({ key: 'snow', label: 'Snow', forecast: snowForecast.text, measured: m.snow_is_trace ? 'Trace' : inch(m.snow_in),
       diff: d === 0 ? 'in range' : signed(Math.round(d * 10) / 10, v => `${v.toFixed(1)}"`), delta: d, miss: outside });
   }
   return rows;

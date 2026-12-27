@@ -4,8 +4,9 @@
  * - Bars colored by sunshine factor (yellow = sunny, gray = cloudy)
  * - Nighttime hours shown with dark background
  */
-import { useEffect, useRef, useState } from 'react';
-import ReactECharts from '../utils/ReactECharts';
+import { useEffect, useState } from 'react';
+import ModalChart from './ModalChart';
+import { chartDuration, sunshineColor } from '../utils/chartDesign';
 import * as echarts from '../utils/echarts';
 import { legacySunFactor, type HistoricalSunshine } from '../utils/historicalSunshine';
 import { observationClock } from '../utils/observationClock';
@@ -46,7 +47,6 @@ export default function LegacySunshineChart({
   windowDate,
   windowEnd = WINDOW_END_HOUR,
 }: SunshineChartProps) {
-  const chartRef = useRef<ReactECharts | null>(null);
   const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768);
 
   useEffect(() => {
@@ -55,17 +55,6 @@ export default function LegacySunshineChart({
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // Cleanup
-  useEffect(() => {
-    return () => {
-      if (chartRef.current) {
-        const instance = chartRef.current.getEchartsInstance();
-        if (instance && !instance.isDisposed()) {
-          instance.dispose();
-        }
-      }
-    };
-  }, []);
 
   if (!data || data.length === 0) {
     return (
@@ -176,12 +165,7 @@ export default function LegacySunshineChart({
       return darkMode ? '#1e293b' : '#cbd5e1'; // Night - gray
     }
     if (d.value == null) return 'transparent';
-    // Gradient from gray (0%) to gold (100%)
-    const intensity = d.value / 100;
-    if (intensity >= 0.8) return '#f59e0b'; // Bright sun
-    if (intensity >= 0.5) return '#fbbf24'; // Moderate sun
-    if (intensity >= 0.25) return '#fcd34d'; // Light sun
-    return darkMode ? '#475569' : '#94a3b8'; // Cloudy
+    return d.value > 0 ? sunshineColor(d.value / 100) : 'transparent';
   });
 
   const option: echarts.EChartsOption = {
@@ -197,6 +181,9 @@ export default function LegacySunshineChart({
 
     tooltip: {
       trigger: 'axis',
+      axisPointer: { type: 'line', lineStyle: {
+        width: 1, type: 'solid', color: darkMode ? '#cbd5e1' : '#475569',
+      } },
       confine: !!filterDate,
       backgroundColor: darkMode ? 'rgba(30, 41, 59, 0.95)' : 'rgba(255, 255, 255, 0.98)',
       borderColor: darkMode ? '#475569' : '#e2e8f0',
@@ -319,9 +306,7 @@ export default function LegacySunshineChart({
       }))
     },
 
-    animation: true,
-    animationDuration: 600,
-    animationEasing: 'cubicOut'
+    animationDuration: chartDuration.sunshine
   };
 
   return (
@@ -335,14 +320,8 @@ export default function LegacySunshineChart({
         ? '0 2px 8px rgba(0, 0, 0, 0.3)'
         : '0 2px 8px rgba(0, 0, 0, 0.08)'
     }}>
-      <ReactECharts
-        ref={chartRef}
-        option={option}
-        style={{ height: '100%', width: '100%' }}
-        opts={{ renderer: 'canvas' }}
-        notMerge={true}
-        lazyUpdate={true}
-      />
+      <ModalChart key={(filterDate ?? data[0]?.ts_local.slice(0, 10) ?? '')} option={option}
+          inputs={[data, darkMode, isMobile, timezone, sunTimes, historicalEstimate, windowDate, windowEnd]} />
     </div>
   );
 }

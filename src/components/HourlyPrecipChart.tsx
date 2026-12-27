@@ -1,3 +1,6 @@
+import { measuredAmount } from '../utils/amountReadout';
+import type { TodayScope } from '../utils/todayForecast';
+import { TodayAmounts } from './ForecastAmountsModal';
 // src/components/HourlyPrecipChart.tsx
 /**
  * Hourly precipitation chart for a single day
@@ -6,8 +9,9 @@
  * - Toggle for cumulative line overlay
  * - Apple Weather-inspired styling
  */
-import { useState, useEffect, useRef } from 'react';
-import ReactECharts from '../utils/ReactECharts';
+import { useState, useEffect } from 'react';
+import AmountChart from './AmountChart';
+import { chartDesign, chartDuration, cumulativeStyle, traceBars } from '../utils/chartDesign';
 import * as echarts from '../utils/echarts';
 import { Droplets } from 'lucide-react';
 import type { HistoricalDay } from '../api/historicalDay';
@@ -24,6 +28,7 @@ interface HourlyPrecipData {
 }
 
 interface HourlyPrecipChartProps {
+  todayScope?: TodayScope;
   data: HourlyPrecipData[];
   stationName: string;
   darkMode?: boolean;
@@ -32,6 +37,7 @@ interface HourlyPrecipChartProps {
 }
 
 export default function HourlyPrecipChart({
+  todayScope,
   data,
   stationName,
   darkMode = false,
@@ -40,7 +46,6 @@ export default function HourlyPrecipChart({
 }: HourlyPrecipChartProps) {
   const [showCumulative, setShowCumulative] = useState(false);
   const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768);
-  const chartRef = useRef<ReactECharts | null>(null);
 
   // Detect mobile
   useEffect(() => {
@@ -49,21 +54,10 @@ export default function HourlyPrecipChart({
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // Cleanup chart on unmount
-  useEffect(() => {
-    return () => {
-      if (chartRef.current) {
-        const instance = chartRef.current.getEchartsInstance();
-        if (instance && !instance.isDisposed()) {
-          instance.dispose();
-        }
-      }
-    };
-  }, []);
 
   const filteredData = filterDate ? [...data].sort((a, b) => a.ts_local.localeCompare(b.ts_local)) : data;
 
-  if (filteredData.length === 0) {
+  if (filteredData.length === 0 && !todayScope) {
     return (
       <div style={{ 
         padding: '60px 20px', 
@@ -75,27 +69,10 @@ export default function HourlyPrecipChart({
     );
   }
 
-    // Prepare data from filtered set
-    const timestamps = filteredData.map(d => d.ts_local);
-    const historical = filterDate ? historicalPrecipitation(filteredData) : null;
-    const precipValues = historical ? historical.values : filteredData.map(d => d.precip_in ?? 0);
-
-  // Calculate cumulative values
-  const cumulativeValues: (number | null)[] = [];
-  let cumSum = 0;
-  precipValues.forEach(val => {
-    cumSum += val ?? 0;
-    cumulativeValues.push(Number(cumSum.toFixed(3)));
-  });
-  if (historical) cumulativeValues.splice(0, cumulativeValues.length, ...historical.cumulative);
-
-  // Calculate total
-    const displayTotal = precipValues.reduce<number>((sum, val) => sum + (val ?? 0), 0);
-    const reported = historicalDay && precipitationDisplay(historicalDay);
-    const publishedTotal = historicalDay?.sources?.prcp_in === 'daily_obs';
-    const historicalTotal = publishedTotal ? historicalDay?.precip_in ?? null : historical?.total ?? null;
-    const traceOnly = publishedTotal ? historicalDay?.precip_is_trace : historicalTotal === 0 && historical?.traces.some(Boolean);
-    const hasTrace = historical?.traces.some(Boolean);
+  const timestamps = filteredData.map(d => d.ts_local);
+  const { values: precipValues, cumulative: cumulativeValues, total, traces } = historicalPrecipitation(filteredData);
+  const reported = historicalDay && precipitationDisplay(historicalDay);
+  const hasTrace = traces.some(Boolean);
 
   // Format hour for x-axis
   const formatAxisLabel = (dateStr: string) => {
@@ -112,27 +89,12 @@ export default function HourlyPrecipChart({
     
     // Show every 3 hours
     if (hour % 3 === 0) {
-      const ampm = hour >= 12 ? 'pm' : 'am';
+      const ampm = hour >= 12 ? 'PM' : 'AM';
       const displayHour = hour % 12 || 12;
-      return `{small|${displayHour}${ampm}}`;
+      return `{small|${displayHour} ${ampm}}`;
     }
     
     return '';
-  };
-
-  // Format timestamp for tooltip
-  const formatTimestamp = (dateStr: string) => {
-    if (filterDate) {
-      const clock = observationClock(dateStr, historicalDay?.timezone || 'America/New_York');
-      return `${clock.month} ${clock.day}, ${clock.time}`;
-    }
-    const date = new Date(dateStr);
-    const month = date.toLocaleDateString('en-US', { month: 'short' });
-    const day = date.getDate();
-    const hour = date.getHours();
-    const ampm = hour >= 12 ? 'PM' : 'AM';
-    const displayHour = hour % 12 || 12;
-    return `${month} ${day}, ${displayHour} ${ampm}`;
   };
 
   // Shorten station name if needed
@@ -148,9 +110,8 @@ export default function HourlyPrecipChart({
   };
 
   // Colors
-  const barTop = darkMode ? 'rgba(90, 200, 255, 0.95)' : '#1440aed8';
-  const barBottom = darkMode ? 'rgba(0, 70, 130, 0.90)' : 'rgba(0,111,190,0.45)';
-  const cumulativeColor = darkMode ? '#14ae82e0' : '#14AE82';
+  const theme = chartDesign(darkMode);
+  const cumulativeColor = theme.cumulative;
 
   // Calculate y-axis max for precip bars
   const maxPrecip = Math.max(0, ...precipValues.filter((value): value is number => value != null));
@@ -187,42 +148,6 @@ export default function HourlyPrecipChart({
       bottom: 45,
       left: 45,
       containLabel: false
-    },
-
-    tooltip: {
-      trigger: 'axis',
-      backgroundColor: darkMode ? 'rgba(30, 41, 59, 0.95)' : 'rgba(255, 255, 255, 0.98)',
-      borderColor: darkMode ? '#475569' : '#e2e8f0',
-      borderWidth: 1,
-      textStyle: {
-        color: darkMode ? '#e2e8f0' : '#1e293b',
-        fontSize: 13
-      },
-      formatter: (params: any) => {
-        if (!Array.isArray(params) || params.length === 0) return '';
-        
-        const time = formatTimestamp(params[0].axisValue);
-        let html = `<div style="font-weight:600;margin-bottom:6px">${time}</div>`;
-        
-        params.forEach((p: any) => {
-          const color = p.color?.colorStops ? p.color.colorStops[0].color : p.color;
-          const trace = historical && (p.seriesName === 'Precipitation'
-            ? historical.traces[p.dataIndex]
-            : p.value === 0 && historical.traces.slice(0, p.dataIndex + 1).some(Boolean));
-          const value = historical
-            ? trace ? 'Trace' : p.value == null ? 'No report' : `${Number(p.value).toFixed(2)}"`
-            : typeof p.value === 'number' ? `${p.value.toFixed(3)}"` : `${p.value}"`;
-          html += `
-            <div style="display:flex;align-items:center;gap:6px;margin:3px 0">
-              <span style="display:inline-block;width:10px;height:10px;background:${color};border-radius:2px"></span>
-              <span>${p.seriesName}:</span>
-              <span style="font-weight:600">${value}</span>
-            </div>
-          `;
-        });
-        
-        return html;
-      }
     },
 
     xAxis: {
@@ -281,7 +206,7 @@ export default function HourlyPrecipChart({
           }
         },
         axisLabel: {
-          formatter: (value: number) => value === 0 ? '0' : `${value.toFixed(2)}"`,
+          formatter: (value: number) => `${value.toFixed(2)}"`,
           fontSize: isMobile ? 9 : 11,
           color: darkMode ? '#64748b' : '#94a3b8'
         }
@@ -309,7 +234,7 @@ export default function HourlyPrecipChart({
           show: false
         },
         axisLabel: {
-          formatter: (value: number) => value === 0 ? '0' : `${value.toFixed(2)}"`,
+          formatter: (value: number) => `${value.toFixed(2)}"`,
           fontSize: isMobile ? 9 : 11,
           color: cumulativeColor
         }
@@ -321,60 +246,36 @@ export default function HourlyPrecipChart({
       {
         name: 'Precipitation',
         type: 'bar',
-        data: precipValues,
-        markPoint: historical ? {
-          symbolSize: 0,
-          data: historical.traces.flatMap((trace, index) => trace ? [{
-            name: 'Trace',
-            coord: [index, 0],
-            label: { show: !historical.traces.slice(Math.max(0, index - 3), index).some(Boolean), formatter: 'Trace', position: 'top', color: darkMode ? '#e2e8f0' : '#1e293b', fontSize: 10 },
-          }] : []),
-        } : undefined,
+        data: precipValues.map((v, i) => traces[i] ? { value: 0, itemStyle: { color: '#60a5fa' } } : v || null),
         barWidth: '60%',
         itemStyle: {
-          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: barTop },
-            { offset: 1, color: barBottom }
-          ]),
+          color: theme.measuredRain,
           borderRadius: [3, 3, 0, 0]
         },
         emphasis: {
           itemStyle: {
-            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-              { offset: 0, color: darkMode ? 'rgba(120, 220, 255, 1)' : '#2563eb' },
-              { offset: 1, color: darkMode ? 'rgba(30, 100, 160, 1)' : 'rgba(0,130,210,0.7)' }
-            ])
+            color: theme.rainHover
           }
         },
         yAxisIndex: 0,
         z: 2
       },
+      ...traceBars('Precipitation', traces, '60%', '#60a5fa'),
       // Cumulative line (when enabled)
       ...(showCumulative ? [{
         name: 'Cumulative',
         type: 'line' as const,
         data: cumulativeValues,
-        smooth: true,
-        symbol: 'none',
-        lineStyle: {
-          width: 2.5,
-          color: cumulativeColor
-        },
-        areaStyle: {
-          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: darkMode ? 'rgba(20, 174, 130, 0.3)' : 'rgba(20, 174, 130, 0.25)' },
-            { offset: 1, color: darkMode ? 'rgba(20, 174, 130, 0.05)' : 'rgba(20, 174, 130, 0.02)' }
-          ])
-        },
+        ...cumulativeStyle(darkMode),
         markPoint: {
-        data: historical && cumulativeValues[cumulativeValues.length - 1] == null ? [] : [
+        data: cumulativeValues[cumulativeValues.length - 1] == null ? [] : [
             {
             name: 'Total',  // ADD THIS LINE
             coord: [cumulativeValues.length - 1, cumulativeValues[cumulativeValues.length - 1]!],
             value: cumulativeValues[cumulativeValues.length - 1]!,
             label: {
                 show: true,
-                formatter: (params: any) => historical && params.value === 0 && hasTrace ? 'Trace' : `${params.value.toFixed(2)}"`,
+                formatter: (params: any) => params.value === 0 && hasTrace ? '' : `${params.value.toFixed(2)}"`,
                 position: 'top' as const,
                 offset: [0, -3],
                 fontSize: isMobile ? 11 : 13,
@@ -393,19 +294,18 @@ export default function HourlyPrecipChart({
       }] : [])
     ],
 
-    animation: true,
-    animationDuration: 800,
-    animationEasing: 'cubicOut'
+    animationDuration: chartDuration.precipitation
   };
 
   return (
     <div className="hourly-precip-chart-container">
+      {todayScope ? <TodayAmounts scope={todayScope} readings={filteredData} darkMode={darkMode} stationName={stationName} cumulative={showCumulative} /> : <>
       {/* Summary Header */}
       <div className={`precip-summary-header ${darkMode ? 'dark' : ''}`}>
         <div className="precip-total">
           <Droplets size={20} className="precip-icon" />
           <span className="precip-total-value">
-            {reported ? reported.text : historical ? historicalTotal == null ? '--' : traceOnly ? 'Trace' : `${historicalTotal.toFixed(2)}"` : `${displayTotal.toFixed(2)}"`}
+            {reported ? reported.text : total == null ? '--' : total === 0 && hasTrace ? 'Trace' : total.toFixed(2) + '"'}
           </span>
           <span className="precip-total-label">{reported?.note || 'total'}</span>
         </div>
@@ -414,24 +314,21 @@ export default function HourlyPrecipChart({
       {/* Chart */}
       <div style={{
         width: '100%',
-        height: isMobile ? 'clamp(230px, 85dvh - 200px, 340px)' : 'clamp(280px, 80dvh - 240px, 380px)',
-        background: darkMode ? '#1e293b' : '#ffffff',
+        height: 'auto',
+        background: theme.panel,
         borderRadius: '12px',
         padding: isMobile ? '8px' : '16px',
-        boxShadow: darkMode 
-          ? '0 2px 8px rgba(0, 0, 0, 0.3)' 
-          : '0 2px 8px rgba(0, 0, 0, 0.08)'
+        boxShadow: theme.shadow
       }}>
-        <ReactECharts
-          ref={chartRef}
-          option={option}
-          style={{ height: '100%', width: '100%' }}
-          opts={{ renderer: 'canvas' }}
-          notMerge={true}
-          lazyUpdate={true}
-        />
+        <AmountChart key={(filterDate ?? data[0]?.ts_local.slice(0, 10) ?? '')} option={option}
+          height={isMobile ? "clamp(214px, 85dvh - 216px, 324px)" : "clamp(248px, 80dvh - 272px, 348px)"}
+          darkMode={darkMode} readouts={filteredData.map(d => measuredAmount(filterDate
+            ? observationClock(d.ts_local, historicalDay?.timezone || "America/New_York").hour
+            : Number(d.ts_local.slice(11, 13)), d.precip_in))}
+          inputs={[data, darkMode, isMobile, stationName, showCumulative, historicalDay]} />
       </div>
 
+      </>}
       {/* Cumulative Toggle - Apple Style */}
         <div className={`precip-toggle-container ${darkMode ? 'dark' : ''}`}>
         <button

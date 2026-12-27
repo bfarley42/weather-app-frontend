@@ -1,3 +1,4 @@
+import { dailyRainPlots } from '../utils/historicalPrecipitation';
 // src/components/WeatherChart.tsx
 import ReactECharts from '../utils/ReactECharts';
 
@@ -26,7 +27,7 @@ export default function WeatherChart({ data, stationName }: WeatherChartProps) {
   const dates = data.map(d => d.obs_date);
   const maxTemps = data.map(d => d.tmax_f);
   const minTemps = data.map(d => d.tmin_f);
-  const precip = data.map(d => d.prcp_in || 0);
+  const precip = dailyRainPlots(data);
 
   const option = {
     title: {
@@ -45,8 +46,8 @@ export default function WeatherChart({ data, stationName }: WeatherChartProps) {
       formatter: (params: any) => {
         let result = `<strong>${params[0].axisValue}</strong><br/>`;
         params.forEach((param: any) => {
-          const value = param.value !== null ? param.value : 'N/A';
-          const unit = param.seriesName.includes('Precip') ? ' in' : '°F';
+          const value = param.seriesName === 'Precipitation' ? precip[param.dataIndex].labelText : param.value !== null ? param.value : 'N/A';
+          const unit = param.seriesName.includes('Precip') ? '' : '°F';
           result += `${param.marker} ${param.seriesName}: ${value}${value !== 'N/A' ? unit : ''}<br/>`;
         });
         return result;
@@ -153,6 +154,7 @@ export default function WeatherChart({ data, stationName }: WeatherChartProps) {
         name: 'Precipitation',
         type: 'bar',
         data: precip,
+        barMinHeight: 4,
         itemStyle: {
           color: '#95a5a6',
           opacity: 0.6

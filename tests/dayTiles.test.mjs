@@ -50,7 +50,7 @@ test('14 daily bars end on the shown day, oldest first, with traces and unknowns
   assert.deepEqual(bars[1], { date: '2026-12-02', inches: 1.2, trace: false });
   assert.deepEqual(bars[12], { date: '2026-12-13', inches: 0, trace: true });
   assert.deepEqual(bars[13], { date: '2026-12-14', inches: 3.4, trace: false });
-  assert.equal(bars[5].inches, 0, 'no stored row: no snowfall recorded');
+  assert.equal(bars[5].inches, null, 'no stored row: no report');
   assert.equal(snowBars([snowDay('2026-12-14', null)], '2026-12-14')[13].inches, null, 'a stored day without a value stays unknown');
 });
 

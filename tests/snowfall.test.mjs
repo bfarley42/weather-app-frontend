@@ -22,13 +22,13 @@ test('snow days: snowfall or trace for the tile; past days also show snow on the
   assert.equal(hasSnowfall(day({ snowfall_in: 0.0 })), false);
   assert.equal(hasSnowfall(null), false);
   assert.equal(hasSnowToShow(day({ snowfall_in: 0, snow_depth_in: 6 })), true);
-  assert.equal(hasSnowToShow(day({ snowfall_in: 0, snow_depth_in: 0.5 })), false);
+  assert.equal(hasSnowToShow(day({ snowfall_in: 0, snow_depth_in: 0.5 })), true);
 });
 
 test('amounts, trace and ranges', () => {
   assert.equal(snowAmount(day()), '3.6"');
   assert.equal(snowAmount(day({ snowfall_in: 0, trace: true })), 'Trace');
-  assert.equal(snowAmount(day({ snowfall_in: null })), '--');
+  assert.equal(snowAmount(day({ snowfall_in: null })), 'No report');
   assert.equal(snowRange(day()), '3.1–4.0"');
   assert.equal(snowRange(day({ low_in: 3.5, high_in: 3.7 })), null);          // too close to matter
   assert.equal(snowRange(day({ source: 'station' })), null);                   // station measured its own

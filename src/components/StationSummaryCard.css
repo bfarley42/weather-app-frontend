@@ -2421,3 +2421,5 @@ button.today-temperature-entry {
 .half-card.clickable:focus-visible, .wind-display.clickable:focus-visible, .weather-icon-container.clickable:focus-visible { outline: 2px solid #60a5fa; outline-offset: 2px; }
 /* An hour filled from its neighbours (no report that hour). */
 .hourly-temp.hourly-estimated { font-style: italic; opacity: 0.8; font-size: 0.85em; }
+
+.summary-card.dark .stat-item-vertical small { color: #dbeafe; }

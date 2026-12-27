@@ -59,18 +59,49 @@ export function daylightText(d: Daylight, today: boolean, now: number) {
     : s === 'unavailable' ? 'Sunrise and sunset unavailable'
     : (percent ? percent + ' of ' : '') + eligible + ' daylight hours' + (s === 'complete_so_far' ? ' so far' : '');
   const detail = s === 'partial' ? covered + ' of ' + eligible + ' h covered'
-    : s === 'no_observations' ? 'No sky reports' : s === 'pending' ? pending : percent;
-  const cutoff = today && spans.length ? 'Through ' + clock(d.cutoff_utc) : '';
+    : s === 'no_observations' ? 'No sky reports' : s === 'pending' ? pending
+    : complete && d.sunshine_pct != null ? Math.round(d.sunshine_pct) + '%' : '';
+  // The station's local day can span two UTC dates or multiple daylight intervals.
+  const beforeSunset = spans.some(([, end]) => Date.parse(d.cutoff_utc) < Date.parse(end));
+  const cutoff = today && beforeSunset ? 'Through ' + clock(d.cutoff_utc) : '';
   return { interval, cutoff, total, note, detail, midnightSun };
 }
 
-// Coordinates only. The API supplies both intensity and contributed sunshine.
+const skyNames: Record<string, string> = {
+  CLR: 'Clear', SKC: 'Clear', NSC: 'Clear', NCD: 'Clear',
+  FEW: 'Mostly clear', SCT: 'Partly cloudy', BKN: 'Mostly cloudy', OVC: 'Overcast', VV: 'Overcast',
+};
+
+function hourDescription(h: Hour) {
+  if (h.status === 'night') return 'Night';
+  if (h.status === 'pending') return 'Pending';
+  const sky = h.sky && skyNames[h.sky];
+  if (h.status === 'missing' || !sky) return 'No sky report';
+  const minutes = h.sunshine_hours * 60;
+  const sun = minutes === 0 ? 'no sun' : minutes < 1 ? 'less than 1 min of sun'
+    : Math.round(minutes) + ' min of sun';
+  return sky + ' · ' + sun;
+}
+
+export function initialSunshineHour<T extends Hour>(hours: T[], historical: boolean) {
+  const observed = hours.filter(h => h.status === 'observed' && h.daylight_hours > 0);
+  if (!historical) return observed.at(-1);
+  const distance = (h: Hour) => Math.abs(Number(h.local_start.slice(11, 13)) - 12);
+  const byNoon = (a: Hour, b: Hour) => distance(a) - distance(b);
+  if (!observed.length) return hours.filter(h => h.status === 'missing').sort(byNoon)[0];
+  return observed.sort((a, b) => b.sunshine_hours - a.sunshine_hours || byNoon(a, b))[0];
+}
+
+// The API supplies both intensity and contributed sunshine.
 export function daylightPlot(d: Daylight) {
   const start = Date.parse(d.hours[0].start_utc);
   const end = Date.parse(d.hours[d.hours.length - 1].end_utc);
   const position = (ms: number) => 100 * (ms - start) / (end - start);
   const spans = (d.daylight_intervals_utc ?? []).map(([a, b]) => [Date.parse(a), Date.parse(b)]);
-  const hours = d.hours.map(h => {
+  const sunset = spans.at(-1)?.[1];
+  const sunsetIndex = d.hours.findIndex(h => sunset != null && sunset < end &&
+    Date.parse(h.start_utc) <= sunset && sunset < Date.parse(h.end_utc));
+  const hours = d.hours.map((h, index) => {
     const a = Date.parse(h.start_utc), b = Date.parse(h.end_utc);
     const local = h.local_start.slice(11, 16);
     const repeated = d.hours.some(other => other !== h && other.local_start.slice(11, 16) === local);
@@ -79,10 +110,10 @@ export function daylightPlot(d: Daylight) {
       const left = Math.max(a, rise), right = Math.min(b, set);
       return right <= left ? [] : [{ left: 100 * (left - a) / (b - a), width: 100 * (right - left) / (b - a) }];
     });
-    const info = h.status === 'observed'
-      ? (h.sunshine_hours * 60).toFixed(1) + ' min sun · ' + (h.sky ?? '—') + ' · factor ' + h.factor
-      : { pending: 'Pending', night: 'Night', missing: 'Missing sky report' }[h.status];
-    return { ...h, label, segments, info: label + ' · ' + info + ' · ' + (h.daylight_hours * 60).toFixed(1) + ' min daylight' };
+    const tick = index === sunsetIndex || (Number(local.slice(0, 2)) % 4 === 0 &&
+      (sunsetIndex < 0 || Math.abs(index - sunsetIndex) > 1));
+    const info = label.replace(':00 ', ' ') + ' · ' + hourDescription(h);
+    return { ...h, label, segments, tick, info };
   });
   return { hours, edges: spans.flat().filter(t => t > start && t < end).map(position), cutoff: position(Date.parse(d.cutoff_utc)) };
 }

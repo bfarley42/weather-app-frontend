@@ -1,3 +1,5 @@
+import type { TodayScope } from '../utils/todayForecast';
+import TodayPlot from './TodayPlot';
 // src/components/HourlyChartSimple.tsx
 /**
  * Simplified hourly weather chart for modal display
@@ -7,13 +9,14 @@
  * - Original purple gradient color scheme
  */
 
-import { useState, useEffect, useRef, useCallback } from 'react';
-import ReactECharts from '../utils/ReactECharts';
+import { useState, useEffect, useCallback } from 'react';
+import ModalChart from './ModalChart';
+import { chartDesign, chartDuration, lineArea } from '../utils/chartDesign';
+import ForecastIssued from './ForecastIssued';
+import { freshGrid } from '../utils/todayForecast';
 import { formatDayLabel } from '../utils/dayTiles';
-import * as echarts from '../utils/echarts';
 import { API_URL } from '../config';
 import './HourlyChartSimple.css';
-import { observationInstant, stationInstant } from '../utils/todayTemperature';
 import { observationClock } from '../utils/observationClock';
 import { isEstimatedTwin, withEstimatedDashes } from '../utils/estimated';
 import { WiThermometer } from 'react-icons/wi';
@@ -50,6 +53,7 @@ interface HourlyWeather {
 }
 
 interface HourlyChartSimpleProps {
+  todayScope?: TodayScope;
   data: HourlyWeather[];
   stationId: string;
   stationName: string;
@@ -64,6 +68,7 @@ interface HourlyChartSimpleProps {
 }
 
 export default function HourlyChartSimple({
+  todayScope,
   data,
   stationId,
   stationName,
@@ -77,26 +82,15 @@ export default function HourlyChartSimple({
 }: HourlyChartSimpleProps) {
   const [activeRange, setActiveRange] = useState<string>(initialRange);
   const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768);
-  const chartRef = useRef<ReactECharts | null>(null);
-  const isUnmounting = useRef(false);
   const [showFeelsLike, setShowFeelsLike] = useState(initialFeelsLike);
   const [showNormals, setShowNormals] = useState(false);
   const [showAvgLine, setShowAvgLine] = useState(false);
   const [normals, setNormals] = useState<NormalData[]>([]);
 
-  // The cards also render when normals load, but hidden normal lines do not
-  // change the chart. New formatter closures would otherwise make the wrapper
-  // reset the entire option (and replay its animation) on those renders.
-  const chartInputs = [data, stationName, darkMode, isMobile, activeRange,
+  // Loading hidden normals should not interrupt the opening animation.
+  const chartInputs = [todayScope, data, stationName, darkMode, isMobile, activeRange,
     filterDate, timezone, todayDate, showFeelsLike, showNormals, showAvgLine,
     showNormals ? normals : null];
-  const appliedChartInputs = useRef(chartInputs);
-  const shouldSetChartOption = () => {
-    const changed = chartInputs.some((input, index) => !Object.is(input, appliedChartInputs.current[index]));
-    if (changed) appliedChartInputs.current = chartInputs;
-    return changed;
-  };
-
   // Sync activeRange with initialRange prop when it changes
   useEffect(() => {
     setActiveRange(initialRange);
@@ -131,29 +125,13 @@ export default function HourlyChartSimple({
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // Mark component as unmounting and dispose chart to prevent echarts errors
-  useEffect(() => {
-    isUnmounting.current = false;
-    return () => {
-      isUnmounting.current = true;
-      // Dispose the chart instance to prevent "disconnect" errors
-      if (chartRef.current) {
-        const echartsInstance = chartRef.current.getEchartsInstance();
-        if (echartsInstance && !echartsInstance.isDisposed()) {
-          echartsInstance.dispose();
-        }
-      }
-    };
-  }, []);
-
   const handleRangeClick = useCallback((range: string) => {
-    if (isUnmounting.current) return;
     setActiveRange(range);
     onDateRangeChange(range);
   }, [onDateRangeChange]);
 
   // Empty state
-  if (!data || data.length === 0) {
+  if (!data || (!todayScope && data.length === 0)) {
     return (
       <div style={{ 
         padding: '60px 20px', 
@@ -335,8 +313,10 @@ export default function HourlyChartSimple({
     return { avgTemp, minTemp, maxTemp, days, avgNormalHigh, avgNormalLow, normalAvg, deviation };
   })();
 
+  const theme = chartDesign(darkMode);
+  const issued = todayScope && freshGrid(todayScope);
   const option: any = {
-    backgroundColor: darkMode ? '#1a1a2e' : '#ffffff',
+    backgroundColor: theme.temperaturePanel,
     
     title: {
       text: shortenStationName(stationName),
@@ -593,26 +573,16 @@ export default function HourlyChartSimple({
       symbolSize: 4,
       showSymbol: false,
         itemStyle: {
-        color: darkMode ? '#18a32fff' : '#bd0b0bd5',
+        color: showFeelsLike && todayScope ? (darkMode ? '#b5c1d1' : '#8493a8') : darkMode ? '#18a32fff' : '#bd0b0bd5',
         borderColor: darkMode ? '#1a1a2e' : '#fff',
         borderWidth: 2
       },
       lineStyle: {
         width: 2.0,
-        opacity: showFeelsLike ? 0.5 : 1,  // ADD THIS - fade when feels like shown
-        color: showFeelsLike ? 
-        new echarts.graphic.LinearGradient(0, 0, 1, 0, [
-          { offset: 0, color: darkMode ? '#b6bdbae0' : '#aca6a4f1' },
-          { offset: 1, color: darkMode ? '#848f8cff' : '#867777b6' }
-        ])        
-        :
-        new echarts.graphic.LinearGradient(0, 0, 1, 0, [
-          { offset: 0, color: darkMode ? '#0fc076c2' : '#a52b06f1' },
-          { offset: 1, color: darkMode ? '#119675ff' : '#910404b6' }
-        ])
-
-
+        opacity: showFeelsLike ? (todayScope ? 0.8 : 0.5) : 1,
+        color: showFeelsLike ? theme.comparison : theme.temperature
       },
+      areaStyle: showFeelsLike ? undefined : lineArea('temperature', darkMode),
 markPoint: showFeelsLike ? undefined : (lastTemp ? {
   data: [
     {
@@ -677,15 +647,16 @@ markPoint: showFeelsLike ? undefined : (lastTemp ? {
   name: 'Feels Like',
   type: 'line',
   data: feelsLike,
+  areaStyle: lineArea('feels', darkMode),
   smooth: true,
   connectNulls: !filterDate,
   symbol: 'none',
   lineStyle: {
     width: 2,  // Make it prominent
-    color: darkMode ? '#e74b0eff' : '#e25614ff'
+    color: theme.feels
   },
     itemStyle: {
-        color: darkMode ? '#e74b0eff': '#e25614ff', // 👈 match line
+        color: theme.feels, // 👈 match line
         opacity: darkMode ? 0.8: 0.5,
       },
 markPoint: lastFeelsLike ? {
@@ -871,46 +842,11 @@ markPoint: lastFeelsLike ? {
       }] : [])
     ],
     
-    animation: true,
-    animationDuration: 800,
-    animationEasing: 'cubicOut'
+    animationDuration: chartDuration.temperature
   };
 
   // A single missing hour filled from its neighbours (backend) is drawn dashed.
   withEstimatedDashes(option, data.map(row => !!row.estimated), ['Temperature', 'Feels Like']);
-
-  if (todayDate && timezone) {
-    let previous = -Infinity;
-    const instants = data.map(row => {
-      const instant = observationInstant(row, timezone, previous);
-      previous = instant;
-      return instant;
-    });
-    // A real time axis starts at midnight without adding a midnight reading.
-    const midnight = stationInstant(`${todayDate}T00:00:00`, timezone);
-    option.xAxis = {
-      type: 'time', min: midnight,
-      max: instants[instants.length - 1],
-      axisLabel: { color: darkMode ? '#94a3b8' : '#64748b', hideOverlap: false, showMinLabel: true,
-        formatter: (value: number) => {
-          if (value === midnight) return '12am';
-          // Keep midnight visible instead of letting overlap suppression remove
-          // it. Space the other mobile labels explicitly, without moving data.
-          if (isMobile && observationClock(new Date(value).toISOString(), timezone).hour % 4 !== 0) return '';
-          return new Intl.DateTimeFormat('en-US', { timeZone: timezone, hour: 'numeric', hour12: true }).format(value);
-        } },
-      axisPointer: { label: { formatter: (params: any) => new Intl.DateTimeFormat('en-US', { timeZone: timezone, hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(params.value) } },
-    };
-    option.series.forEach((series: any) => {
-      if (series.markArea) series.markArea = undefined;
-      if (series.data) series.data = series.data.map((value: number | null, index: number) => [instants[index], value]);
-      if (series.markPoint?.data) series.markPoint.data.forEach((point: any) => {
-        if (point.coord) point.coord[0] = instants[point.coord[0]];
-      });
-      // Missing values remain gaps rather than interpolated readings.
-      if (series.name === 'Temperature' || series.name === 'Feels Like') series.connectNulls = false;
-    });
-  }
 
   return (
     <div style={{ width: '100%', boxSizing: 'border-box', padding: isMobile ? '8px' : '16px' }}>
@@ -1006,23 +942,20 @@ markPoint: lastFeelsLike ? {
 
 
       {/* Chart */}
+      {issued && <ForecastIssued issuedAt={issued.issuedAt} timezone={issued.timezone} />}
       <div style={{
         width: '100%',
         height: isMobile ? '420px' : '520px',
-        background: darkMode ? '#1a1a2e' : '#ffffff',
+        background: theme.temperaturePanel,
         borderRadius: isMobile ? '8px' : '12px',
         padding: isMobile ? '8px' : '16px',
         boxShadow: '0 2px 8px rgba(0, 0, 0, 0.08)'
       }}>
-        <ReactECharts
-          ref={chartRef}
-          option={option}
-          style={{ height: '100%', width: '100%' }}
-          opts={{ renderer: 'canvas' }}
-          notMerge={true}
-          lazyUpdate={true}
-          shouldSetOption={shouldSetChartOption}
-        />
+        {todayScope && todayDate ? <TodayPlot key={todayDate + String(showFeelsLike)} option={option}
+          scope={todayScope} rows={data} metric={showFeelsLike ? 'feelslike_f' : 'tmpf'}
+          dark={darkMode} mobile={isMobile} inputs={chartInputs} /> :
+        <ModalChart key={(filterDate ?? data[0]?.ts_local.slice(0, 10) ?? '') + String(showFeelsLike)} option={option}
+          inputs={chartInputs} />}
       </div>
 
       {todayDate && <p className="today-period-caption">{formatDayLabel(todayDate)}</p>}

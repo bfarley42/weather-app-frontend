@@ -1,7 +1,7 @@
 // Snow so far today (GET /api/stations/{id}/snowfall/so-far): an estimate computed on read from NOAA's
 // 6-hour snowfall analysis and the station's hourly observations. Types and pure display helpers.
 
-import { hasSnowfall, obsHourLabel, type SnowfallDay } from './snowfall.ts';
+import { addDays, hasSnowToShow, missingSnow, hasSnowfall, obsHourLabel, type SnowfallDay } from './snowfall.ts';
 
 export interface SnowSoFarHour {
   start: string;              // UTC ISO; hour i of the list is local standard hour i
@@ -38,9 +38,9 @@ export function parseSnowSoFar(json: unknown): SnowSoFar {
   return { ...r, blocks: r.blocks ?? [] };
 }
 
-/** "0.6″", or "Trace" below 0.05″. */
+/** A small estimate is not a reported trace. */
 export function estimateAmount(total: number): string {
-  return total < 0.05 ? 'Trace' : `${total.toFixed(1)}″`;
+  return total === 0 ? missingSnow(true) : total < 0.05 ? '<0.05\u2033' : `${total.toFixed(1)}″`;
 }
 
 /** Yesterday, before the measured value is in: show the estimate in its place. Once the worker has
@@ -50,9 +50,8 @@ export function yesterdayEstimate(stored: SnowfallDay | null | undefined, e: Sno
   return e.total_in >= 0.05 ? e : null;
 }
 
-/** Today has snow so far: snow reported in an hour of today, or an amount estimated. */
 export function snowSoFarToday(e: SnowSoFar | null | undefined): e is SnowSoFar {
-  return !!e && !e.day_complete && (e.total_in >= 0.05 || e.hours.some(h => h.snow_coded));
+  return !!e && !e.day_complete && e.total_in > 0;
 }
 
 /** The snowfall card: a title, the amount, and at most one small tag. */
@@ -69,23 +68,21 @@ export interface SnowCard {
 
 /** Measured amount: "Trace", "0.0″", "2.1″". */
 export function storedAmount(day: SnowfallDay): string {
-  if (day.snowfall_in == null) return day.trace ? 'Trace' : '--';
-  if (day.snowfall_in < 0.1) return day.trace ? 'Trace' : '0.0″';
+  if (day.trace) return 'Trace';
+  if (day.snowfall_in == null) return missingSnow(false);
+  if (day.snowfall_in > 0 && day.snowfall_in < 0.1) return day.snowfall_in.toFixed(2) + '\u2033';
   return `${day.snowfall_in.toFixed(1)}″`;
 }
 
-/** Today's card. "Today's snowfall" while snow is falling now (`snowingNow`, from the one shared
- *  current observation) or today has snow so far; otherwise "Yesterday's snowfall", measured or,
- *  until it is, estimated. Null when there is nothing to show. */
+/** Prefer a positive live estimate, then yesterday's report. */
 export function todaySnowCard(stored: SnowfallDay | null | undefined, yesterday: SnowSoFar | null | undefined,
-                              today: SnowSoFar | null | undefined, snowingNow: boolean): SnowCard | null {
-  const todayLive = today && !today.day_complete ? today : null;
-  if (snowingNow || snowSoFarToday(todayLive)) {
-    return { day: 'today', title: "Today's snowfall", amount: estimateAmount(todayLive?.total_in ?? 0), tag: 'est.',
-             stored: null, estimate: todayLive };
+                              today: SnowSoFar | null | undefined): SnowCard | null {
+  if (snowSoFarToday(today)) {
+    return { day: 'today', title: "Today's snowfall", amount: estimateAmount(today.total_in), tag: 'est.',
+             stored: null, estimate: today };
   }
-  if (hasSnowfall(stored)) {
-    return { day: 'yesterday', title: "Yesterday's snowfall", amount: storedAmount(stored), tag: null, stored, estimate: null };
+  if (stored && hasSnowfall(stored)) {
+    return { day: 'yesterday', title: "Yesterday's snowfall", amount: storedAmount(stored), tag: stored.trace || stored.source === 'station' ? null : 'est.', stored, estimate: null };
   }
   const estimate = yesterdayEstimate(stored, yesterday);
   if (estimate) {
@@ -100,9 +97,9 @@ export function pastSnowCard(stored: SnowfallDay | null | undefined): SnowCard |
   if (!stored) return null;
   const fell = hasSnowfall(stored);
   const depth = stored.snow_depth_in ?? 0;
-  if (!fell && depth < 1) return null;
+  if (!fell && depth <= 0) return null;
   return { day: 'past', title: 'Snowfall', amount: storedAmount(stored),
-           tag: fell ? null : `${Math.round(depth)}″ on ground`, stored, estimate: null };
+           tag: fell ? (stored.trace || stored.source === 'station' ? null : 'est.') : `${depth < 1 ? depth : Math.round(depth)}″ on ground`, stored, estimate: null };
 }
 
 /** Where the estimate comes from, for the tile and the modal. */
@@ -116,4 +113,18 @@ export interface SoFarBar { label: string; snow: number; cum: number; source: 'n
 /** One bar per local-standard hour of the day so far, with the running total. */
 export function soFarBars(e: SnowSoFar): SoFarBar[] {
   return e.hours.map((h, i) => ({ label: obsHourLabel(i), snow: h.snow_in, cum: h.cum_in, source: h.source }));
+}
+
+/** Only recorded snow or depth opens the 14-day window. A forecast or hourly code cannot. */
+export function recentSnowCard(end: string, days: SnowfallDay[], historical: boolean,
+  current: SnowCard | null): SnowCard | null {
+  const start = addDays(end, -13);
+  if (!days.some(d => d.date >= start && d.date <= end && hasSnowToShow(d))) return null;
+  const stored = days.find(d => d.date === end);
+  if (hasSnowfall(stored)) return pastSnowCard(stored);
+  if (!historical && current) return current;
+  const depth = stored?.snow_depth_in;
+  return { day: historical ? 'past' : 'today', title: 'Snowfall',
+    amount: stored?.snowfall_in != null ? storedAmount(stored) : missingSnow(!historical),
+    tag: depth && depth > 0 ? depth + '\u2033 on ground' : null, stored: stored ?? null, estimate: null };
 }

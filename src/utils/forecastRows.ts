@@ -1,3 +1,4 @@
+import { stationInstant } from './todayTemperature.ts';
 // A forecast day's NWS grid hours (GET /api/stations/{id}/forecast-hours) in the same row shape the
 // observed-day modals read from /api/weather/hourly-day, so forecast days reuse those modals.
 
@@ -13,7 +14,7 @@ export interface DayRow {
   avg_wspd_mph: number | null;
   max_gust_mph: number | null;
   drct_deg: number | null;
-  precip_in: number | null;   // the 6-hour amount spread evenly over its hours
+  precip_in: number | null;   // the native amount spread evenly over its hours
   snow_in: number | null;
   pop_pct: number | null;
   skyc1: string | null;
@@ -29,6 +30,7 @@ export interface ForecastDetail {
   date: string;
   timezone: string;
   issuedAt: string | null;
+  stale?: boolean;
   amountsShown: boolean | null;
   sunrise: string | null;
   sunset: string | null;
@@ -76,33 +78,51 @@ export function parseForecastDetail(body: unknown, stationId: string, date: stri
     if (!utc) return [];
     const condition = (h.condition ?? null) as Record<string, unknown> | null;
     const cover = num(h.cloud_cover_pct);
+    const chance = num(h.pop_pct);
     return [{
       ts_local: localHourIso(utc, timezone), ts_utc: utc,
       tmpf: num(h.temp_f), feelslike_f: num(h.feels_like_f), dwpf: num(h.dewpoint_f), relh_pct: num(h.humidity_pct),
       avg_wspd_mph: num(h.wind_mph), max_gust_mph: num(h.wind_gust_mph), drct_deg: num(h.wind_dir_deg),
-      precip_in: num(h.precip_in), snow_in: num(h.snow_in), pop_pct: num(h.pop_pct),
+      precip_in: num(h.precip_in), snow_in: num(h.snow_in), pop_pct: chance != null && chance >= 0 && chance <= 100 ? chance : null,
       skyc1: str(condition?.sky_code) ?? coverCode(cover), sky_total: coverCode(cover), sky_pct: cover,
       wxcodes: str(condition?.wx_code), label: str(condition?.label), estimated: false as const,
     }];
   }).filter(row => row.ts_local.slice(0, 10) === date);
   return {
     stationId, date, timezone, issuedAt: str(b.issued_at),
+    stale: b.stale === true || b.station_id !== stationId || b.date !== date || !str(b.timezone),
     amountsShown: typeof b.amounts_shown === 'boolean' ? b.amounts_shown : null,
     sunrise: str(b.sunrise), sunset: str(b.sunset),
     rows, qpfBlocks: parseBlocks(b.qpf_blocks), snowBlocks: parseBlocks(b.snow_blocks),
   };
 }
 
-/** Summary of the 6-hour blocks for the modals: the day's share of each block (prorated by the
+export function forecastDay(blocks: ForecastBlock[], date: string, timezone: string) {
+  const next = new Date(Date.parse(date + 'T00:00Z') + 86400000).toISOString().slice(0, 10);
+  const midnight = (d: string) => new Date(stationInstant(d + 'T00:00:00', timezone)).toISOString();
+  return blocksForDay(blocks, midnight(date), midnight(next));
+}
+
+export function periodLabel(blocks: ForecastBlock[]) {
+  const lengths = new Set(blocks.map(b => (Date.parse(b.end) - Date.parse(b.start)) / 3600000));
+  return lengths.size === 1 ? [...lengths][0] + '-hour periods' : 'forecast periods';
+}
+
+export function forecastInches(value: number, digits = 2) {
+  return (value > 0 && Number(value.toFixed(digits)) === 0 ? '<' + (10 ** -digits).toFixed(digits) : value.toFixed(digits)) + '"';
+}
+
+/** Summary of the native blocks for the modals: the day's share of each block (prorated by the
  *  hours that fall inside the local day) and the day total. */
 export function blocksForDay(blocks: ForecastBlock[], dayStartUtc: string, dayEndUtc: string) {
   const start = Date.parse(dayStartUtc), end = Date.parse(dayEndUtc);
-  const items = blocks.map(block => {
-    const s = Date.parse(block.start), e = Date.parse(block.end);
-    const inside = Math.max(0, Math.min(e, end) - Math.max(s, start));
-    const share = e > s ? block.amount_in * inside / (e - s) : 0;
-    return { ...block, share, partial: inside < e - s };
-  }).filter(item => item.share > 0 || item.amount_in === 0);
+  const items = blocks.filter(b => Date.parse(b.start) < end && Date.parse(b.end) > start)
+    .map(block => {
+      const s = Date.parse(block.start), e = Date.parse(block.end);
+      const inside = Math.max(0, Math.min(e, end) - Math.max(s, start));
+      const share = e > s ? block.amount_in * (inside / (e - s)) : 0;
+      return { ...block, share, partial: inside < e - s };
+    }).filter(item => item.share > 0 || item.amount_in === 0);
   return { items, total: items.reduce((sum, item) => sum + item.share, 0) };
 }
 
