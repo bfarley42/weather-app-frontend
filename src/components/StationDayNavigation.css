@@ -22,10 +22,34 @@
   font-size: 0.95rem;
 }
 
-.station-day-controls .day-heading { flex: 1 1 auto; min-width: 0; }
+.station-day-controls .day-heading { flex: 1 1 auto; min-width: 0; position: relative; }
 .day-date-short { display: none; }
 
-.station-day-controls button {
+.day-picker-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.day-picker-trigger svg { flex: none; }
+.day-picker-trigger::after {
+  content: '';
+  position: absolute;
+  inset: 50% 0 auto;
+  transform: translateY(-50%);
+  height: max(100%, 44px);
+  border-radius: 9px;
+}
+.day-picker-trigger:hover::after { background: currentColor; opacity: .07; }
+.day-picker-trigger:focus-visible::after { outline: 2px solid currentColor; }
+
+.station-day-controls .day-step {
   flex: none;
   display: inline-flex;
   align-items: center;
@@ -40,7 +64,7 @@
   cursor: pointer;
 }
 
-.station-day-controls button:disabled {
+.station-day-controls .day-step:disabled {
   opacity: 0.45;
   cursor: default;
 }
@@ -58,7 +82,7 @@
     font-size: 0.8rem;
   }
 
-  .station-day-controls button {
+  .station-day-controls .day-step {
     width: 44px;
     height: 44px;
     min-height: 44px;
