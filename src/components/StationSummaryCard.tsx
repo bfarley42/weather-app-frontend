@@ -15,6 +15,7 @@ import ForecastDayView from './ForecastDayCard';
 import { fetchLatestObservation, getDailyForecast, getForecastDaytime, getForecastDetail } from '../api/forecast';
 import type { ForecastDetail } from '../utils/forecastRows';
 import { estLabel } from '../utils/estimated';
+import { hourlyNotice, currentGust, weekPrecip } from '../utils/hourlyNotice';
 import { heroWind, type LatestObservation } from '../utils/forecast';
 import { estimateNow, heroFooter } from '../utils/currentEstimate';
 import { nowConditions, preferLiveReport, skyLabel, stationLocalIso, stationReport } from '../utils/nowConditions';
@@ -611,12 +612,15 @@ useEffect(() => {
   // Snowfall card: today's while snow is falling now (the same report) or has fallen today.
   const snowCard = historicalDay ? pastSnowCard(snowDay) : todaySnowCard(snowDay, yesterdaySoFar, todaySoFar, !!now?.snowing);
   const wind = heroWind(live, current);
+  const gust = currentGust(live, wind.mph, current.wind_gust_mph);
   const heroWindMph = wind.mph;
   const heroWindDir = wind.directionDeg;
   // Sky on: the hero follows the scrubbed hour (Today's "Now" keeps the live values).
   const hourHero = sky.on && scrub && scrub.kind !== 'now' ? scrub : null;
   const deg = (v: number | null | undefined) => (v != null ? `${Math.round(v)}°` : '--');
   const dbObservedAt = historicalDay ? null : metarObservedAt(current.metar_raw, nowMs);
+  const notice = historicalDay ? null : hourlyNotice(nowMs, dbObservedAt, current.hours_ago,
+    live?.observed_at, summary.timezone, summary.today_daytime);
   const observedLine = heroFooter(estimate, nowMs, dbObservedAt, instant => formatStationClock(instant, summary.timezone))
     ?? `as of ${formatObservedTime(current.observed_at, current.hours_ago)}`;
   const openCurrentMetar = () => {
@@ -830,15 +834,11 @@ useEffect(() => {
                   ? <>{Math.round(dayWindMph)}<span style={{ fontSize: '0.7em', marginLeft: '1px' }}>mph</span></>
                   : '--'}
               </span>
-              <span className="stat-label">WIND</span>
+              <span className="stat-label">AVG WIND</span>
             </div>
           </div>
         </div>
-        {current.hours_ago !== null && (current.hours_ago - 53 / 60) > 2 && (
-          <div className="freshness-warning">
-            ⚠️ Data is {Math.round(current.hours_ago - 53 / 60)} hours old
-          </div>
-        )}
+        {notice && <div className="freshness-warning">{notice}</div>}
       </div>
 
       {snowCard && <SnowfallTile card={snowCard} darkMode={darkMode} onOpen={() => setShowSnowfallModal(true)} />}
@@ -1027,14 +1027,9 @@ useEffect(() => {
     
     {(() => {
       const today = summary.daily_history?.find(d => d.day_label === "Today");
-      const todayPrecip = today?.precip_in ?? 0;
-      
-      // Sum precip for all days in daily_history (past 7 days)
-      const sevenDayPrecip = summary.daily_history?.reduce((sum, day) => {
-        return sum + (day.precip_in ?? 0);
-      }, 0) ?? 0;
-      
-      const hasPrecipToday = todayPrecip >= 0.01;
+      const todayPrecip = today?.precip_in;
+      const sevenDayPrecip = weekPrecip(summary.daily_history);
+      const hasPrecipToday = todayPrecip != null && todayPrecip >= 0.01;
       
       return (
         <div className="precip-content">
@@ -1046,7 +1041,7 @@ useEffect(() => {
           
           {/* Line 2: Today's precip value */}
           <div className={`precip-value ${hasPrecipToday ? 'active' : ''}`}>
-            {todayPrecip.toFixed(2)}"
+            {todayPrecip == null ? '--' : `${todayPrecip.toFixed(2)}"`}
           </div>
           
           {/* Line 3: "today" label */}
@@ -1061,7 +1056,7 @@ useEffect(() => {
           
           {/* Line 5: 7-day total */}
           <div className="precip-total">
-            {sevenDayPrecip.toFixed(2)}"
+            {sevenDayPrecip == null ? '--' : `${sevenDayPrecip.toFixed(2)}"`}
           </div>
         </div>
       );
@@ -1119,7 +1114,7 @@ useEffect(() => {
 
 {/* Wind Card */}
 <div className={`summary-card half-card wind-card clickable ${!showSnowCard ? 'wind-card-expanded' : ''} ${darkMode ? 'dark' : ''}`} {...opens(() => setShowWindModal(true), 'View the hourly wind')}>
-  
+
   {/* Top section: speed + compass side by side */}
   <div className="wind-content">
     <div className="wind-info">
@@ -1127,18 +1122,18 @@ useEffect(() => {
         <Wind className="wind-title-icon" size={14} />
         <span className="wind-title">WIND</span>
       </div>
-      
+
       <div className="wind-speed-main">
-        {current.wind_mph !== null && Math.round(current.wind_mph) <= 0 ? 'Calm'
-          : current.wind_mph !== null ? (
+        {wind.mph !== null && Math.round(wind.mph) <= 0 ? 'Calm'
+          : wind.mph !== null ? (
           <>
-            {Math.round(current.wind_mph)}
+            {Math.round(wind.mph)}
             <span className="wind-unit">mph</span>
           </>
         ) : '--'}
       </div>
     </div>
-    
+
     <div className="wind-compass-container">
       <div className="wind-compass">
         <div className="compass-ring">
@@ -1146,7 +1141,7 @@ useEffect(() => {
           <span className="compass-dir compass-e">E</span>
           <span className="compass-dir compass-s">S</span>
           <span className="compass-dir compass-w">W</span>
-          
+
           <div className="compass-ticks">
             {[...Array(12)].map((_, i) => (
               <div 
@@ -1156,11 +1151,11 @@ useEffect(() => {
               />
             ))}
           </div>
-          
-        {current.wind_direction_deg !== null && current.wind_direction_deg !== undefined ? (
+
+        {wind.directionDeg != null ? (
           <div 
             className="compass-pointer"
-            style={{ transform: `rotate(${current.wind_direction_deg + 0}deg)` }}
+            style={{ transform: `rotate(${wind.directionDeg}deg)` }}
           >
             <div className="pointer-arrow">
               <div className="pointer-tail" />
@@ -1172,24 +1167,24 @@ useEffect(() => {
         )}
         </div>
       </div>
-      
+
       <div className="wind-direction-label">
-        {current.wind_direction_deg !== null && current.wind_direction_deg !== undefined
-          ? getWindDirection(current.wind_direction_deg)
+        {wind.directionDeg != null
+          ? getWindDirection(wind.directionDeg)
           : '--'}
       </div>
     </div>
   </div>
-  
+
   {/* Bottom section: gusts summary */}
   <div className="wind-gusts-summary">
     <div className="wind-gusts">
-      gusts {current.wind_gust_mph !== null && current.wind_gust_mph > 0 
-        ? `${Math.round(current.wind_gust_mph)} mph` 
+      gusts {gust !== null && gust > 0
+        ? `${Math.round(gust)} mph`
         : '--'}
     </div>
     <div className="wind-max-gusts">
-      max gusts {last_24h.max_gust_mph !== null && last_24h.max_gust_mph > 0 
+      24h max gusts {last_24h.max_gust_mph !== null && last_24h.max_gust_mph > 0
         ? `${Math.round(last_24h.max_gust_mph)} mph` 
         : '--'}
     </div>
@@ -1477,8 +1472,8 @@ useEffect(() => {
   darkMode={darkMode}
   isOpen={showWindModal}
   onClose={() => setShowWindModal(false)}
-  currentWind={current.wind_mph}
-  currentGust={current.wind_gust_mph}
+  currentWind={wind.mph}
+  currentGust={gust}
   stationDate={tileDate}
   filterDate={historicalDay?.local_date}
   timezone={historicalDay?.timezone}

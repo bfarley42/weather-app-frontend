@@ -217,7 +217,7 @@ export function defaultMinutes(frames: Keyframe[], condition?: string | null): n
 
 const CONDITIONS: [RegExp, Partial<SkyWeather>][] = [
   [/thunder|storm/i, { cloudCover: 96, rain: 0.8, thunder: 1 }],
-  [/freezing/i, { cloudCover: 98, rain: 0.55 }],
+  [/\bfreezing\s+(rain|drizzle)\b/i, { cloudCover: 98, rain: 0.55 }],
   [/rain and snow|mix/i, { cloudCover: 97, rain: 0.45, snow: 0.45 }],
   [/flurr/i, { cloudCover: 85, snow: 0.3 }],
   [/heavy snow|blizzard/i, { cloudCover: 100, snow: 1 }],
@@ -426,7 +426,11 @@ export function moonState(track: MoonTrack | null | undefined, minutes: number):
 // ---------------------------------------------------------------------------
 
 export const DAY_END = 24 * 60;
-export const PLAY_START = WINDOW_START;     // play runs 8 AM -> midnight
+export const PLAY_START = WINDOW_START;     // past and forecast days start at 8 AM
+
+export function playbackStart(nowMinutes: number | null) {
+  return nowMinutes ?? PLAY_START;
+}
 
 export type HourKind = 'observed' | 'now' | 'forecast';
 

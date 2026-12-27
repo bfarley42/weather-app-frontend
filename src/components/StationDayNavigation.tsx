@@ -1,5 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { API_URL } from '../config';
+import { stationAvailability } from '../api/stationAvailability';
+import DayCalendar from './DayCalendar';
+import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
 import './StationDayNavigation.css';
 import { fetchHistoricalDay, type HistoricalDay } from '../api/historicalDay';
 import { getDailyForecast } from '../api/forecast';
@@ -51,7 +54,18 @@ export default function StationDayNavigation({ timezone, darkMode, children, sta
   renderForecast?: (date: string) => ReactNode;
 }) {
   const [now, setNow] = useState(() => new Date());
+  const [calendarOpen, setCalendarOpen] = useState(false);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  // stationId here is the calendar station, which can differ from the live one.
+  const [coverage, setCoverage] = useState<{ stationId: string; first: string | null } | null>(null);
+  useEffect(() => {
+    let active = true;
+    stationAvailability(API_URL, stationId).then(first => {
+      if (active) setCoverage({ stationId, first });
+    });
+    return () => { active = false; };
+  }, [stationId, calendarOpen]);
+
   // Dates on the NWS 7-day strip; "Next day" from Today walks through them.
   const [forecastDates, setForecastDates] = useState<{ stationId: string; dates: string[] } | null>(null);
   useEffect(() => {
@@ -76,7 +90,9 @@ export default function StationDayNavigation({ timezone, darkMode, children, sta
     today = localDate(now, 'America/New_York');
   }
   const lastForecast = renderForecast && forecastDates?.stationId === stationId ? lastForecastDate(forecastDates.dates, today) : null;
-  const date = resolveDate(selectedDate, today, lastForecast);
+  const earliest = coverage?.stationId === stationId && coverage.first && coverage.first <= today
+    ? coverage.first : '0001-01-01';
+  const date = resolveDate(selectedDate, today, lastForecast, earliest);
   const mode = dayMode(date, today);
   const isToday = mode === 'today';
   const next = nextDate(date, today, lastForecast);
@@ -94,12 +110,18 @@ export default function StationDayNavigation({ timezone, darkMode, children, sta
   return (
     <section className={`station-day-navigation ${darkMode ? 'dark' : ''}`}>
       <nav className="station-day-controls" aria-label="Dashboard date">
-        <button type="button" className="day-step" aria-label="Previous day" title="Previous day"
+        <button type="button" className="day-step" aria-label="Previous day" title="Previous day" disabled={date <= earliest}
           onClick={() => { const previous = prevDate(date); setSelectedDate(previous === today ? null : previous); }}>
           <ChevronLeft size={18} aria-hidden="true" /><span className="day-step-text">Previous day</span>
         </button>
         <div className="day-heading" aria-live="polite">
-          <h2>{relative ?? dateText}{mode === 'forecast' && <span className="day-forecast-badge"> · Forecast</span>}</h2>
+          <h2>
+            <button type="button" className="day-picker-trigger" aria-haspopup="dialog"
+              aria-label={`Choose date, ${formattedDate}`} onClick={() => setCalendarOpen(true)}>
+              <CalendarDays size={16} aria-hidden="true" />
+              <span>{relative ?? dateText}{mode === 'forecast' && <span className="day-forecast-badge"> · Forecast</span>}</span>
+            </button>
+          </h2>
           {relative && <time dateTime={date}>{dateText}</time>}
         </div>
         <button type="button" className="day-step" aria-label="Next day" title="Next day" disabled={next == null} onClick={() => {
@@ -108,6 +130,12 @@ export default function StationDayNavigation({ timezone, darkMode, children, sta
           <span className="day-step-text">Next day</span><ChevronRight size={18} aria-hidden="true" />
         </button>
       </nav>
+      {calendarOpen && <DayCalendar key={stationId} earliest={earliest} selected={date} today={today} latest={lastForecast ?? today}
+        onDismiss={() => setCalendarOpen(false)}
+        onSelect={value => {
+          setCalendarOpen(false);
+          setSelectedDate(value === today ? null : value);
+        }} />}
       {isToday ? children : mode === 'forecast' && renderForecast ? renderForecast(date) : (
         <HistoricalObservations key={`${stationId}:${date}`} stationId={stationId} date={date} render={renderHistorical} />
       )}

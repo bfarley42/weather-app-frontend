@@ -101,7 +101,8 @@ export function getHistoricalConditionIcon(condition: string | null, size = 56) 
   if (!condition) return null;
   const label = condition.toLowerCase();
   if (label.includes('thunder') || label.includes('storm')) return getWeatherIcon(null, 'TS', size);
-  if (label.includes('freezing')) return getWeatherIcon(null, 'FZRA', size);
+  if (/\bfreezing\s+rain\b/.test(label)) return getWeatherIcon(null, 'FZRA', size);
+  if (/\bfreezing\s+drizzle\b/.test(label)) return getWeatherIcon(null, 'FZDZ', size);
   if (label.includes('snow')) return getWeatherIcon(null, 'SN', size);
   if (label.includes('rain') || label.includes('shower')) return getWeatherIcon(null, 'RA', size);
   if (label.includes('drizzle')) return getWeatherIcon(null, 'DZ', size);

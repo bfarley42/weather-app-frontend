@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { conditionWeather, observationWeather } from '../src/sky/scene.ts';
 import assert from 'node:assert/strict';
 import {
   codesFromText, describeReport, labelFromCodes, metarCodes, nowConditions, precipFromCodes, preferLiveReport, skyLabel,
@@ -135,4 +136,57 @@ test('sky labels and station-local times', () => {
     ['Clear', 'Mostly clear', 'Partly cloudy', 'Mostly cloudy', 'Cloudy', 'Cloudy', null]);
   assert.equal(stationLocalIso(Date.parse('2026-12-18T16:15:00Z'), 'America/Detroit'), '2026-12-18T11:15:00');
   assert.equal(stationLocalIso(Date.parse('2026-12-18T16:15:00Z'), 'America/Denver'), '2026-12-18T09:15:00');
+});
+
+test('KARB 2026-12-21 06:11 EST: freezing fog stays dry with or without radar and NWS text', () => {
+  const at = Date.parse('2026-12-21T11:50:00Z');
+  const report = {
+    observed_at: '2026-12-21T11:11:00Z', sky_code: 'CLR', wx_code: 'FZFG',
+    condition: 'Freezing Fog', sky_sensor_limited: true, temp_f: 26.1, dewpoint_f: 25, humidity_pct: 96,
+  };
+  const station = {
+    observed_at: '2026-12-21T06:00:00', sky_code: 'CLR', wx_code: 'FZFG', condition: 'Fog',
+    metar_raw: 'KARB 211111Z AUTO 23003KT 1/4SM FZFG CLR M03/M04 A2990 RMK AO2 T10331039',
+  };
+  const dry = { status: 'ok', valid_at: '2026-12-21T11:46:00Z', precip_flag: 0,
+    precip_type: 'none', rate_mm_h: 0, rate_in_h: 0 };
+  for (const obs of [report, null]) {
+    for (const radar of [dry, null]) {
+      const result = nowConditions(obs, station, at, radar, undefined, 11);
+      assert.equal(result.source, obs ? 'nws' : 'station');
+      assert.equal(result.wxCode, 'FZFG');
+      assert.match(result.label, /^freezing fog$/i);
+      assert.equal(result.precip, null);
+      assert.equal(result.snowing, false);
+      for (const sky of [observationWeather(result.skyCode, result.wxCode, 3, 26), conditionWeather(result.label)]) {
+        assert.equal(sky.fog, 1);
+        assert.equal(sky.rain, 0);
+        assert.equal(sky.snow, 0);
+      }
+    }
+  }
+});
+
+test('freezing must qualify rain or drizzle to imply freezing precipitation', () => {
+  for (const text of ['Freezing', 'Freezing Fog', 'Patchy freezing fog', 'Below freezing']) {
+    assert.equal(codesFromText(text), null);
+    assert.equal(conditionWeather(text).rain, 0);
+  }
+  assert.equal(codesFromText('Freezing fog with light rain'), '-RA');
+  assert.equal(codesFromText('Light freezing drizzle and fog'), '-FZDZ');
+  assert.equal(codesFromText('Heavy freezing rain'), '+FZRA');
+  assert.equal(labelFromCodes('-FZDZ'), 'Light freezing drizzle');
+  assert.equal(labelFromCodes('+FZRA'), 'Heavy freezing rain');
+});
+
+test('fog does not suppress separately reported precipitation', () => {
+  for (const [codes, label] of [['FZFG -RA', 'Light rain'], ['-FZDZ FZFG', 'Light freezing drizzle'],
+    ['FZFG FZRA', 'Freezing rain'], ['-SN FZFG', 'Light snow'], ['FZFG FZRA SN', 'Rain and snow']]) {
+    const report = describeReport('CLR', codes, 'Freezing Fog');
+    assert.equal(report.wxCode, codes);
+    assert.equal(report.label, label);
+    assert.ok(report.precip);
+    const sky = observationWeather('CLR', codes, 3, 26);
+    assert.ok(sky.rain || sky.snow);
+  }
 });

@@ -48,11 +48,9 @@ export function precipFromCodes(codes: string | null | undefined): { flags: Flag
     let hit = false;
     if (token.includes('TS')) { flags.thunder = true; hit = true; }
     if (token.includes('SH')) flags.showers = true;
-    if (token.startsWith('FZ') && /RA|DZ/.test(token)) { flags.freezing = true; hit = true; }
-    else {
-      if (token.includes('RA')) { flags.rain = true; hit = true; }
-      if (token.includes('DZ')) { flags.drizzle = true; hit = true; }
-    }
+    if (token.startsWith('FZ') && /RA|DZ/.test(token)) flags.freezing = true;
+    if (token.includes('RA')) { flags.rain = true; hit = true; }
+    if (token.includes('DZ')) { flags.drizzle = true; hit = true; }
     if (token.includes('SN')) { flags.snow = true; flags.sn = true; hit = true; }
     if (token.includes('SG')) { flags.snow = true; flags.grains = true; hit = true; }
     if (token.includes('PL')) { flags.ice = true; hit = true; }
@@ -96,7 +94,7 @@ export function labelFromCodes(codes: string | null | undefined): string | null 
   return `${intensity === 'light' ? 'Light' : 'Heavy'} ${base.toLowerCase()}`;
 }
 
-const TEXT_PRECIP = /\b(snow|rain|drizzle|sleet|ice pellets|freezing|thunder|showers?|hail|precipitation)\b/i;
+const TEXT_PRECIP = /\b(snow|rain|drizzle|sleet|ice pellets|thunder|showers?|hail|precipitation)\b/i;
 // Parts of a text that are not falling at the station ("Showers in Vicinity", "Blowing Snow").
 const TEXT_NOT_FALLING = /\b(blowing|drifting)\b|\bvicinity\b|\bnearby\b/i;
 
@@ -110,7 +108,8 @@ export function codesFromText(text: string | null | undefined): string | null {
   const showers = /\bshowers?\b/i.test(t);
   const rain = /\brain\b/i.test(t) || (showers && !snow);
   let code: string;
-  if (/\bfreezing\b/i.test(t)) code = /\bdrizzle\b/i.test(t) ? 'FZDZ' : 'FZRA';
+  if (/\bfreezing\s+rain\b/i.test(t)) code = 'FZRA';
+  else if (/\bfreezing\s+drizzle\b/i.test(t)) code = 'FZDZ';
   else if (/\bsleet\b|\bice pellets\b/i.test(t)) code = snow ? 'SNPL' : 'PL';
   else if (snow && rain) code = 'RASN';
   else if (snow) code = showers ? 'SHSN' : 'SN';
@@ -133,7 +132,8 @@ export function describeReport(skyCode: string | null | undefined, wxCode: strin
   const effective = fromCodes.any ? codes : textCodes ? [textCodes, codes].filter(Boolean).join(' ') : codes;
   const p = precipFromCodes(effective);
   const precip = p.any ? kindOf(p.flags) : null;
-  const label = p.any ? labelFromCodes(effective) : (text?.trim() || null);
+  const fog = /(?:^|\s)[+-]?FZFG(?:\s|$)/i.test(codes ?? '');
+  const label = p.any ? labelFromCodes(effective) : fog ? 'Freezing fog' : (text?.trim() || null);
   return {
     skyCode: skyCode ?? null, wxCode: effective, label, precip,
     snowing: p.any && p.flags.snow,
