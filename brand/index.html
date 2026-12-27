@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Weather History · Identity study</title>
+<link rel="icon" href="suntrace-favicon.svg" type="image/svg+xml">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f5ef;color:#182c39;font:16px/1.45 "Segoe UI",system-ui,sans-serif}
+main,nav{width:min(94%,1420px);margin:auto}
+nav,header,.tools,.meta,.links,.controls{display:flex;align-items:center;justify-content:space-between;gap:12px}
+nav{height:72px;border-bottom:1px solid #d1d8d4;font-size:14px}
+nav strong{display:flex;align-items:center;gap:10px}
+nav strong:before{content:"";width:26px;height:19px;border-bottom:3px solid #183345;background:radial-gradient(circle at 50% 100%,#ed9f31 0 11px,transparent 11.5px) no-repeat 0 -3px}
+nav span{font-weight:400;color:#536674;padding-left:12px;border-left:1px solid #bfccc8}
+a,button{font:inherit;cursor:pointer;color:inherit;text-decoration:none}
+a:hover{text-decoration:underline;text-underline-offset:4px}
+button{background:none;border:0}
+header{margin:34px 0 28px;align-items:end}
+h1,h2,p{margin:0}
+h1{font:normal clamp(34px,3.9vw,60px)/1.09 Georgia,serif;letter-spacing:-.048em}
+header p{margin-top:10px;color:#536674;font-size:15px}
+.tools{background:#e4e9e5;border:1px solid #dbe1dc;border-radius:30px;padding:4px;gap:2px;flex-shrink:0}
+.tools button{border-radius:22px;font-size:14px;font-weight:600;padding:8px 17px}
+.tools [aria-pressed=true]{background:white;box-shadow:0 1px 5px #182c391a}
+#board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(12px,1.6vw,26px)}
+article{background:white;border:1px solid #dce0da;border-radius:20px;overflow:hidden;box-shadow:0 4px 12px #1b324508}
+.hero{position:relative;isolation:isolate;container-type:inline-size;color:white;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center;height:clamp(330px,29vw,430px);background:var(--bg);padding:20px 0}
+.hero:before,.hero:after{position:absolute;inset:0;z-index:-1;content:""}
+.hero:before{background:url('/clouds-poster.jpg') var(--pos) center /cover;mix-blend-mode:luminosity;opacity:.64}
+.hero:after{background:linear-gradient(180deg,transparent,#00132944 44%,var(--bg) 115%)}
+.suntrace{--bg:#102e50;--pos:9%;--ink:#fbd65e}
+.sky-almanac{--bg:#0e4038;--pos:52%;--ink:#a8ead2}
+.weatherprint{--bg:#292649;--pos:92%;--ink:#ffac96}
+.hero img{width:min(22cqw,102px);filter:drop-shadow(0 3px 7px #0002);margin-bottom:14px}
+h2{font-size:min(11.3cqw,60px);letter-spacing:-.056em;line-height:1.12;white-space:nowrap;text-shadow:0 2px 9px #0002}
+.sky-almanac h2{font-family:Georgia,serif;font-weight:normal;letter-spacing:-.045em}
+.weatherprint h2{font-weight:800;font-size:min(10.2cqw,57px);letter-spacing:-.06em}
+.weatherprint h2 span{color:var(--ink)}
+.hero p{font-size:clamp(14px,4cqw,20px);margin:12px 5% 0;line-height:1.4;max-width:31ch;text-wrap:balance}
+.search{margin-top:28px;display:flex;gap:10px;align-items:center;color:#495c69;background:#fff;width:min(85%,510px);height:46px;border-radius:13px;padding:0 15px;box-shadow:0 4px 20px #0002;font-size:clamp(12px,3.4cqw,16px)}
+.search svg{flex-shrink:0}
+.details{padding:20px clamp(15px,1.6vw,25px) 16px}
+.meta{font-weight:650;font-size:16px;letter-spacing:-.02em;justify-content:start}
+.meta span{font:12px Consolas,monospace;color:#59717d;letter-spacing:.04em}
+.details p{color:#4f6270;font-size:14px;margin:8px 0 16px;min-height:3em}
+.links{border-top:1px solid #e1e6e4;padding-top:15px;gap:6px;font-size:13px}
+.links a{display:flex;align-items:center;gap:7px;color:#415665}
+.links button{background:#183345;color:#fff;font-size:13px;font-weight:600;border-radius:24px;padding:8px 14px}
+.links button:hover{background:#305974}
+.icons .hero:before,.icons .hero:after,.icons .search,.icons .hero p{display:none}
+.icons .hero{background:#e9edea;color:var(--bg)}
+.icons .hero img{width:32cqw;max-width:150px;filter:drop-shadow(0 8px 12px #0001);margin-bottom:28px}
+.icons .hero h2{font-size:8.5cqw;text-shadow:none}
+.icons .hero h2 span{color:inherit}
+footer{font-size:13px;margin:22px 0 32px;color:#576b76}
+dialog{max-width:none;max-height:none;width:100%;height:100dvh;border:0;margin:0;padding:0;overflow:auto;background:#102e50;color:white}
+dialog .hero{min-height:100%;height:auto;padding:90px 0 110px}
+dialog .hero img{width:clamp(84px,13vw,118px)}
+dialog .hero h2{font-size:clamp(36px,10vw,72px)}
+dialog .search{height:58px}
+.controls{position:absolute;z-index:2;top:20px;left:4%;right:4%;font-size:14px}
+.controls button{background:#07121f75;padding:10px 16px;border-radius:30px;border:1px solid #fff4}
+.controls span{margin-right:auto}
+dialog .mobile-switch{position:absolute;bottom:26px;left:0;right:0;display:flex;justify-content:center;gap:10px}
+.mobile-switch button{border-radius:40px;padding:9px 16px;color:white;background:#ffffff20;font-size:14px}
+.mobile-switch [aria-pressed=true]{background:white;color:#183345}
+@media(max-width:1020px){.links button{padding:7px 10px}.links{font-size:12px}.details{padding:15px}.hero{height:320px}.details p{min-height:4.4em}}
+@media(max-width:860px){header{flex-wrap:wrap;align-items:start;margin:24px 0 18px}#board{grid-template-columns:1fr;max-width:530px;margin:auto;gap:22px}main,nav{width:91%;max-width:530px}nav{height:60px}.hero{height:350px}.details p{min-height:0}.links{font-size:13px}.details{padding:18px}.tools button{padding:6px 15px}.mobile-switch button{padding:9px 12px;font-size:12px}.controls span{font-size:12px}}
+@media(max-width:440px){nav span{display:none}.mobile-switch button{padding:8px 10px}.controls button{padding:9px 12px}}
+</style></head><body>
+<nav><strong>Weather History <span>Identity study</span></strong><a href="/">Back to weather ↗</a></nav>
+<main>
+<header><div><h1>Three takes on weather history</h1><p>Compare the names and marks. Open a preview to try its favicon in this tab.</p></div>
+<div class="tools" aria-label="Compare designs"><button aria-pressed="true">Home pages</button><button aria-pressed="false">App icons</button></div></header>
+<div id="board"></div>
+<footer>Preview only. Search is shown for scale. The SVG links download the original artwork.</footer>
+</main>
+<dialog aria-label="Home page preview"><div class="controls"><button id="back">← Compare</button><span></span><button id="prev" aria-label="Previous concept">←</button><button id="next" aria-label="Next concept">→</button></div><div id="screen"></div><div class="mobile-switch"></div></dialog>
+<style>#screen{height:100%}</style>
+<script>
+const concepts=[
+ {id:'suntrace',name:'Suntrace',title:'Suntrace',tag:'Trace a century of weather, one day at a time.',idea:'A sun on a timeline',why:'The long tick marks a day you can revisit. The gold sun makes sunshine part of the name.'},
+ {id:'sky-almanac',name:'Sky Almanac',title:'Sky Almanac',tag:'Over 100 years of local observations and records.',idea:'An open weather journal',why:'A sunrise over open pages suggests a reference book for looking up record highs and historic storms.'},
+ {id:'weatherprint',name:'Weatherprint',title:'Weather<span>print</span>',tag:'Explore each day in snowfall, sunshine and temperature.',idea:'A day in the data',why:'A snowflake and a rising chart move from icy blue to warm coral. Each day leaves a different pattern.'}
+];
+const board=document.querySelector('#board'), dialog=document.querySelector('dialog');
+const controls=document.querySelector('.mobile-switch'), favicon=document.querySelector('link[rel=icon]');
+const home=(c,icons=false)=>`<div class="hero ${c.id}">
+<img src="${c.id}${icons?'-app':''}.svg" alt=""><h2>${c.title}</h2><p>${c.tag}</p>
+<div class="search" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></svg>Search city, ZIP code, or airport</div></div>`;
+let active=0;
+const tools=[...document.querySelectorAll('.tools button')];
+function compare(icons){
+ board.classList.toggle('icons',icons);
+ tools.forEach((b,i)=>b.setAttribute('aria-pressed',Boolean(i)===icons));
+ board.innerHTML=concepts.map((c,i)=>`<article>${home(c,icons)}<div class="details">
+ <div class="meta"><span>0${i+1}</span>${c.idea}</div><p>${c.why}</p>
+ <div class="links"><a href="${c.id}-favicon.svg" download aria-label="Download ${c.name} favicon"><img width="16" height="16" src="${c.id}-favicon.svg" alt="">Favicon</a>
+ <a href="${c.id}${icons?'-app':''}.svg" download aria-label="Download ${c.name} SVG">SVG ↓</a>
+ <button onclick="preview(${i})" aria-label="Preview ${c.name}">Preview ↗</button></div></div></article>`).join('');
+}
+tools.forEach((b,i)=>b.onclick=()=>compare(Boolean(i)));compare(false);
+function preview(index){
+ active=(index+3)%3; const c=concepts[active];
+ document.querySelector('#screen').innerHTML=home(c);
+ document.querySelector('.controls span').textContent='0'+(active+1)+' / 03';
+ controls.innerHTML=concepts.map((item,i)=>`<button aria-pressed="${i===active}" onclick="preview(${i})">${item.name}</button>`).join('');
+ favicon.href=c.id+'-favicon.svg'; document.title=c.name+' · Weather history';
+ if(!dialog.open)dialog.showModal();
+}
+document.querySelector('#back').onclick=()=>dialog.close();
+dialog.onclose=()=>{favicon.href='suntrace-favicon.svg';document.title='Weather History · Identity study'};
+document.querySelector('#prev').onclick=()=>preview(active-1);
+document.querySelector('#next').onclick=()=>preview(active+1);
+dialog.onkeydown=e=>{if(e.key==='ArrowLeft')preview(active-1);if(e.key==='ArrowRight')preview(active+1)};
+</script></body></html>
