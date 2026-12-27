@@ -1,3 +1,4 @@
+import { comparisonLink, placeFor } from './utils/cityComparison';
 // src/App.tsx
 import { lazy, Suspense, useEffect, useState } from 'react';
 import type { SelectedStation as Station } from './utils/locationSelection';
@@ -22,6 +23,7 @@ const WeatherSummary = lazy(() => import('./components/WeatherSummary'));
 const HourlyWeatherChart = lazy(() => import('./components/HourlyWeatherChart'));
 const Top10Chart = lazy(() => import('./components/Top10Chart'));
 const InteractiveStationMap = lazy(() => import('./components/InteractiveStationMap'));
+const CityComparison = lazy(() => import('./components/CityComparison'));
 const StationCompare = lazy(() => import('./components/StationCompare'));
 const StationScatterChart = lazy(() => import('./components/StationScatterChart'));
 const StationRankChart = lazy(() => import('./components/StationRankChart'));
@@ -312,6 +314,21 @@ const handleDateRangeChange = (range: string) => {
     setCurrentView('landing');
   };
 
+  const [compare, setCompare] = useState(() => new URLSearchParams(location.search).has('compare'));
+  useEffect(() => {
+    const sync = () => setCompare(new URLSearchParams(location.search).has('compare'));
+    window.addEventListener('popstate', sync);
+    return () => window.removeEventListener('popstate', sync);
+  }, []);
+
+  if (compare) return <Suspense fallback={cardFallback}>
+    <CityComparison current={selectedStation ? placeFor(selectedStation) : null}
+      initialDark={darkMode || skyFlag().on} onBack={() => {
+        if (history.state?.fromWeather) history.back();
+        else { history.replaceState(null, '', location.pathname); setCompare(false); }
+      }} />
+  </Suspense>;
+
   // Landing page renders full-screen (outside normal app layout)
   if (currentView === 'landing') {
     return (
@@ -350,6 +367,11 @@ const handleDateRangeChange = (range: string) => {
           <>
             <div className="chart-top-controls glass-header">
               <button onClick={handleBackToSearch} className="back-button">← Home</button>
+              <button className="back-button" onClick={() => {
+                history.pushState({ fromWeather: true }, '', comparisonLink(location.href, placeFor(selectedStation).key, ''));
+                setCompare(true);
+                window.scrollTo(0, 0);
+              }}>City vs. City</button>
             </div>
             <div className="station-search-box glass-header">
               <label>Change <br/> Station</label>
