@@ -181,8 +181,8 @@ export default function LegacySunshineChart({
 
     tooltip: {
       trigger: 'axis',
-      axisPointer: { type: 'shadow', shadowStyle: {
-        color: darkMode ? 'rgba(251, 191, 36, .19)' : 'rgba(245, 158, 11, .17)',
+      axisPointer: { type: 'line', lineStyle: {
+        width: 1, type: 'solid', color: darkMode ? '#cbd5e1' : '#475569',
       } },
       confine: !!filterDate,
       backgroundColor: darkMode ? 'rgba(30, 41, 59, 0.95)' : 'rgba(255, 255, 255, 0.98)',
