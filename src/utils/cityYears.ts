@@ -6,7 +6,7 @@ export const period = { winter: 'winter', summer: 'summer', rain: 'year', snow: 
 export const labels = { winter: 'Winter', summer: 'Summer', rain: 'Rain and melted snow', snow: 'Snow', sun: 'Sunshine' };
 export const sides = ['a','b'] as const;
 export type Side = typeof sides[number];
-type Row = {
+export type Row = {
   year: number; period: string; months_ok_temp: number; months_expected: number;
   mean_temp_f: number | null; prcp_in: number | null; snow_in: number | null;
 };
