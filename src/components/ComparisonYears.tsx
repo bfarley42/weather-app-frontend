@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { snowMessage } from '../utils/cityRecords';
 import { Pause, Play } from 'lucide-react';
 import { chartDesign, chartDuration, gradient } from '../utils/chartDesign';
 import { climateText, climateValue, type Comparison } from '../utils/cityComparison';
@@ -13,11 +14,12 @@ const captions = {
 };
 
 type Props = {
+  rare: Partial<Record<Side,boolean>>;
   metric: Season; pair: Pair; years: number[]; data: Comparison;
   names: Record<Side,string>; colors: Record<Side,string>; dark: boolean;
 };
 
-export default function ComparisonYears({ metric, pair, years, data, names, colors, dark }: Props) {
+export default function ComparisonYears({ rare, metric, pair, years, data, names, colors, dark }: Props) {
   const last = years.length - 1;
   const [index, setIndex] = useState(last);
   const [playing, setPlaying] = useState(false);
@@ -83,10 +85,10 @@ export default function ComparisonYears({ metric, pair, years, data, names, colo
       <div className="cc-year"><b>{yearLabel(year, metric)}</b>
         {sides.map(s => {
           const v = pair[s][index];
-          return <span key={s} style={{ color: colors[s] }}>{names[s]} {v == null ? 'Not enough data' : climateText(metric, v)}</span>;
+          return <span key={s} style={{ color: colors[s] }}>{names[s]} {v == null ? (metric === 'snow' && rare[s] ? snowMessage : 'Not enough data') : climateText(metric, v)}</span>;
         })}
       </div>
-    </> : <p>Not enough data</p>}
+    </> : sides.map(s => <p key={s}>{names[s]} · {metric === 'snow' && rare[s] ? snowMessage : 'Not enough data'}</p>)}
     {temp && <div className="cc-extremes"><small>Average daily highs and lows · {data.years}</small>
       {sides.map(s => {
         const value = item?.[s];
