@@ -1,18 +1,16 @@
-import { useEffect, useState } from 'react';
-import { ArrowLeft, ArrowLeftRight, CloudRain, Moon, Share2, Snowflake, Sun, Thermometer, SunMedium } from 'lucide-react';
+import { useEffect, useState, useMemo, useRef } from 'react';
+import { ArrowLeft, ArrowLeftRight, Moon, Share2, Sun } from 'lucide-react';
 import { API_URL } from '../config';
 import { chartDesign, chartDuration, gradient } from '../utils/chartDesign';
-import { climateText, climateValue, comparisonLink, headline, loadComparison, metrics, monthRange,
+import { climateText, climateValue, comparisonLink, loadComparison, monthRange,
   placeFor, sunshineValue, type Comparison, type Place } from '../utils/cityComparison';
 import ModalChart from './ModalChart';
 import StationSearch from './StationSearch';
 import './Snowfall.css';
 import './CityComparison.css';
 
-const sides = ['a', 'b'] as const;
-type Side = typeof sides[number];
-const icons = { winter: Thermometer, summer: SunMedium, rain: CloudRain, snow: Snowflake };
-const titles = { winter: 'Winter average', summer: 'Summer average', rain: 'Rain and melted snow, per year', snow: 'Snowfall, per season' };
+import { getHistory, labels, score, seasons, sides, story, yearsIn, type Season, type Side } from '../utils/cityYears';
+import ComparisonYears from './ComparisonYears';
 
 function Bar({ value, min, max, color, dark }: {
   value: number | null; min: number; max: number; color: string; dark: boolean;
@@ -32,60 +30,87 @@ function Bar({ value, min, max, color, dark }: {
 }
 
 function Results({ data, colors, dark }: { data: Comparison; colors: Record<Side, string>; dark: boolean }) {
-  const items = metrics.map(metric => data.elements.find(item => item.element === metric));
-  const messages = [items[0], items[3], items[1], items[2]].map(headline).filter(Boolean).slice(0, 2);
+  const detail = useRef<HTMLElement>(null);
+  const [metric, setMetric] = useState<Season | 'sun'>('winter');
+  const [history, setHistory] = useState<Awaited<ReturnType<typeof getHistory>>>();
+  const [attempt, setAttempt] = useState(0);
+  const years = useMemo(() => yearsIn(data.years), [data.years]);
+  useEffect(() => {
+    const controller = new AbortController();
+    getHistory(API_URL, data, years, controller.signal).then(result => {
+      if (!controller.signal.aborted) setHistory(result);
+    }).catch(error => { if (!controller.signal.aborted) console.error(error); });
+    return () => controller.abort();
+  }, [data, years, attempt]);
+
+  const a = data.a.label.split(',')[0], b = data.b.label.split(',')[0];
+  const names = a === b ? { a: data.a.label, b: data.b.label } : { a, b };
+  const { title, sentence } = story(data, names);
   const card = 'snowfall-chart-card cc-card' + (dark ? ' dark' : '');
-  const label = (s: Side) => <strong><i style={{ background: colors[s] }} />{data[s].label}</strong>;
   const sources = new Set(sides.flatMap(s => [data.sunshine?.[s]?.source, data.sunshine?.[s]?.note]).filter(Boolean));
+  const active = data.elements.find(item => item.element === metric);
+  const rows = [...seasons, 'sun'] as const;
   return <>
-    {messages.length > 0 && <section className="cc-summary">
-      {messages.map(m => <p key={m}>{m}</p>)}
-    </section>}
-    <div className="cc-heading"><h2>Climate averages</h2><span>{data.years}</span></div>
-    <div className="cc-stations">{sides.map(s => <div key={s}>
-      {label(s)}<small>Data: {data[s].station_name} ({data[s].history_station})</small>
-    </div>)}</div>
-    <div className="cc-metrics">
-      {metrics.map((metric, index) => {
-        const item = items[index], Icon = icons[metric];
-        const values = sides.flatMap(s => climateValue(item?.[s]) ?? []);
-        // A shared zero baseline keeps lengths comparable, including subzero climates.
-        const min = Math.min(0, ...values);
-        const max = Math.max(0, ...values) || (min === 0 ? 1 : 0);
-        const sentence = headline(item);
-        return <section key={metric} className={card}>
-          <h3><Icon size={19} />{item?.label || titles[metric]}</h3>
+    <section className="cc-summary"><h2>{title}</h2>{sentence && <p>{sentence}</p>}</section>
+    <div className="cc-layout">
+      <section className={card + ' cc-score'} aria-label="Climate scoreboard">
+        {rows.map(id => {
+          const item = data.elements.find(e => e.element === id);
+          const counts = id !== 'sun' && history ? score(history.series[id]) : null;
+          const text = (s: Side) => {
+            const v = id === 'sun' ? sunshineValue(data.sunshine?.[s]) : climateValue(item?.[s]);
+            return <span className={v == null ? 'cc-missing' : 'cc-number'} style={{ color: colors[s] }}
+              title={item?.[s]?.reason || item?.[s]?.note || data[s].label}>
+              {v == null ? 'Not enough data' : id === 'sun' ? v + '%' : climateText(id, v).replace('°F', '°')}</span>;
+          };
+          return <button key={id} aria-pressed={metric === id} onClick={() => {
+            setMetric(id);
+            if (window.innerWidth <= 800) requestAnimationFrame(() =>
+              detail.current?.scrollIntoView({ block: 'nearest' }));
+          }}>
+            {text('a')}
+            <span className="cc-middle">{labels[id]}
+              {id === 'sun' ? <small>Estimated, 12 months</small> :
+                counts && counts.total > 0 ?
+                  <span className="cc-split" role="img" title={names.a + ' ' + counts.a + ' · ' + names.b + ' ' + counts.b + ' · Tied ' + counts.tied} aria-label={names.a + ' higher ' + counts.a + ' times, ' +
+                    names.b + ' higher ' + counts.b + ' times, ' + counts.tied + ' tied'}>
+                    {counts.a > 0 && <i style={{ background: colors.a, flex: counts.a }} />}
+                    {counts.tied > 0 && <i style={{ background: 'var(--muted)', flex: counts.tied }} />}
+                    {counts.b > 0 && <i style={{ background: colors.b, flex: counts.b }} />}
+                  </span> : <small>{history ? 'No shared record' : 'Loading…'}</small>}
+            </span>
+            {text('b')}
+          </button>;
+        })}
+        <small>Bars show how often each city came out higher in years with data for both. Gray marks ties. Tap a row for details.</small>
+      </section>
+      <section ref={detail} className={card + ' cc-detail'} aria-label={labels[metric] + ' details'}>
+        {metric === 'sun' ? <>
+          <div className="cc-detail-head"><div><h2><Sun size={21} />Sunshine</h2><small>Estimated, 12 months</small></div></div>
           {sides.map(s => {
-            const side = item?.[s], value = climateValue(side);
-            const temp = metric === 'winter' || metric === 'summer';
+            const sun = data.sunshine?.[s], value = sunshineValue(sun);
             return <div className="cc-row" key={s}>
-              <div>{label(s)}{value == null ? <span title={side?.reason}>Not enough data</span> :
-                <b>{climateText(metric, value)}</b>}</div>
-              <Bar value={value} min={min} max={max} dark={dark} color={colors[s]} />
-              <small>{value != null && temp && <span>{side?.high == null || side.low == null
-                  ? 'High / low unavailable' : 'High ' + side.high.toFixed(1) + '° / low ' + side.low.toFixed(1) + '°'}</span>}
-                {side?.years_used != null && side.years_expected != null && <span>{side.years_used} of {side.years_expected} years</span>}</small>
-              {value != null && side?.note && <small>{side.note}</small>}
+              <div><strong style={{ color: colors[s] }}>{names[s]}</strong>{value == null ? <span>Not enough data</span> :
+                <b title={sun?.cloud_pct != null ? sun.cloud_pct + '% daylight cloud cover' : undefined}>{value}% of daylight</b>}</div>
+              <Bar value={value} min={0} max={100} dark={dark} color={colors[s]} />
+              <small>{value == null ? 'No sunshine estimate for ' + data[s].label :
+                [monthRange(sun?.months), sun?.station_id, sun?.days != null ? sun.days + ' days' : ''].filter(Boolean).join(' · ')}</small>
             </div>;
           })}
-          {sentence && !messages.includes(sentence) && <p>{sentence}</p>}
-        </section>;
-      })}
+          <small>{[...sources].join('. ').replaceAll('..', '.')}</small>
+        </> : history ? <>
+          <ComparisonYears key={metric} metric={metric} pair={history.series[metric]} years={years} data={data}
+            dark={dark} colors={colors} names={names} />
+          {sides.map(s => active?.[s]?.note && climateValue(active[s]) != null &&
+            <small key={s}>{names[s]} · {active[s].note}</small>)}
+        </> : <p role="status">Loading yearly records…</p>}
+        {history?.failed && metric !== 'sun' && <div role="alert">Some yearly records couldn’t load.
+          <button onClick={() => { setHistory(undefined); setAttempt(attempt + 1); }}>Retry</button></div>}
+      </section>
     </div>
-    <section className={card + ' cc-sun'}>
-      <div className="cc-heading"><h2><Sun size={22} />Sunshine</h2><span>Estimated, last 12 months</span></div>
-      <div className="cc-stations">{sides.map(s => {
-        const sun = data.sunshine?.[s], value = sunshineValue(sun);
-        return <div className="cc-row" key={s}>
-          <div>{label(s)}{value == null ? <span>Not enough data</span> :
-            <b title={sun?.cloud_pct != null ? sun.cloud_pct + '% daylight cloud cover' : undefined}>{value}%</b>}</div>
-          <Bar value={value} min={0} max={100} dark={dark} color={colors[s]} />
-          <small>{value == null ? 'No sunshine estimate for ' + data[s].label :
-            [monthRange(sun?.months), sun?.station_id, sun?.days != null ? sun.days + ' days' : ''].filter(Boolean).join(' · ')}</small>
-        </div>;
-      })}</div>
-      <small>{[...sources].join('. ').replaceAll('..', '.')}</small>
-    </section>
+    <footer>Climate averages · {data.years} · Temperatures in °F
+      {sides.map(s => <small key={s}><span style={{ color: colors[s] }}>{data[s].label}</span> · {data[s].station_name} ({data[s].history_station})</small>)}
+    </footer>
   </>;
 }
 
@@ -107,7 +132,7 @@ export default function CityComparison({ current, initialDark, onBack }: {
   const [share, setShare] = useState('');
   const { a: { key: a }, b: { key: b } } = places;
   const ready = Boolean(a && b && a !== b);
-  const palette = dark ? ['#52d5fa', '#ffb56e'] : ['#0077ac', '#ba500c'];
+  const palette = dark ? ['#ffb84d', '#7cc6f8'] : ['#ad4b09', '#006e9e'];
   // Ordering the keys keeps colors attached to places when swapping or reopening a link.
   const colors = a && b && a > b ? { a: palette[1], b: palette[0] } : { a: palette[0], b: palette[1] };
 
@@ -159,6 +184,9 @@ export default function CityComparison({ current, initialDark, onBack }: {
       <div className="cc-pickers">
         {sides.map(s => <div className="cc-picker" key={s} style={{ color: colors[s] }}>
           <i />
+          {places[s].label.includes(', ') && <span aria-hidden="true" className="cc-place-label">
+            <b>{places[s].label.split(', ')[0]}</b><small>{places[s].label.split(', ').slice(1).join(', ')}</small>
+          </span>}
           <StationSearch comparison={{ label: places[s].label, name: s === 'a' ? 'First city' : 'Second city',
             exclude: places[s === 'a' ? 'b' : 'a'].key }}
             onSelectStation={station => update({ ...places, [s]: placeFor(station) })} />
