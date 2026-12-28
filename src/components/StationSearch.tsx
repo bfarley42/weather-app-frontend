@@ -1,6 +1,7 @@
+import { uniquePlaces } from '../utils/cityComparison';
 import { selectSearchResult, type SelectedStation as Station, type NowStation, type SelectedLocation } from '../utils/locationSelection';
 // src/components/StationSearch.tsx
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import './StationSearch.css';
 import { API_URL } from '../config';
 
@@ -20,17 +21,24 @@ interface SearchResult {
 }
 
 interface StationSearchProps {
+  comparison?: { label: string; exclude: string; name: string };
   onSelectStation: (station: Station) => void;
 }
 
-export default function StationSearch({ onSelectStation }: StationSearchProps) {
+export default function StationSearch({ onSelectStation, comparison }: StationSearchProps) {
+  const cityInput = useRef<HTMLInputElement>(null);
+  const [searchError, setSearchError] = useState(false);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResult[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [showResults, setShowResults] = useState(false);
 
+  const exclude = comparison?.exclude;
   useEffect(() => {
+    const controller = new AbortController();
+    setSearchError(false);
     if (query.length < 2) {
+      setIsLoading(false);
       setResults([]);
       return;
     }
@@ -38,33 +46,58 @@ export default function StationSearch({ onSelectStation }: StationSearchProps) {
     const searchStations = async () => {
       setIsLoading(true);
       try {
-        const response = await fetch(`${API_URL}/api/stations/search?q=${encodeURIComponent(query)}&limit=10`);
+        const response = await fetch(`${API_URL}/api/stations/search?q=${encodeURIComponent(query)}&limit=10`, { signal: controller.signal });
+        if (!response.ok) throw Error("Search failed");
         const data = await response.json();
-        setResults(data);
-        setShowResults(true);
+        if (controller.signal.aborted) return;
+        setResults(exclude == null ? data : uniquePlaces(data, exclude));
+        if (exclude == null) setShowResults(true);
       } catch (error) {
+        if (controller.signal.aborted) return;
+        setSearchError(true);
         console.error('Error searching stations:', error);
         setResults([]);
       } finally {
-        setIsLoading(false);
+        if (!controller.signal.aborted) setIsLoading(false);
       }
     };
 
     const debounce = setTimeout(searchStations, 300);
-    return () => clearTimeout(debounce);
-  }, [query]);
+    return () => { controller.abort(); clearTimeout(debounce); };
+  }, [query, exclude]);
 
   const handleSelect = (result: SearchResult) => {
     // Convert SearchResult to Station format for the callback
     const station = selectSearchResult(result);
 
     onSelectStation(station);
+    cityInput.current?.blur();
 
     // Clear search UI completely
     setQuery('');
     setResults([]);
     setShowResults(false);
   };
+
+  if (comparison) {
+    return <div className="station-search" onBlur={e => {
+      if (!e.currentTarget.contains(e.relatedTarget)) { setShowResults(false); setQuery(''); }
+    }} onKeyDown={e => {
+      if (e.key === 'Escape') cityInput.current?.blur();
+      if (e.key === 'Enter' && e.target instanceof HTMLInputElement && results[0]) handleSelect(results[0]);
+    }}>
+      <input ref={cityInput} type="search" className="search-input" aria-label={comparison.name} autoComplete="off"
+        placeholder={comparison.label || 'City, ZIP or station'} value={showResults ? query : comparison.label}
+        onFocus={() => setShowResults(true)}
+        onChange={e => { setShowResults(true); setQuery(e.target.value); setResults([]); setIsLoading(e.target.value.length >= 2); }} />
+      {showResults && query.length >= 2 && <div className="search-results">
+        {isLoading ? 'Searching...' : searchError ? 'Search failed. Try again.' : !results.length ? 'No matching places' : results.map((r,i) =>
+          <button key={i} type="button" onMouseDown={e => e.preventDefault()} onClick={() => handleSelect(r)}>
+            {r.selected_location?.label || r.display_name}
+          </button>)}
+      </div>}
+    </div>;
+  }
 
   // Get icon based on result type
   // const getResultIcon = (type: string) => {
