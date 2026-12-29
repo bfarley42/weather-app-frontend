@@ -33,7 +33,16 @@ export function moreExtreme(key: Metric, { a, b }: ResultRow): Side | null {
 export function displayExtreme(key: Metric, v: number) {
   if (key === 'rain' || key === 'precipitation') return v.toFixed(2) + '″';
   if (key === 'snowfall' || key === 'snow') return v.toFixed(1) + '″';
-  return (key === 'summer' || key === 'winter' ? v.toFixed(2) : String(v)) + '°F';
+  return (key === 'summer' || key === 'winter' ? v.toFixed(1) : String(v)) + '°F';
+}
+
+// Daily ranking labels use "Jan 15, 1932". Snow seasons start on July 1.
+export function snowMinimum(season: Extreme | null, day: Extreme | null) {
+  if (!season || !day || day.value <= season.value) return null;
+  const match = /^([A-Z][a-z]{2}) \d{1,2}, (\d{4})$/.exec(day.date);
+  if (!match) return null;
+  const end = Number(match[2]) + Number(['Jul','Aug','Sep','Oct','Nov','Dec'].includes(match[1]));
+  return { amount: displayExtreme('snow', day.value), season: yearLabel(end, 'snow') };
 }
 
 export function extreme(key: Metric, items: Extreme[]): Extreme | null {
