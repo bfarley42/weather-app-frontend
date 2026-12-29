@@ -10,7 +10,8 @@ import { getDailyForecast } from '../api/forecast';
 import { dailyForecastDays } from '../utils/forecast';
 import { dayMode, lastForecastDate, nextDate, prevDate, resolveDate, shiftDate } from '../utils/dayNavigation';
 
-function HistoricalObservations({ stationId, date, render }: {
+function HistoricalObservations({ stationId, date, render, nearby }: {
+  nearby: boolean;
   stationId: string;
   date: string;
   render: (day: HistoricalDay) => ReactNode;
@@ -33,7 +34,7 @@ function HistoricalObservations({ stationId, date, render }: {
   </div>;
   if (!day) return <div className="station-day-placeholder" role="status">Loading historical observations…</div>;
   return <>
-    {!day.has_observations && <div className="summary-cards-wrapper"><p className="section-label history-card" role="status">No observations available for this date.</p></div>}
+    {!day.has_observations && !nearby && <div className="summary-cards-wrapper"><p className="section-label history-card" role="status">No observations available for this date.</p></div>}
     {render(day)}
   </>;
 }
@@ -46,7 +47,8 @@ function localDate(now: Date, timezone: string): string {
   return `${part('year')}-${part('month')}-${part('day')}`;
 }
 
-export default function StationDayNavigation({ timezone, darkMode, children, stationId, threadStart, renderHistorical, renderForecast }: {
+export default function StationDayNavigation({ timezone, darkMode, children, stationId, threadStart, renderHistorical, renderForecast, recentDays }: {
+  recentDays?: import('../utils/recent').RecentDay[];
   timezone: string | null;
   darkMode: boolean;
   children: ReactNode;
@@ -138,7 +140,8 @@ export default function StationDayNavigation({ timezone, darkMode, children, sta
           setSelectedDate(value === today ? null : value);
         }} />}
       {isToday ? children : mode === 'forecast' && renderForecast ? renderForecast(date) : (
-        <HistoricalObservations key={`${stationId}:${date}`} stationId={stationId} date={date} render={renderHistorical} />
+        <HistoricalObservations nearby={!!recentDays?.some(row => row.date === date &&
+          Object.values(row).some(field => typeof field === 'object' && field?.status === 'nearby' && field.value != null))} key={`${stationId}:${date}`} stationId={stationId} date={date} render={renderHistorical} />
       )}
     </section>
   );

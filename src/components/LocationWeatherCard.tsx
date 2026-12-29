@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import StationSummaryCard from './StationSummaryCard';
 import { API_URL } from '../config';
+import { placeKey } from '../utils/cityComparison';
+import type { Sources } from './StationSummaryCard';
 import type { SelectedStation } from '../utils/locationSelection';
 import { locationFeatureEnabled, resolutionKey, resolveLocation, type LocationResolution } from '../utils/locationResolution';
 
-export default function LocationWeatherCard({ station, darkMode, sources }: { sources: React.ReactNode; station: SelectedStation; darkMode: boolean }) {
+export default function LocationWeatherCard({ station, darkMode, sources }: { sources: Sources; station: SelectedStation; darkMode: boolean }) {
   const active = locationFeatureEnabled(import.meta.env.DEV, import.meta.env.VITE_LOCATION_RESOLVER_ENABLED) && !!station.selected_location;
   const [selection, setSelection] = useState<LocationResolution | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -22,7 +24,7 @@ export default function LocationWeatherCard({ station, darkMode, sources }: { so
     return () => controller.abort();
   }, [active, location, attempt]);
   if (!active) return <StationSummaryCard stationId={station.station_id} stationName={station.name} place={station.place} darkMode={darkMode}
-    sources={sources} nowStation={station.now_station} />;
+    recentKey={placeKey(station)} sources={sources} nowStation={station.now_station} />;
   if (error) return <div className="station-day-placeholder" role="alert"><p>{error}</p>
     <button type="button" onClick={() => setAttempt(n => n + 1)}>Retry</button></div>;
   if (!selection || !location || resolutionKey(selection.location) !== resolutionKey(location))

@@ -32,11 +32,14 @@ import { currentSummaryPath, hourlyStationId, nowStationLabel } from '../src/uti
 
 const kdkb = { station_id: 'KDKB', name: 'DE KALB TAYLOR MUNICIPAL AP', distance_mi: 3.5 };
 
-test('city/ZIP now station travels with the selection; an explicit station has none', () => {
+test('city, ZIP and explicit station keep their API-supplied current station', () => {
   const dekalb = { ...result, station_id: 'USC00112223', station_name: 'DEKALB', now_station: kdkb };
   assert.deepEqual(selectSearchResult(dekalb).now_station, kdkb);
   assert.equal(selectSearchResult(dekalb).station_id, 'USC00112223');
-  assert.equal(selectSearchResult({ ...dekalb, result_type: 'station' }).now_station, null);
+  const selected = selectSearchResult({ ...dekalb, result_type: 'station', history_only:true, complete_station:kdkb });
+  assert.deepEqual(selected.now_station, kdkb);
+  assert.equal(selected.history_only, true);
+  assert.deepEqual(selected.complete_station, kdkb);
   assert.equal(selectSearchResult(result).now_station, null);           // older server: no field
 });
 

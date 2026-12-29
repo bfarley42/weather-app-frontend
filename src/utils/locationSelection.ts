@@ -18,6 +18,8 @@ export interface NowStation {
 export interface SelectedStation {
   place?: Place;
   now_station?: NowStation | null;
+  history_only?: boolean | null;
+  complete_station?: NowStation | null;
   station_id: string;
   name: string;
   state: string;
@@ -37,6 +39,8 @@ export interface LocationSearchResult {
   lon: number;
   selected_location?: SelectedLocation | null;
   now_station?: NowStation | null;
+  history_only?: boolean | null;
+  complete_station?: NowStation | null;
 }
 
 export function selectSearchResult(result: LocationSearchResult, nearby = false): SelectedStation {
@@ -46,7 +50,9 @@ export function selectSearchResult(result: LocationSearchResult, nearby = false)
     ...(label && { place: { label, stationId: result.station_id, distanceMi: result.distance_mi } }),
     station_id: result.station_id, name: result.station_name || result.station_id,
     state: result.state || '', lat: result.lat, lon: result.lon,
-    now_station: result.result_type === 'station' ? null : result.now_station ?? null,
+    now_station: result.now_station ?? null,
+    history_only: result.history_only,
+    complete_station: result.complete_station,
     // Old servers may omit location coordinates; never substitute station coordinates.
     selected_location: result.result_type === 'station' ? null : result.selected_location || {
       kind: result.result_type, id: result.display_name, label: result.display_name,
