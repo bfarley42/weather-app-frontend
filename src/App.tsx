@@ -2,6 +2,7 @@ import { comparisonLink, placeFor } from './utils/cityComparison';
 // src/App.tsx
 import { lazy, Suspense, useEffect, useState } from 'react';
 import type { SelectedStation as Station } from './utils/locationSelection';
+import WeatherSources from './components/WeatherSources';
 import StationSearch from './components/StationSearch';
 import { API_URL } from './config';
 import './App.css';
@@ -64,6 +65,7 @@ function App() {
     const prefetch = () => { loadLocationWeatherCard().catch(() => {}); };
     if (idle) idle(prefetch); else setTimeout(prefetch, 1000);
   }, []);
+  const [original, setOriginal] = useState<Station | null>(null);
   const [selectedStation, setSelectedStation] = useState<Station | null>(null);
   const [weatherData, setWeatherData] = useState<DailyWeather[]>([]);
   const [hourlyData, setHourlyData] = useState<HourlyWeather[]>([]);
@@ -171,6 +173,7 @@ function App() {
   };
 
   const handleStationSelect = (station: Station) => {
+    setOriginal(station);
     setSelectedStation(station);
     fetchWeatherData(station);
     setCurrentView('chart');
@@ -374,12 +377,17 @@ const handleDateRangeChange = (range: string) => {
               }}>City vs. City</button>
             </div>
             <div className="station-search-box glass-header">
-              <label>Change <br/> Station</label>
+              <label>Change <br/> Location</label>
               <StationSearch onSelectStation={handleStationSelect} />
             </div>
             <Suspense fallback={cardFallback}>
               <LocationWeatherCard
-                key={selectedStation.station_id}
+                key={placeFor(selectedStation).key + ':' + selectedStation.station_id}
+                sources={<WeatherSources original={original ?? selectedStation} selected={selectedStation}
+                  dark={darkMode || sky} onChoose={station => {
+                    setSelectedStation(station);
+                    fetchWeatherData(station);
+                  }} />}
                 station={selectedStation}
                 darkMode={darkMode || sky}
               />

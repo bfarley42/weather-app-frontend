@@ -172,6 +172,7 @@ interface StationSummary {
 }
 
 interface StationSummaryCardProps {
+  sources?: React.ReactNode;
   place?: Place;
   stationId: string;
   stationName?: string;
@@ -328,6 +329,7 @@ export default function StationSummaryCard({
   historicalStationId,
   publishedStationId,
   locationCalendarView = false,
+  sources,
   nowStation = null,
 }: StationSummaryCardProps) {
   // Today's hourly data (hero, last 24 hours, hourly strip, sky, radar and the hourly modals)
@@ -714,6 +716,7 @@ useEffect(() => {
           <h2 className="station-name" title={locationCalendarView ? displayName : undefined}>{displayName}</h2>
           {badge && <span className="day-record-source">{badge}</span>}
           {!badge && (observation ? <div className="station-source">{observation}</div> : nowLabel && <div className="now-station-note" style={{ fontSize: '0.8em', opacity: 0.8 }}>{nowLabel}</div>)}
+          {sources}
         </div>
         
         {/* Current conditions: Temp + Icon side by side */}
