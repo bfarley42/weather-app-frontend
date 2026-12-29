@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { bySeason, dailyRecord, displayExtreme, extreme, loadRecords, moreExtreme, rareSnow,
+import { snowMinimum, bySeason, dailyRecord, displayExtreme, extreme, loadRecords, moreExtreme, rareSnow,
   seasonalRecords, sharedYears, sharedPeriodCount, since } from '../src/utils/cityRecords.ts';
 
 const today = '2026-12-28';
@@ -108,4 +108,15 @@ test('failed daily rankings do not hide other records and empty rankings stay un
   assert.equal(result.results.snowfall.a,null);
   assert.equal(result.results.snow.a.value,49);
   assert.equal(result.results.coldest.b,null);
+});
+
+test('seasonal averages use tenths and incomplete snow minima follow July–June', () => {
+  assert.equal(displayExtreme('summer', 74.32), '74.3°F');
+  assert.equal(displayExtreme('winter', 9), '9.0°F');
+  const complete = { value: 0.3, date: '1948–49' };
+  const day = { value: 2, date: 'Jan 15, 1932' };
+  assert.deepEqual(snowMinimum(complete, day), { amount: '2.0″', season: '1931–32' });
+  assert.equal(snowMinimum(complete, {...day, date:'Jul 01, 1999'}).season, '1999–00');
+  assert.equal(snowMinimum(complete, {...day, value:0.3}), null);
+  assert.equal(snowMinimum(complete, null), null);
 });

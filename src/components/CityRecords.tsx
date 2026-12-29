@@ -4,7 +4,7 @@ import { API_URL } from '../config';
 import type { Comparison } from '../utils/cityComparison';
 import { sides, type Side } from '../utils/cityYears';
 import { categories, displayExtreme, loadRecords, loadSources, moreExtreme, rareSnow,
-  recordLabels, sharedPeriodCount, since, snowMessage, type Metric, type Results, type Source } from '../utils/cityRecords';
+  recordLabels, sharedPeriodCount, since, snowMinimum, snowMessage, type Metric, type Results, type Source } from '../utils/cityRecords';
 import './CityRecords.css';
 
 type Props = {
@@ -15,7 +15,7 @@ type Props = {
   onShared: (value: boolean) => void;
 };
 
-function title(results: Results, names: Record<Side,string>) {
+function title(results: Results, names: Record<Side,string>, incomplete: boolean) {
   const hot = moreExtreme('hottest', results.hottest);
   const cold = moreExtreme('coldest', results.coldest);
   if (hot && hot === cold) return names[hot] + ' has both the hottest and coldest days';
@@ -23,7 +23,7 @@ function title(results: Results, names: Record<Side,string>) {
     names[cold] + ' fell to ' + results.coldest[cold]?.value + '°F';
   if (hot) return names[hot] + ' had the hottest day';
   if (cold) return names[cold] + ' had the coldest day';
-  const snowy = moreExtreme('snow', results.snow);
+  const snowy = !incomplete && moreExtreme('snow', results.snow);
   if (snowy) return names[snowy] + ' had the snowiest season';
   return 'Weather records';
 }
@@ -35,26 +35,32 @@ function Facts({ source, results, data, dark, colors, shared }: Omit<Props, 'onS
   const names = a === b ? { a: data.a.label, b: data.b.label } : { a, b };
   const { stations, today } = source;
   const rare = { a: rareSnow(stations.a.rows, today), b: rareSnow(stations.b.rows, today) };
-  const snowGaps = sides.filter(s => {
-    const { snow, snowfall } = results;
-    return snowfall[s] && snow[s] && snowfall[s].value > snow[s].value;
-  });
+  const minimum = {
+    a: snowMinimum(results.snow.a, results.snowfall.a),
+    b: snowMinimum(results.snow.b, results.snowfall.b),
+  };
+  const incomplete = !!(minimum.a || minimum.b);
   const icons = { Temperature: Thermometer, Snow: Snowflake, Precipitation: CloudRain };
   function row(key: Metric) {
     const pair = results[key];
-    const leader = moreExtreme(key, pair);
-    const tied = pair.a && pair.b && !leader;
+    const uncertain = key === 'snow' && incomplete;
+    const leader = uncertain ? null : moreExtreme(key, pair);
+    const tied = !uncertain && pair.a && pair.b && !leader;
     const count = shared ? sharedPeriodCount(stations, key, today) : null;
     return <div key={key} className="cr-row" role="group" aria-label={recordLabels[key]}>
       <div className="cr-label">{recordLabels[key]}{tied && <small>Tie</small>}
         {count != null && <small>{count} shared {count === 1 ? 'year' : 'years'}</small>}</div>
       {sides.map(s => {
         const item = pair[s];
+        const bound = key === 'snow' && minimum[s];
         const snow = key === 'snow' || key === 'snowfall';
         return <div className={'cr-value cr-' + s + (leader === s ? ' cr-leader' : '')}
           key={s} style={{ color: colors[s] }}>
           <span className="cr-sr">{data[s].label}</span>
-          {item ? <>
+          {bound ? <>
+            <span>At least</span><b>{bound.amount}</b>
+            <small>in {bound.season} (incomplete season)</small>
+          </> : item ? <>
             <b>{leader === s && <Trophy size={15} aria-label="More extreme" role="img" />}
               {displayExtreme(key, item.value)}</b>
             <small>{item.date}</small>
@@ -64,7 +70,7 @@ function Facts({ source, results, data, dark, colors, shared }: Omit<Props, 'onS
     </div>;
   }
   return <>
-    <section className="cc-summary"><h2>{title(results, names)}</h2>
+    <section className="cc-summary"><h2>{title(results, names, incomplete)}</h2>
       <p>{shared ? 'Only years with reports for both cities count for each record.' :
         'Each city uses its full history.'} The trophy marks the more extreme value.</p>
     </section>
@@ -83,14 +89,11 @@ function Facts({ source, results, data, dark, colors, shared }: Omit<Props, 'onS
       return <section key={group} className={'snowfall-chart-card cc-card cr-section' + (dark ? ' dark' : '')}>
         <h3><Icon size={17} />{group}</h3>
         {keys.map(row)}
-        {group === 'Snow' && snowGaps.map(s => <small className="cr-note" key={s}>
-          {names[s]} has a daily snowfall larger than its biggest complete season. Daily reports can exist even when a season is incomplete.
-        </small>)}
       </section>;
     })}</div>
     <footer>
       {sides.map(s => <small key={s}><span style={{ color:colors[s] }}>{data[s].label}</span> · {data[s].station_name} ({data[s].history_station})</small>)}
-      <small>Seasonal and annual records use complete periods. Summer and winter use average temperatures. Snow seasons run July–June. Precipitation includes melted snow.</small>
+      <small>Seasonal and annual records use complete periods{incomplete ? ' except where a minimum is shown' : ''}. Summer and winter use average temperatures. Snow seasons run July–June. Precipitation includes melted snow.</small>
       <small>Seasonal and annual records can include earlier stations. Daily extremes use the named station only.</small>
     </footer>
   </>;
