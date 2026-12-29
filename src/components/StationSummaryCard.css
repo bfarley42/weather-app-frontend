@@ -2427,3 +2427,12 @@ button.today-temperature-entry {
 .summary-card.half-card.precip-card .precip-value.recent-missing { font-size: .95rem; white-space: normal; }
 .day-tiles-card .stat-value.recent-missing { font-size:.75rem; text-align:center; }
 .snowfall-tile.recent-snow { cursor:default; }
+
+/* Reserve the extra line and snow reading before combined/recent resolves. */
+.recent-note { min-height: 1.4em; }
+.day-tiles-card .sun-detail { min-height: 1.5em; }
+.summary-cards-wrapper[data-recent] > .snowfall-card {
+  min-height: 108px;
+  display: grid;
+  align-items: center;
+}

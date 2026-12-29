@@ -1,4 +1,4 @@
-import { displayField, loadRecent, nearbyNote, reading, type Recent, type RecentDay } from '../utils/recent';
+import { displayField, loadRecent, nearbyNote, reading, sunshineDetail, type Recent, type RecentDay } from '../utils/recent';
 // src/components/StationSummaryCard.tsx
 /**
  * Apple Weather-inspired summary cards showing current conditions
@@ -503,18 +503,20 @@ useEffect(() => {
 
   // Snowfall (nearby observers + NOAA analysis) for the past day shown, or for yesterday on Today.
   const todayDate = !historicalDay && summary?.timezone ? localDate(summary.timezone) : null;
-  const [recent, setRecent] = useState<Recent | null>(null);
+  const [recent, setRecent] = useState<Recent | null>();
   useEffect(() => {
     if (!todayDate || !recentKey) return;
     let active = true;
     const refresh = () => loadRecent(API_URL, recentKey).then(data => {
       if (active) setRecent(data);
     });
-    void refresh();
+    // The normal summary paints first, even on a cache hit.
+    const cancel = afterPaint(() => { void refresh(); });
     const timer = window.setInterval(refresh, 600000);
-    return () => { active = false; window.clearInterval(timer); };
+    return () => { active = false; cancel(); window.clearInterval(timer); };
   }, [recentKey, todayDate]);
   const combined = recent?.local_date === todayDate ? recent : null;
+  const recentPending = !!recentKey && recent === undefined;
   const shown = historicalDay ? recentDay : combined?.today;
   const snowEnd = historicalDay?.local_date ?? todayDate ?? undefined;
   const snowDate = historicalDay?.local_date ?? (todayDate && addDays(todayDate, -1));
@@ -660,6 +662,7 @@ useEffect(() => {
   const daylight = selectDaylight(historicalDay ? historicalDay.sunshine : summary.sunshine,
     historicalDay?.station_id ?? hourlyId, tileDate);
   const sunText = daylight && daylightText(daylight, !historicalDay, nowMs);
+  const sunDetail = shown?.sunshine?.status ? sunshineDetail(shown.sunshine) : sunText?.detail;
   const sunHours = sunText ? sunText.total : sunshineStats?.sunshineHours;
   const sunHeadline = sunshineHeadline(sunHours);
   const notice = historicalDay ? null : hourlyNotice(nowMs, dbObservedAt, current.hours_ago,
@@ -733,6 +736,7 @@ useEffect(() => {
   const badge = historicalDay && dayRecordBadge(historicalDay.record_source, historicalDay.local_date);
   const dashboard = (
     <div className={`summary-cards-wrapper ${darkMode ? 'dark' : ''}`}
+      data-recent={recentKey ? true : undefined}
       onClickCapture={historicalDay ? event => {
         if (!(event.target instanceof Element) || !event.target.closest('.sources-open, .weather-sources, .sky-scrubber, .sky-motion, .snowfall-tile, .snowfall-modal-overlay, .current-temp, .feels-meter-value, .temp-band-wrapper, [data-historical-modal="conditions"], .condition-modal-overlay, .metar-modal-overlay, .hourly-modal-overlay, [data-historical-modal="wind"], .wind-modal-overlay, [data-historical-modal="precip"], .precip-modal-overlay, [data-historical-modal="clouds"], .cloudcover-modal-overlay, [data-historical-modal="humidity"], .humidity-modal-overlay, [data-historical-modal="dewpoint"], .dewpoint-modal-overlay, [data-historical-modal="sunshine"], .sunshine-modal-overlay')) event.stopPropagation();
       } : undefined}
@@ -752,12 +756,12 @@ useEffect(() => {
           ============================================================ */}
       <div className={`summary-card current-card ${darkMode ? 'dark' : ''}`}>
         {/* Header: Station name + time */}
-        <div className={badge ? "summary-header with-record-source" : place || nowLabel || shown ? "summary-header place-header" : "summary-header"}>
+        <div className={badge ? "summary-header with-record-source" : place || nowLabel || recentKey || shown ? "summary-header place-header" : "summary-header"}>
           <h2 className="station-name" title={locationCalendarView ? displayName : undefined}>{displayName}</h2>
           {badge && <span className="day-record-source">{badge}</span>}
           {!badge && (fallbackSource ? <div className="station-source">{nowStationLabel(fallbackSource)}</div> : observation ? <div className="station-source">{observation}</div> : nowLabel && <div className="now-station-note" style={{ fontSize: '0.8em', opacity: 0.8 }}>{nowLabel}</div>)}
           {sources?.(shown, fallbackSource ?? nowStation ?? summary.now_station)}
-          {note && <small className="station-source">{note}</small>}
+          {(note || recentKey) && <small className="station-source recent-note">{note}</small>}
         </div>
         
         {/* Current conditions: Temp + Icon side by side */}
@@ -787,7 +791,7 @@ useEffect(() => {
         {sky.on && scrub ? <div className="sky-scrub-time">{scrub.caption}</div>
           : historicalDay ? <div className="sky-scrub-time">Day high</div> : null}
         {!historicalDay && <div className="feels-like" data-observed-extrema
-          style={{ marginTop: 0, whiteSpace: shown ? 'normal' : 'pre' }}
+          style={{ marginTop: 0, whiteSpace: 'normal' }}
           title="Today's high and low so far">
           H: {high?.status ? displayField(high, '°') : todayRange.high != null ? `${Math.round(todayRange.high)}°` : '--'}{'  '}
           L: {low?.status ? displayField(low, '°') : todayRange.low != null ? `${Math.round(todayRange.low)}°` : '--'}
@@ -891,7 +895,7 @@ useEffect(() => {
                   : '--'}
               </span>
               <span className="stat-label">{sunText ? historicalDay ? 'SUNSHINE' : 'SUN SO FAR' : 'SUN 8–6'}</span>
-              {!shown?.sunshine?.status && sunText?.detail && <small>{sunText.detail}</small>}
+              {(recentKey || sunDetail) && <small className="sun-detail">{sunDetail}</small>}
             </div>
             <div className="stat-item-vertical clickable" onClick={() => setShowWindModal(true)} data-historical-modal="wind"
               title={historicalDay ? 'Average wind for the day. Tap for details.' : 'Average wind since midnight. Tap for details.'}>
@@ -911,11 +915,11 @@ useEffect(() => {
         {notice && <div className="freshness-warning">{notice}</div>}
       </div>
 
-      {shown?.snow_in?.status && !snowCard ?
+      {(recentPending || shown?.snow_in?.status) && !snowCard ?
         <div className={`summary-card snowfall-card ${darkMode ? 'dark' : ''}`}>
           <div className="snowfall-tile recent-snow">
             <div className="section-label snowfall-label">Snowfall</div>
-            <div className="snowfall-status">{displayField(shown.snow_in, '″')}</div>
+            <div className="snowfall-status">{shown?.snow_in ? displayField(shown.snow_in, '″') : '—'}</div>
           </div>
         </div> : snowCard && <SnowfallTile source={shown?.snow_in?.status && historicalDay ? null : source}
         card={shown?.snow_in?.status && (historicalDay || (!snowCard.estimate && snowCard.amount === 'Not reported yet'))

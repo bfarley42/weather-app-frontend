@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dayFields, displayField, loadRecent, nearbyNote, reading, sourceName } from '../src/utils/recent.ts';
+import { dayFields, displayField, loadRecent, nearbyNote, reading, sunshineDetail, sourceName } from '../src/utils/recent.ts';
 import { currentSummaryPath, hourlyStationId, selectSearchResult } from '../src/utils/locationSelection.ts';
 import { locationLabel } from '../src/utils/locationResults.ts';
 
@@ -61,4 +61,11 @@ test('off, invalid or failed responses keep existing cards and concurrent reques
   assert.equal(await get('station:BAD'),null);
   assert.deepEqual(await get('city:4984247'),data);
   assert.equal(fetch.mock.callCount(),4);
+});
+
+test('sunshine retains the reported percentage without inventing a zero for missing or partial days', () => {
+  assert.equal(sunshineDetail({...nearby(2), percent:25}), '25%');
+  assert.equal(sunshineDetail({...nearby(0), percent:0}), '0%');
+  assert.equal(sunshineDetail({...missing, percent:0}), '');
+  assert.equal(sunshineDetail({...nearby(1), coverage:'partial', percent:80}), 'Partial coverage');
 });

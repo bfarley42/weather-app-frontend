@@ -6,6 +6,8 @@ type Field<T = number> = {
   value: T | null;
   status: Status;
   source: Source | null;
+  percent?: number | null;
+  coverage?: string;
   trace?: boolean;
   unverified?: boolean;
   from_hourly?: boolean;
@@ -56,6 +58,11 @@ export function displayField(field: Field<number | string>, unit: string) {
   const label = typeof value === 'string' ? value :
     (unit === '″' ? value.toFixed(2) : unit === ' h' ? value.toFixed(1) : Math.round(value)) + unit;
   return label + (field.status === 'estimated' ? ' est.' : '');
+}
+
+export function sunshineDetail(field?: RecentDay['sunshine']) {
+  if (field?.coverage === 'partial') return 'Partial coverage';
+  return field && reading(field) != null && field.percent != null ? Math.round(field.percent) + '%' : '';
 }
 
 export function dayFields(day: RecentDay) {

@@ -335,7 +335,7 @@ export default function Top10Chart({
           color: darkMode ? '#9CA3AF' : '#6B7280'
         }}>
           <div style={{ fontSize: '48px', marginBottom: '16px' }}>📊</div>
-          <p style={{ margin: 0 }}>No data found for this selection</p>
+          <p style={{ margin: 0 }}>Not enough official data</p>
           <p style={{ margin: '8px 0 0', fontSize: '13px' }}>
             Try a different metric or date range
           </p>
