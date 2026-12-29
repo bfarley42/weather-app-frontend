@@ -9,6 +9,9 @@ export function locationResults(rows: LocationSearchResult[], query: string, exc
 }
 
 export function locationLabel(row: LocationSearchResult) {
-  if (row.result_type === 'station') return (row.station_name || row.display_name) + ' (' + row.station_id + ')';
+  if (row.result_type === 'station') {
+    const name = row.station_name ? row.station_name + ' (' + row.station_id + ')' : row.station_id;
+    return name + (row.history_only ? ' · history only' : '');
+  }
   return row.selected_location?.label || row.display_name.split('—')[0].trim();
 }

@@ -2423,3 +2423,7 @@ button.today-temperature-entry {
 .hourly-temp.hourly-estimated { font-style: italic; opacity: 0.8; font-size: 0.85em; }
 
 .summary-card.dark .stat-item-vertical small { color: #dbeafe; }
+
+.summary-card.half-card.precip-card .precip-value.recent-missing { font-size: .95rem; white-space: normal; }
+.day-tiles-card .stat-value.recent-missing { font-size:.75rem; text-align:center; }
+.snowfall-tile.recent-snow { cursor:default; }

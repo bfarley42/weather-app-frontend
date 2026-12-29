@@ -383,7 +383,7 @@ const handleDateRangeChange = (range: string) => {
             <Suspense fallback={cardFallback}>
               <LocationWeatherCard
                 key={placeFor(selectedStation).key + ':' + selectedStation.station_id}
-                sources={<WeatherSources original={original ?? selectedStation} selected={selectedStation}
+                sources={(day, current) => <WeatherSources day={day} current={current} original={original ?? selectedStation} selected={selectedStation}
                   dark={darkMode || sky} onChoose={station => {
                     setSelectedStation(station);
                     fetchWeatherData(station);
