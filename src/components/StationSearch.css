@@ -199,3 +199,4 @@
     margin-right: 10px;
   } */
 }
+.station-search .search-results button.search-result-item { width:100%; text-align:left; border:0; border-bottom:1px solid #f0f0f0; font:inherit; }

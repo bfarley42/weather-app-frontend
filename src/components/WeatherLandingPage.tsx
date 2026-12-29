@@ -1,21 +1,11 @@
-import { selectSearchResult, type SelectedStation as Station, type SelectedLocation } from '../utils/locationSelection';
+import { locationLabel } from '../utils/locationResults';
+import { useLocationSearch } from '../utils/useLocationSearch';
+import { selectSearchResult, type SelectedStation as Station, type LocationSearchResult as SearchResult } from '../utils/locationSelection';
 // src/components/WeatherLandingPage.tsx
 // Simple video intro splash page - user selects station, then views historical data
 import { useState, useEffect, useRef } from 'react';
 import './WeatherLandingPage.css';
 
-interface SearchResult {
-  selected_location?: SelectedLocation | null;
-  result_type: 'city' | 'zipcode' | 'station';
-  display_name: string;
-  station_id: string;
-  station_name: string | null;
-  lat: number;
-  lon: number;
-  state: string | null;
-  population: number | null;
-  distance_mi: number | null;
-}
 interface WeatherLandingPageProps {
   onStationSelect: (station: Station) => void;
   apiBaseUrl: string;
@@ -26,14 +16,12 @@ const WeatherLandingPage: React.FC<WeatherLandingPageProps> = ({
   apiBaseUrl,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
-  const [isSearching, setIsSearching] = useState(false);
+  const { results: searchResults, loading: isSearching, failed } = useLocationSearch(apiBaseUrl, searchQuery);
   const [showResults, setShowResults] = useState(false);
-  const [isLocating, setIsLocating] = useState(false);
+  const [isLocating, setIsLocating] = useState(() => !!navigator.geolocation);
   const [nearbyStation, setNearbyStation] = useState<SearchResult | null>(null);
   const [videoLoaded, setVideoLoaded] = useState(false);
   const searchRef = useRef<HTMLDivElement>(null);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Close dropdown when clicking outside
   useEffect(() => {
@@ -48,13 +36,8 @@ const WeatherLandingPage: React.FC<WeatherLandingPageProps> = ({
 
   // Auto-detect location on mount
   useEffect(() => {
-    detectLocation();
-  }, []);
-
-  const detectLocation = async () => {
     if (!navigator.geolocation) return;
 
-    setIsLocating(true);
     navigator.geolocation.getCurrentPosition(
       async (position) => {
         try {
@@ -77,7 +60,6 @@ const WeatherLandingPage: React.FC<WeatherLandingPageProps> = ({
               lon: data.lon,
               display_name: displayName,
               distance_mi: data.distance_mi,
-              population: null,
             });
           }
         } catch (err) {
@@ -89,45 +71,11 @@ const WeatherLandingPage: React.FC<WeatherLandingPageProps> = ({
       () => setIsLocating(false),
       { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 }
     );
-  };
+  }, [apiBaseUrl]);
 
   const handleSearchChange = (query: string) => {
     setSearchQuery(query);
-    
-    // Clear previous debounce
-    if (debounceRef.current) {
-      clearTimeout(debounceRef.current);
-    }
-
-    if (query.length < 2) {
-      setSearchResults([]);
-      setShowResults(false);
-      return;
-    }
-
-    // Debounce search
-    debounceRef.current = setTimeout(() => {
-      performSearch(query);
-    }, 300);
-  };
-
-  const performSearch = async (query: string) => {
-    setIsSearching(true);
-    setShowResults(true);
-
-    try {
-      const response = await fetch(
-        `${apiBaseUrl}/api/stations/search?q=${encodeURIComponent(query)}&limit=10`
-      );
-      if (response.ok) {
-        const data = await response.json();
-        setSearchResults(data.slice(0, 8));
-      }
-    } catch (err) {
-      console.error('Search failed:', err);
-    } finally {
-      setIsSearching(false);
-    }
+    setShowResults(query.trim().length >= 2);
   };
 
   const handleSelectStation = (result: SearchResult) => {
@@ -141,7 +89,7 @@ const WeatherLandingPage: React.FC<WeatherLandingPageProps> = ({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && searchResults.length > 0) {
+    if (e.key === 'Enter' && showResults && searchResults.length > 0) {
       handleSelectStation(searchResults[0]);
     }
     if (e.key === 'Escape') {
@@ -187,7 +135,7 @@ const WeatherLandingPage: React.FC<WeatherLandingPageProps> = ({
             <input
               type="text"
               className="search-input"
-              placeholder="Search city, zip code, or airport..."
+              placeholder="City, ZIP or airport code"
               value={searchQuery}
               onChange={(e) => handleSearchChange(e.target.value)}
               onFocus={() => searchQuery.length >= 2 && setShowResults(true)}
@@ -209,47 +157,12 @@ const WeatherLandingPage: React.FC<WeatherLandingPageProps> = ({
                 onClick={() => handleSelectStation(result)}
               >
                 <div className="result-text">
-                  {result.result_type === 'city' || result.result_type === 'zipcode' ? (
-                    // <>
-                    //   <span className="result-name">{result.display_name}</span>
-                    //   <span className="result-secondary">
-                    //     Pop. {result.population?.toLocaleString() || 'N/A'}
-                    //   </span>
-                    // </>
-            <>
-              <div className="result-name">
-                {result.result_type === 'city' 
-                  ? `${result.display_name.split(',')[0]}, ${result.state} `
-                  : `${result.display_name.split('—')[0].trim()}`
-                }
-                    {result.population ? (
-                <span className="result-secondary result-pop-inline">
-                  {` • Pop. ${result.population.toLocaleString()}`}
-                </span>
-              ) : null}
-              </div>
-              <div className="result-secondary">
-                {result.station_name || result.station_id} ({result.station_id})
-                {result.distance_mi ? ` • ${result.distance_mi.toFixed(1)} mi` : ''}
-                {/* {result.population ? ` • Pop. ${result.population.toLocaleString()}` : ''} */}
-              </div>
-            </>
-
-
-                  ) : (
-                    <>
-                      <span className="result-name">
-                        {result.station_name || result.station_id} ({result.station_id})
-                        {result.distance_mi ? ` (${result.distance_mi.toFixed(1)} mi)` : ''}
-                      </span>
-                      <span className="result-secondary">Weather Station</span>
-                    </>
-                  )}
+                  <div className="result-name">{locationLabel(result)}</div>
                 </div>
               </button>
                 ))
               ) : searchQuery.length >= 2 ? (
-                <div className="search-no-results">No locations found</div>
+                <div className="search-no-results">{failed ? 'Search failed. Try again.' : 'No locations found'}</div>
               ) : null}
             </div>
           )}
