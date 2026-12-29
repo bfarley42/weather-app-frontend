@@ -637,7 +637,8 @@ useEffect(() => {
   const sunHeadline = sunshineHeadline(sunHours);
   const notice = historicalDay ? null : hourlyNotice(nowMs, dbObservedAt, current.hours_ago,
     live?.observed_at, summary.timezone, summary.today_daytime, !!daylight);
-  const observedLine = heroFooter(estimate, nowMs, dbObservedAt, instant => formatStationClock(instant, summary.timezone))
+  const noReading = reportTime == null && current.hours_ago == null;
+  const observedLine = noReading ? 'No current reading from this station' : heroFooter(estimate, nowMs, dbObservedAt, instant => formatStationClock(instant, summary.timezone))
     ?? `as of ${formatObservedTime(current.observed_at, current.hours_ago)}`;
   const openCurrentMetar = () => {
     // Our latest report as one observation: codes, label and time from its own METAR (the row's
@@ -770,7 +771,7 @@ useEffect(() => {
   <span className="condition-label">{hourHero ? hourHero.label ?? 'No report' : historicalDay.dominant_condition}</span>
   {!hourHero && daytimeSecondary(pastDaytime) && <span className="condition-note">{daytimeSecondary(pastDaytime)}</span>}
 </div>}
-{!historicalDay && <>
+{!historicalDay && (!noReading || hourHero) && <>
 <div
   className="weather-icon-container clickable"
   onClick={() => openCurrentMetar()}
