@@ -74,7 +74,7 @@
   border-bottom: none;
 }
 
-.search-result-item:hover {
+.search-result-item:is(:hover, [aria-selected="true"]) {
   background-color: #f5f9ff;
 }
 
@@ -83,7 +83,7 @@
   background-color: #fafafa;
 }
 
-.result-type-city:hover {
+.result-type-city:is(:hover, [aria-selected="true"]) {
   background-color: #e8f4ff;
 }
 
@@ -91,7 +91,7 @@
   background-color: #fafafa;
 }
 
-.result-type-zipcode:hover {
+.result-type-zipcode:is(:hover, [aria-selected="true"]) {
   background-color: #e8f4ff;
 }
 
@@ -163,7 +163,7 @@
   border-left: 3px solid #4a90d9;
 }
 
-.search-result-item.result-type-city:first-child:hover {
+.search-result-item.result-type-city:first-child:is(:hover, [aria-selected="true"]) {
   background-color: #e0efff;
 }
 
@@ -172,7 +172,7 @@
   border-left: 3px solid #4a90d9;
 }
 
-.search-result-item.result-type-zipcode:first-child:hover {
+.search-result-item.result-type-zipcode:first-child:is(:hover, [aria-selected="true"]) {
   background-color: #e0efff;
 }
 

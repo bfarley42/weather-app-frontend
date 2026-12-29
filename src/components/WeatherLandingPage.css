@@ -224,7 +224,7 @@
   transition: background 0.15s ease;
 }
 
-.search-result-item:hover {
+.search-result-item:is(:hover, [aria-selected="true"]) {
   background: #f1f5f9;
 }
 
