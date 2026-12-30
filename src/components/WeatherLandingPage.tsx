@@ -1,3 +1,4 @@
+import { useWeatherSearch } from '../utils/useWeatherSearch';
 import { locationLabel } from '../utils/locationResults';
 import { useLocationSearch } from '../utils/useLocationSearch';
 import { selectSearchResult, type SelectedStation as Station, type LocationSearchResult as SearchResult } from '../utils/locationSelection';
@@ -88,14 +89,7 @@ const WeatherLandingPage: React.FC<WeatherLandingPageProps> = ({
     }
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && showResults && searchResults.length > 0) {
-      handleSelectStation(searchResults[0]);
-    }
-    if (e.key === 'Escape') {
-      setShowResults(false);
-    }
-  };
+  const search = useWeatherSearch(searchResults, showResults, setShowResults, handleSelectStation);
 
   return (
     <div className="video-landing">
@@ -133,26 +127,27 @@ const WeatherLandingPage: React.FC<WeatherLandingPageProps> = ({
           <div className="search-box">
             <span className="search-icon">🔍</span>
             <input
-              type="text"
+              {...search.input}
               className="search-input"
-              placeholder="City, ZIP or airport code"
               value={searchQuery}
               onChange={(e) => handleSearchChange(e.target.value)}
               onFocus={() => searchQuery.length >= 2 && setShowResults(true)}
-              onKeyDown={handleKeyDown}
+              onBlur={() => { search.input.onBlur(); setShowResults(false); }}
             />
             {isSearching && <span className="search-spinner" />}
           </div>
 
           {/* Search Results Dropdown */}
           {showResults && (
-            <div className="search-results">
+            <div className="search-results" {...search.list}>
               {isSearching ? (
                 <div className="search-loading">Searching...</div>
               ) : searchResults.length > 0 ? (
                 searchResults.map((result, index) => (
               <button
                 key={`${result.station_id}-${index}`}
+                {...search.option(index)}
+                onMouseDown={e => e.preventDefault()}
                 className="search-result-item"
                 onClick={() => handleSelectStation(result)}
               >

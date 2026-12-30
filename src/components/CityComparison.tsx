@@ -218,7 +218,7 @@ export default function CityComparison({ current, initialDark, onBack }: {
           {places[s].label.includes(', ') && <span aria-hidden="true" className="cc-place-label">
             <b>{places[s].label.split(', ')[0]}</b><small>{places[s].label.split(', ').slice(1).join(', ')}</small>
           </span>}
-          <StationSearch comparison={{ label: places[s].label, name: s === 'a' ? 'First city' : 'Second city',
+          <StationSearch comparison={{ label: places[s].label, name: s === 'a' ? 'Search for the first place' : 'Search for the second place',
             exclude: places[s === 'a' ? 'b' : 'a'].key }}
             onSelectStation={station => update({ ...places, [s]: placeFor(station) })} />
         </div>)}
