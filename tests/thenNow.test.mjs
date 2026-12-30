@@ -108,3 +108,15 @@ test('joined station distances, low coverage and estimated year flags remain dis
   assert.equal(available([{ basis: 'no_data', yearly: record.yearly, change: null }]).length, 0);
   assert.deepEqual(contextLines('One. Two. About 1.5 degrees. Four.'), {lead:'One. Two. About 1.5 degrees.',extra:'Four.'});
 });
+
+test('recent records start at their first reading and preserve internal gaps', () => {
+  const recent = { yearly: [{ year: 1946, value: null }, { year: 1948, value: 0 }, { year: 1950, value: 4 }] };
+  const chart = timeline(recent, false);
+  assert.deepEqual(chart.years, [1948, 1949, 1950]);
+  assert.deepEqual(chart.values, [0, null, 4]);
+  assert.equal(chart.earlier, false);
+  assert.deepEqual(timeline(recent, true), chart);
+  assert.equal(timeline(record, false).earlier, true);
+  assert.equal(timeline(record, false).years[0], 1900);
+  assert.equal(timeline(record, true).years[0], 1898);
+});

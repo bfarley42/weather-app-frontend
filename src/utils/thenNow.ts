@@ -85,11 +85,11 @@ export function comparable(v: Values) {
 }
 
 export function timeline(v: Values, full: boolean) {
-  const numbers = new Map(v.yearly.map(p => [p.year, p.value]));
+  const numbers = new Map(v.yearly.filter(p => p.value != null).map(p => [p.year, p.value]));
   if (!numbers.size) return { years: [], values: [], trend: [], earlier: false };
   const first = Math.min(...numbers.keys());
   const last = Math.max(...numbers.keys());
-  const start = full || last < 1900 ? first : 1900;
+  const start = full || last < 1900 ? first : Math.max(first, 1900);
   const years = Array.from({ length: last - start + 1 }, (_, i) => start + i);
   const values = years.map(y => numbers.get(y) ?? null);
   // Use the API fit for the selected window, leaving years outside its bounds empty.
