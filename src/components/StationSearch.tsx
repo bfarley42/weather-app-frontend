@@ -8,7 +8,7 @@ import './StationSearch.css';
 import { API_URL } from '../config';
 
 interface StationSearchProps {
-  comparison?: { label: string; exclude: string; name: string };
+  comparison?: { label: string; exclude: string; name: string; autoFocus?: boolean };
   onSelectStation: (station: Station) => void;
 }
 
@@ -37,7 +37,7 @@ export default function StationSearch({ onSelectStation, comparison }: StationSe
     return <div className="station-search" onBlur={e => {
       if (!e.currentTarget.contains(e.relatedTarget)) { setShowResults(false); setQuery(''); }
     }}>
-      <input ref={cityInput} {...search.input} className="search-input" value={showResults ? query : comparison.label}
+      <input ref={cityInput} autoFocus={comparison.autoFocus} {...search.input} className="search-input" value={showResults ? query : comparison.label}
         onFocus={() => setShowResults(true)}
         onChange={e => { setShowResults(true); setQuery(e.target.value); }} />
       {open && <div className="search-results" {...search.list}>

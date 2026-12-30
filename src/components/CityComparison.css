@@ -107,3 +107,13 @@
   .cc-shell small,.cc-shell footer { font-size:12px; }
 }
 @media(prefers-reduced-motion:reduce) { .cc-shell button,.cc-picker input { transition:none; } }
+
+.cc-shell .cc-disclaimer {
+  margin:20px 0 0;
+  max-width:95ch;
+  color:var(--muted);
+  font-size:12px;
+  font-weight:400;
+  line-height:1.55;
+}
+.tn .cc-disclaimer { margin-top:0; }

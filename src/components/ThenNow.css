@@ -1,0 +1,63 @@
+@font-face {
+  font-family:Inter;
+  src:url('/fonts/inter-latin.woff2') format('woff2');
+  font-weight:400 700;
+  font-display:swap;
+}
+.tn { font-family:Inter,system-ui,sans-serif; --copy:#233951; }
+.tn.dark {
+  --muted:#b6c2d3; --border:#334155; --copy:#dbe4ef; --accent:#7cc4fa;
+  background:radial-gradient(900px 620px at 15% 0%,#173450 0%,#0e1628 75%) #0e1628;
+}
+.tn .cc-shell { width:100%; max-width:none; display:flex; flex-direction:column; gap:20px;
+  padding:24px clamp(16px,5%,52px) 40px; line-height:1.21; }
+.tn .cc-shell header { gap:10px; }
+.tn .cc-shell h1 { font-size:24px; font-weight:700; letter-spacing:normal; }
+.tn .cc-shell header button { padding:0; width:44px; border-radius:10px; }
+.tn .cc-shell header button:last-child { width:76px; font-size:15px; font-weight:500; }
+.tn header button:last-child svg { display:none; }
+.tn .tn-place { max-width:440px; }
+.tn-place > button { width:100%; justify-content:space-between; color:var(--muted); min-height:56px;
+  padding:0 16px; font-size:14px; font-weight:400; }
+.tn-place strong { color:var(--ink); font-size:16px; font-weight:600; }
+.tn-search { display:flex; gap:8px; }
+.tn-search .station-search { min-width:0; }
+.tn .tn-search .search-results { left:0; right:auto; min-width:min(260px, 90vw); }
+.tn .cc-summary { max-width:800px; margin:0; display:flex; flex-direction:column; gap:10px; }
+.tn .cc-summary h2 { margin-top:6px; font-size:clamp(30px,4.4vw,40px); line-height:1.12;
+  letter-spacing:-.02em; font-weight:700; text-wrap:balance; }
+.tn.cc-page .cc-summary p { font-size:18px; line-height:1.5; margin:0; color:var(--copy); text-wrap:wrap; }
+.tn.cc-page .cc-summary .tn-context { font-size:16px; color:var(--muted); }
+.tn .cc-layout { display:flex; flex-wrap:wrap; gap:18px; }
+.tn .cc-card { border-radius:16px; background:var(--surface); }
+.tn .tn-measures { flex:1 1 320px; }
+.tn .tn-measures button { display:flex; width:100%; text-align:left; justify-content:space-between; min-height:76px;
+  border-color:transparent; background:transparent; font-size:16px; font-weight:600; padding:10px 13px; }
+.tn .tn-measures button[aria-pressed=true] { background:var(--border); }
+.tn.dark .tn-measures button[aria-pressed=true] { background:#37475e; }
+.tn .tn-measures strong { flex:none; font-size:24px; font-weight:600; }
+.tn-measures button small { margin-top:4px; font-size:15px; line-height:1.25; font-weight:400; }
+.tn-measures > small,.tn-key,.tn-measures > small span,.tn-key span { display:flex; align-items:center; gap:6px; }
+.tn-measures > small { justify-content:flex-end; gap:16px; padding:10px 14px 6px; font-size:13px; line-height:16px; }
+.tn .cc-shell .cc-detail { flex:1.45 1 460px; padding:20px; gap:16px; }
+.tn .cc-detail-head { flex-wrap:wrap; align-items:flex-start; gap:10px 16px; }
+.tn .cc-detail-head h2 { font-size:20px; font-weight:700; line-height:24px; }
+.tn .cc-detail-head small { font-size:14px; line-height:17px; }
+.tn .cc-detail-head .tn-range { border-radius:12px; padding:0 14px; width:auto; font-size:14px; border-color:#475569; font-weight:500; }
+.tn.dark .cc-detail-head .tn-range { background:#29384f; }
+.tn .cc-detail [role="img"] { margin-block:-7px; width:calc(100% + 8px) !important; }
+.tn .cc-slider { width:100%; height:44px; margin:0; }
+.tn .cc-year { margin-top:-10px; font-size:17px; line-height:20px; }
+.tn .cc-year b,.tn .cc-year span { font-size:inherit; font-weight:600; }
+.tn-key { flex-wrap:wrap; border-top:1px solid var(--border); padding-top:14px; gap:8px 18px; color:var(--muted); font-size:14px; }
+.tn-key i { width:19px; height:4px; border-radius:0; background:none; }
+.tn-key i:not([style]) { height:0; border-top:2px dashed var(--ink); }
+.tn footer { margin:0; display:flex; flex-direction:column; gap:6px; font-size:14px; line-height:1.55; max-width:760px; }
+.tn footer p { margin:0; }
+.tn footer button { display:inline; border:none; background:none; color:var(--accent); padding:0; min-height:42px; text-decoration:underline; }
+.tn-before { padding:12px 14px; border-radius:12px; background:var(--surface); color:var(--copy); }
+@media(max-width:420px) {
+  .tn .cc-shell header { gap:6px; }
+  .tn .cc-shell h1 { font-size:clamp(16px,calc(12vw - 22px),24px); }
+  .tn .cc-shell header button:last-child { width:clamp(50px,calc(40vw - 80px),76px); }
+}
