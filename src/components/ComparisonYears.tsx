@@ -4,6 +4,7 @@ import { Pause, Play } from 'lucide-react';
 import { chartDesign, chartDuration, gradient } from '../utils/chartDesign';
 import { climateText, climateValue, type Comparison } from '../utils/cityComparison';
 import { scoreTitle, sides, yearLabel, type Pair, type Season, type Side } from '../utils/cityYears';
+import { amount } from '../utils/thenNow';
 import ModalChart from './ModalChart';
 
 const captions = {
@@ -52,16 +53,28 @@ export default function ComparisonYears({ rare, metric, pair, years, data, histo
     ticks.clear();
     for (let i = 0; i <= last; i += step) ticks.add(i);
   }
-  const yearChart = <ModalChart key={metric} height={historyView ? 310 : 224} label={captions[metric]} onHour={choose}
+  const axisText = historyView && dark ? '#b6c2d3' : theme.text;
+  const caption = historyView && metric === 'rain' ? 'Rain and melted snow, January to December'
+    : historyView && metric === 'snow' ? 'Total snowfall for the season' : captions[metric];
+  // Keep the dashboard's rounded ticks while expanding for larger local extremes.
+  const step = temp ? 5 : metric === 'rain' ? 10 : 25;
+  const readings = historyView ? pair.a.filter((v): v is number => v !== null) : [];
+  const spread = Math.max(...readings) - Math.min(...readings);
+  const historyAxis = historyView && spread > 0 && spread <= step * 6 ? {
+    interval: step,
+    min: ({ min }: { min: number }) => Math.floor(min / step) * step,
+    max: ({ max }: { max: number }) => Math.ceil(max / step) * step,
+  } : {};
+  const yearChart = <ModalChart key={metric} height={historyView ? 322 : 224} label={caption} onHour={choose}
     inputs={[pair, dark, index]} option={{
-      grid: { left: 39, top: 14, bottom: 27, right: 20 },
+      grid: historyView ? { left: 38, top: 7, bottom: 25, right: 8 } : { left: 39, top: 14, bottom: 27, right: 20 },
       tooltip: { trigger: 'axis', triggerOn: 'click', showContent: false, axisPointer: { type: 'none' } },
       xAxis: { type: 'category', data: years.map(String), boundaryGap: false,
-        axisLabel: { color: theme.text, interval: i => ticks.has(i), fontSize: 12 },
+        axisLabel: { color: axisText, fontFamily: historyView ? "Inter, system-ui" : undefined, interval: i => ticks.has(i), fontSize: 12 },
         axisLine: { onZero: false, lineStyle: { color: theme.axis } }, axisTick: { show: false } },
-      yAxis: { type: 'value', scale: temp, splitNumber: 4, minInterval: 1,
-        splitLine: { lineStyle: { type: 'dashed', color: theme.axis, opacity: .65 } },
-        axisLabel: { color: theme.text, fontSize: 12, formatter: '{value}' + (temp ? '°' : '″') } },
+      yAxis: { type: 'value', ...historyAxis, scale: temp || !!historyView, splitNumber: 4, minInterval: 1,
+        splitLine: { lineStyle: { type: 'dashed', color: historyView && dark ? '#475569' : theme.axis, opacity: .65 } },
+        axisLabel: { color: axisText, fontFamily: historyView ? "Inter, system-ui" : undefined, fontSize: 12, formatter: '{value}' + (temp ? '°' : '″') } },
       series: [...available.map((s, i) => {
         const value = pair[s][index];
         const color = colors[s];
@@ -81,27 +94,27 @@ export default function ComparisonYears({ rare, metric, pair, years, data, histo
             ] as [{ xAxis: number; itemStyle: { color: string } }, { xAxis: number }]),
           },
           markLine: i === 0 ? { silent: true, symbol: 'none', label: { show: false },
-            lineStyle: { type: 'solid' as const, color: theme.text, width: 1, opacity: .8 },
+            lineStyle: { type: 'solid' as const, color: historyView && dark ? "#f1f5f9" : theme.text, width: 1, opacity: .8 },
             data: [{ xAxis: index }] } : undefined,
-          markPoint: { silent: true, symbol: 'circle', symbolSize: 11,
-            itemStyle: { color, borderColor: theme.panel, borderWidth: 2 }, label: { show: false },
+          markPoint: { silent: true, symbol: 'circle', symbolSize: historyView ? 14 : 11,
+            itemStyle: { color: historyView && dark ? '#fff' : color, borderColor: theme.panel, borderWidth: 2 }, label: { show: false },
             data: value == null ? isolated : [...isolated, { name: names[s], coord: [index, value] }] },
         };
       }), ...(historyView?.periods ?? []).map(p => ({
         type: 'line' as const, silent: true, showSymbol: false,
         data: years.map((_, i) => i >= p.start && i <= p.end ? p.value : null),
-        lineStyle: { width: 3, color: p.color },
+        lineStyle: { width: 4, color: p.color },
       })), ...(historyView?.trend.length ? [{
         type: 'line' as const, silent: true, showSymbol: false, data: historyView.trend,
-        lineStyle: { type: 'dashed' as const, width: 1.6, color: theme.text },
+        lineStyle: { type: 'dashed' as const, width: 1.5, color: dark ? '#fff' : theme.text },
       }] : [])],
       animationDuration: chartDuration.temperature,
     }} />;
   return <>
     <div className="cc-detail-head">
-      <div><h2>{historyView?.title ?? scoreTitle(metric, pair, names)}</h2><small>{captions[metric]}</small></div>
+      <div><h2>{historyView?.title ?? scoreTitle(metric, pair, names)}</h2><small>{caption}</small></div>
       {historyView?.toggle}
-      {available.length > 0 && last > 0 && <button aria-label={playing ? 'Pause years' : 'Play years'} onClick={() => {
+      {!historyView && available.length > 0 && last > 0 && <button aria-label={playing ? 'Pause years' : 'Play years'} onClick={() => {
         if (index === last) setIndex(0);
         setPlaying(!playing);
       }}>{playing ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}</button>}
@@ -113,7 +126,7 @@ export default function ComparisonYears({ rare, metric, pair, years, data, histo
       <div className="cc-year"><b>{yearLabel(year, metric)}</b>
         {(historyView ? available : sides).map(s => {
           const v = pair[s][index];
-          return <span key={s} style={{ color: colors[s] }}>{names[s]} {v == null ? (metric === 'snow' && rare[s] ? snowMessage : 'Not enough data') : climateText(metric, v)}</span>;
+          return <span key={s} style={{ color: colors[s] }}>{names[s]} {v == null ? (metric === 'snow' && rare[s] ? snowMessage : 'Not enough data') : historyView ? amount(metric, v) : climateText(metric, v)}</span>;
         })}
       </div>
     </> : sides.map(s => <p key={s}>{names[s]} · {metric === 'snow' && rare[s] ? snowMessage : 'Not enough data'}</p>)}

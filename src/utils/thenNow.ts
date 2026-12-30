@@ -1,14 +1,17 @@
 import type { Season } from './cityYears';
 
 type Note = { kind: string; text: string };
-type Period = { value: number | null; status: string; reason?: string; note?: string };
-type Trend = { first_year: number; last_year: number; start_value: number; end_value: number };
+type Period = { years?: string | null; used_years?: number[]; years_used: number; value: number | null; status: string; reason?: string; note?: string };
+type Trend = { per_decade: number; first_year: number; last_year: number; start_value: number; end_value: number };
 export type Values = {
   then: Period; now: Period; change: number | null; sentence: string | null;
   yearly: { year: number; value: number | null }[];
+  trend_since_1900?: Trend | null;
   trend?: Trend | null;
 };
 export type Measure = Values & {
+  direction: 'warmer' | 'colder' | 'more' | 'less' | 'same' | null;
+  then_off_trend_f?: number; now_off_trend_f?: number;
   element: Season; label: string; notes: Note[]; original?: Values;
   basis: 'own' | 'no_claim' | 'noaa_corrected';
 };
@@ -33,8 +36,8 @@ export function timeline(v: Values, full: boolean) {
   const start = full || last < 1900 ? first : 1900;
   const years = Array.from({ length: last - start + 1 }, (_, i) => start + i);
   const values = years.map(y => numbers.get(y) ?? null);
-  // Clip the API's fit to the viewport without fitting a new trend to partial data.
-  const fit = v.trend;
+  // Use the API fit for the selected window, leaving years outside its bounds empty.
+  const fit = full ? v.trend : v.trend_since_1900;
   const trend = fit && fit.last_year > fit.first_year ? years.map(y =>
     y < fit.first_year || y > fit.last_year ? null :
       fit.start_value + (fit.end_value - fit.start_value) * (y - fit.first_year) / (fit.last_year - fit.first_year)
@@ -49,4 +52,81 @@ export function thenLink(place: string, measure?: string, full = false, original
   if (full) url.searchParams.set('full', '1');
   if (original) url.searchParams.set('original', '1');
   return url.href;
+}
+
+export const measureNames = { winter: 'Winter', summer: 'Summer', rain: 'Rain and melted snow', snow: 'Snowfall' };
+
+export function periodLabel(p: Period, fallback: string) {
+  return (p.years || fallback).replace(/(\d)-(\d)/, '$1–$2');
+}
+
+export function amount(metric: Season, n: number, compact = false) {
+  return n.toFixed(1) + (metric === 'snow' || metric === 'rain' ? '″' : compact ? '°' : '°F');
+}
+
+function context(m: Measure, then: string, now: string, a: string, b: string) {
+  const metric = m.element;
+  const temp = metric === 'winter' || metric === 'summer';
+  const noun = temp ? metric + 's' : metric === 'snow' ? 'seasons' : 'years';
+  if (m.direction === 'same') {
+    const [start, end = start] = b.split('–').map(Number);
+    const recent = m.yearly.filter(p => p.year >= start && p.year <= end && p.value != null
+      && (!m.now.used_years || m.now.used_years.includes(p.year))).map(p => p.value!);
+    if (recent.length < 2) return '';
+    const subject = recent.length === 10 ? 'The last ten ' + noun : 'The ' + recent.length + ' reported ' + noun;
+    const range = amount(metric, Math.min(...recent)) + ' to ' + amount(metric, Math.max(...recent));
+    return (metric === 'snow' && m.notes.some(n => n.kind === 'small_change') && Math.min(...recent) !== Math.max(...recent) ? 'Snow swings a lot from year to year. ' : '')
+      + subject + ' ranged from ' + range + '.';
+  }
+  const clauses: string[] = [];
+  let effect = 0;
+  for (const [i, period] of [then, now].entries()) {
+    const delta = i ? m.now_off_trend_f : m.then_off_trend_f;
+    const span = i ? b : a;
+    if (!temp || !delta || !m.notes.some(n => n.kind === 'off_trend' &&
+        [period, span].some(label => n.text.replaceAll('-', '–').includes(label.replaceAll('-', '–'))))) continue;
+    const subject = i && m.now.years_used === 10 ? 'the last ten ' + noun + ' were' : span + ' was';
+    clauses.push(subject + ' unusually ' + (delta < 0 ? 'cold' : 'warm'));
+    effect += i ? delta : -delta;
+  }
+  const details = [];
+  if (clauses.length) {
+    const timing = effect * m.change! > 0 ? 'Part of that is timing: ' : '';
+    const sentence = timing + clauses.join(', and ');
+    details.push(sentence[0].toUpperCase() + sentence.slice(1) + '.');
+  }
+  const fit = m.trend_since_1900;
+  if (fit) {
+    const rate = fit.per_decade;
+    const direction = temp ? (rate > 0 ? 'warmer' : 'colder') : (rate > 0 ? 'more' : 'less');
+    const since = temp ? '' : ' since ' + fit.first_year;
+    const size = Math.abs(rate) < 0.05 ? 'less than ' + amount(metric, 0.1) : 'about ' + amount(metric, Math.abs(rate));
+    details.push('The long-term trend is ' + (rate ? size + ' ' + direction + ' each decade' : 'flat') + since + '.');
+  }
+  return details.join(' ');
+}
+
+export function summary(m: Measure, data: Report) {
+  const metric = m.element;
+  const temp = metric === 'winter' || metric === 'summer';
+  const name = measureNames[metric];
+  const city = data.place.label.split(',')[0];
+  const then = periodLabel(m.then, data.then);
+  const now = periodLabel(m.now, data.now);
+  if (!comparable(m) || m.basis === 'no_claim') {
+    return { headline: m.label + ' in ' + city, explanation: m.notes.find(n => n.kind === 'station_moved')?.text
+      || m.then.reason || m.now.reason || 'Not enough data to compare these periods.', context: '' };
+  }
+  const direction = m.direction;
+  const change = Math.abs(m.change!);
+  const subject = temp ? name + 's are' : name + (metric === 'snow' ? ' is' : ' are');
+  const interval = metric === 'snow' ? ' a season' : ' a year';
+  const headline = direction === 'same' ? subject + ' about the same'
+    : !direction ? name + ' in ' + city
+    : temp ? subject + ' about ' + amount(metric, change) + ' ' + direction
+    : 'About ' + change.toFixed(1) + ' ' + (direction === 'less' ? 'fewer' : direction) + ' inches of ' + name.toLowerCase() + interval;
+  const explanation = city + (temp ? '’s ' + metric + 's' : '') + ' averaged ' +
+    amount(metric, m.then.value!) + (temp ? '' : interval) + ' in ' + then + ' and ' +
+    amount(metric, m.now.value!) + ' in ' + now + '.';
+  return { headline, explanation, context: context(m, data.then, data.now, then, now) };
 }
