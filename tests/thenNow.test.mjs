@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { amount, publicNote, stationLine, available, comparable, periodLabel, summary, timeline } from '../src/utils/thenNow.ts';
+import { amount, matchingOriginal, estimatedYears, contextLines, publicNote, stationLine, available, comparable, periodLabel, summary, timeline } from '../src/utils/thenNow.ts';
 
 const record = {
   yearly: [{ year: 1898, value: 1 }, { year: 1901, value: 0 }, { year: 1903, value: 4 }],
@@ -67,9 +67,9 @@ test('same seasons use the reported range without counting gaps or earlier years
 
 test('best available estimates explain nearby differences, replacement station and coverage', () => {
   const sample = {
-    ...winter, basis: 'best_available',
-    notes: [{ kind: 'nearby_disagree', text: 'Nearby stations warmed less.' }],
-    source_station: { name: 'North Field', station_id: 'TEST', distance_mi: 4.5 },
+    ...winter, basis: 'own',
+    notes: [{ kind: 'nearby', text: 'Nearby stations warmed less.' }],
+    station: { role: 'nearby', name: 'North Field', station_id: 'TEST', distance_mi: 4.5 },
     now: { ...winter.now, years: '2018–2026', years_used: 7, years_expected: 10 },
   };
   const result = summary(sample, data);
@@ -88,4 +88,23 @@ test('empty measures hide diagnostics and retain real zero readings and usable a
   assert.doesNotMatch(summary(empty, data).explanation, /needed|too few/);
   assert.deepEqual(available([empty, zero, averages]), [zero, averages]);
   assert.deepEqual(available([empty]), []);
+});
+
+test('NOAA originals must use the same station and exact years, including interior gaps', () => {
+  const then = { ...winter.then, used_years: [1977, 1979, 1986] };
+  const now = { ...winter.now, used_years: [2017, 2025] };
+  const original = { then, now, change: 3, station_id: 'A' };
+  const m = { ...winter, then, now, original, station: { station_id: 'A' }, basis: 'noaa_corrected' };
+  assert.equal(matchingOriginal(m), original);
+  assert.equal(matchingOriginal({ ...m, station: { station_id: 'B' } }), undefined);
+  assert.equal(matchingOriginal({ ...m, then: { ...then, used_years: [1977, 1980, 1986] } }), undefined);
+});
+
+test('joined station distances, low coverage and estimated year flags remain distinct', () => {
+  const station = { name: 'East', station_id: 'E', distance_mi: 0,
+    then_station: { name: 'North', station_id: 'N', distance_mi: 5.4 } };
+  assert.equal(stationLine({ station }, data.place), 'Then: North (N), 5.4 mi away. Now: East (E), 0 mi away.');
+  assert.deepEqual([...estimatedYears({ yearly: [{year: 1980, estimated: true}], then: {}, now: {estimated_years: [2026]} })], [1980, 2026]);
+  assert.equal(available([{ basis: 'no_data', yearly: record.yearly, change: null }]).length, 0);
+  assert.deepEqual(contextLines('One. Two. About 1.5 degrees. Four.'), {lead:'One. Two. About 1.5 degrees.',extra:'Four.'});
 });

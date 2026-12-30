@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { API_URL } from '../config';
 import { placeFor, type Place } from '../utils/cityComparison';
 import { yearsIn } from '../utils/cityYears';
-import { amount, available, publicNote, stationLine, comparable, measureNames, periodLabel, summary, thenLink, timeline, type Report } from '../utils/thenNow';
+import { amount, estimatedYears, contextLines, matchingOriginal, usedYears, available, publicNote, stationLine, comparable, measureNames, periodLabel, summary, thenLink, timeline, type Report } from '../utils/thenNow';
 import ComparisonHeader from './ComparisonHeader';
 import ComparisonYears from './ComparisonYears';
 import StationSearch from './StationSearch';
@@ -20,7 +20,8 @@ function History({ data, dark, params, change }: {
   const place = params.get('then-now')!;
   const metric = item.element;
   const full = params.has('full');
-  const original = params.has('original') && !!item.original;
+  const raw = matchingOriginal(item);
+  const original = params.has('original') && !!raw;
   const copy = summary(item, data);
   const spans = [periodLabel(item.then, data.then), periodLabel(item.now, data.now)];
   const show = comparable(item);
@@ -35,8 +36,12 @@ function History({ data, dark, params, change }: {
   });
   const notes = [...item.notes, ...data.notes];
   const noaa = notes.find(n => n.kind === 'noaa_corrected');
-  const otherNotes = notes.filter(n => publicNote(n.text) && !['nearby_disagree', 'noaa_corrected', 'off_trend', 'small_change', 'station_moved'].includes(n.kind));
-  const raw = item.original;
+  const otherNotes = notes.filter(n => publicNote(n.text) && !['nearby', 'low_confidence', 'few_years', 'nearby_disagree', 'noaa_corrected', 'off_trend', 'small_change', 'station_moved'].includes(n.kind));
+  const { lead, extra } = contextLines(copy.context);
+  const confidence = publicNote(notes.find(n => n.kind === 'low_confidence')?.text)
+    || (item.confidence?.level === 'low' && publicNote(item.confidence.text));
+  const estimated = estimatedYears(item);
+  const reason = publicNote(item.station?.reason);
   const card = 'snowfall-chart-card cc-card' + (dark ? ' dark' : '');
   const unit = metric === 'snow' ? 'snow season' : metric === 'rain' ? 'year' : metric;
   const start = years[0];
@@ -45,7 +50,7 @@ function History({ data, dark, params, change }: {
     <section className="cc-summary" aria-live="polite">
       <h2>{copy.headline}</h2>
       <p>{copy.explanation}</p>
-      {copy.context && <p className="tn-context">{copy.context}</p>}
+      {lead && <p className="tn-context">{lead}</p>}
     </section>
     <div className="cc-layout">
       <section className={card + ' cc-score tn-measures'} aria-label="Measures">
@@ -68,7 +73,7 @@ function History({ data, dark, params, change }: {
         {hasHistory ? <ComparisonYears key={[metric, start].join('-')} metric={metric} dark={dark}
           years={years} pair={{ a: values, b: [] }} rare={{}} names={{ a: '', b: '' }}
           colors={{ a: dark ? '#cbd5e1' : '#214c70', b: '' }}
-          historyView={{ title: 'Every ' + unit + ' since ' + start, periods, trend,
+          historyView={{ title: 'Every ' + unit + ' since ' + start, periods, trend, estimated,
             toggle: earlier && <button className="tn-range" onClick={() => change(thenLink(place, metric, !full, original))}>
               {full ? 'Start at 1900' : 'Show full history'}</button> }} /> : <p>Yearly readings aren’t available for this measure.</p>}
         {(periods.length > 0 || trend.length > 0) && <div className="tn-key">
@@ -88,6 +93,13 @@ function History({ data, dark, params, change }: {
       </p>}
       {hasHistory && <p>Gaps in the line are years without enough data.</p>}
       <p>{stationLine(item, data.place)}</p>
+      {estimated.size > 0 && !notes.some(n => ['carried', 'filled'].includes(n.kind)) &&
+        <p>Estimated years: {Array.from(estimated).sort().join(', ')}.</p>}
+      {confidence && <p>{confidence}</p>}
+      {extra && <p>{extra}</p>}
+      {reason && !otherNotes.some(n => n.text === reason) && <p>{reason}</p>}
+      {[item.then, item.now].map((p,i) => usedYears(p) &&
+        <p key={i}>Years used for {spans[i]}: {usedYears(p)}.</p>)}
       {otherNotes.map((n,i) => <p key={i}>{publicNote(n.text)}</p>)}
       {[item.then, item.now].map((p,i) => publicNote(p.note) && <p key={i}>{publicNote(p.note)}</p>)}
     </footer>

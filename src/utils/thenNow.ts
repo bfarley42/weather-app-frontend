@@ -1,20 +1,25 @@
 import type { Season } from './cityYears';
 
 type Note = { kind: string; text: string };
-type Period = { years?: string | null; used_years?: number[]; years_used: number; years_expected?: number; value: number | null; status: string; reason?: string; note?: string };
+type Period = { years?: string | null; used_years?: number[]; estimated_years?: number[]; years_used: number; years_expected?: number; value: number | null; status: string; reason?: string; note?: string };
 type Trend = { per_decade: number; first_year: number; last_year: number; start_value: number; end_value: number };
 export type Values = {
   then: Period; now: Period; change: number | null; sentence: string | null;
-  yearly: { year: number; value: number | null }[];
+  yearly: { year: number; estimated?: boolean; value: number | null }[];
   trend_since_1900?: Trend | null;
   trend?: Trend | null;
 };
+type Station = { name: string; station_id: string; distance_mi: number };
 export type Measure = Values & {
   direction: 'warmer' | 'colder' | 'more' | 'less' | 'same' | null;
   then_off_trend_f?: number; now_off_trend_f?: number;
-  element: Season; label: string; notes: Note[]; original?: Values;
-  source_station?: { name: string; station_id?: string; distance_mi: number } | null;
-  basis: 'best_available' | 'own' | 'no_claim' | 'noaa_corrected';
+  element: Season; label: string; notes: Note[]; original?: (Values & { station?: Station; station_id?: string }) | null;
+  station?: (Station & {
+    role: 'history' | 'nearby' | 'joined'; reason?: string | null;
+    then_station?: Station & { shared_years: number } | null;
+  }) | null;
+  confidence?: { level: 'high' | 'medium' | 'low'; text: string } | null;
+  basis: 'joined' | 'own' | 'no_claim' | 'noaa_corrected' | 'no_data';
 };
 export type Report = {
   then: string; now: string; elements: Measure[]; notes: Note[];
@@ -27,10 +32,42 @@ export function publicNote(text?: string | null) {
 }
 
 export function stationLine(item: Measure, place: Report['place']) {
-  const source = item.source_station;
+  const source = item.station;
   if (!source) return 'Measured at ' + place.station_name + ' (' + place.history_station + ').';
-  const code = source.station_id ? ' (' + source.station_id + ')' : '';
-  return 'Measured at ' + source.name + code + ', ' + source.distance_mi + ' mi away.';
+  const describe = (s: Station) => s.name + ' (' + s.station_id + '), ' + s.distance_mi + ' mi away';
+  if (source.then_station) return 'Then: ' + describe(source.then_station) + '. Now: ' + describe(source) + '.';
+  return 'Measured at ' + describe(source) + '.';
+}
+
+export function matchingOriginal(item: Measure) {
+  const raw = item.original;
+  if (!raw || item.basis !== 'noaa_corrected' || !comparable(raw)) return;
+  // #93 nests the original under its own measure. Never compare a different year set.
+  const id = raw.station?.station_id ?? raw.station_id;
+  if (id && id !== item.station?.station_id) return;
+  for (const key of ['then', 'now'] as const) {
+    const a = item[key].used_years, b = raw[key].used_years;
+    if (!a?.length || !b || a.length !== b.length || !a.every(y => b.includes(y))) return;
+  }
+  return raw;
+}
+
+export function usedYears(p: Period) {
+  const years = p.used_years;
+  if (!years?.length || years.length === years[years.length - 1] - years[0] + 1) return '';
+  return years.join(', ');
+}
+
+export function estimatedYears(item: Measure) {
+  return new Set([
+    ...item.yearly.filter(p => p.estimated).map(p => p.year),
+    ...item.then.estimated_years ?? [], ...item.now.estimated_years ?? [],
+  ]);
+}
+
+export function contextLines(text: string) {
+  const sentences = text.split(/(?<=[.!?])\s+/);
+  return { lead: sentences.slice(0, 3).join(' '), extra: sentences.slice(3).join(' ') };
 }
 
 function coverage(p: Period) {
@@ -39,7 +76,7 @@ function coverage(p: Period) {
 }
 
 export function available(items: Measure[]) {
-  return items.filter(m => m.yearly.some(p => p.value != null) || comparable(m));
+  return items.filter(m => comparable(m) || (m.basis !== 'no_data' && m.yearly.some(p => p.value != null)));
 }
 
 export function comparable(v: Values) {
@@ -132,7 +169,7 @@ export function summary(m: Measure, data: Report) {
   const city = data.place.label.split(',')[0];
   const then = periodLabel(m.then, data.then);
   const now = periodLabel(m.now, data.now);
-  const nearby = publicNote(m.notes.find(n => n.kind === 'nearby_disagree')?.text);
+  const nearby = publicNote(m.notes.find(n => n.kind === 'nearby' || n.kind === 'nearby_disagree')?.text);
   if (!comparable(m) || m.basis === 'no_claim') {
     return { headline: m.label + ' in ' + city, explanation: publicNote(m.notes.find(n => n.kind === 'station_moved')?.text)
       || 'There aren’t enough readings to compare these periods.', context: nearby };

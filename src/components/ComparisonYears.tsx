@@ -18,7 +18,7 @@ type Props = {
   rare: Partial<Record<Side,boolean>>;
   metric: Season; pair: Pair; years: number[]; data?: Comparison;
   historyView?: {
-    title: string; trend: (number | null)[];
+    title: string; estimated: Set<number>; trend: (number | null)[];
     periods: { start: number; end: number; value: number; color: string }[];
     toggle: React.ReactNode;
   };
@@ -126,7 +126,8 @@ export default function ComparisonYears({ rare, metric, pair, years, data, histo
       <div className="cc-year"><b>{yearLabel(year, metric)}</b>
         {(historyView ? available : sides).map(s => {
           const v = pair[s][index];
-          return <span key={s} style={{ color: colors[s] }}>{names[s]} {v == null ? (metric === 'snow' && rare[s] ? snowMessage : 'Not enough data') : historyView ? amount(metric, v) : climateText(metric, v)}</span>;
+          return <span key={s} style={{ color: colors[s] }}>{names[s]} {v == null ? (metric === 'snow' && rare[s] ? snowMessage : 'Not enough data') : historyView ? amount(metric, v) : climateText(metric, v)}
+            {v != null && historyView?.estimated.has(year) && ' (estimated)'}</span>;
         })}
       </div>
     </> : sides.map(s => <p key={s}>{names[s]} · {metric === 'snow' && rare[s] ? snowMessage : 'Not enough data'}</p>)}
