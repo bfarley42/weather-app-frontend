@@ -1,3 +1,4 @@
+import ReportDisclaimer from './ReportDisclaimer';
 // src/components/HumidityModal.tsx
 /**
  * Modal for displaying hourly humidity breakdown
@@ -306,6 +307,7 @@ export default function HumidityModal({
               </div>
             </>
           )}
+          <ReportDisclaimer />
         </div>
       </div>
     </div>

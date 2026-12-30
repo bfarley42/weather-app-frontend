@@ -1,3 +1,4 @@
+import ReportDisclaimer from './ReportDisclaimer';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { fetchForecast } from '../api/forecast';
@@ -67,6 +68,7 @@ export default function ForecastHourlyModal({ stationId, darkMode = false, date,
                 </div>
               );
             })}
+            <ReportDisclaimer />
           </div>
         )}
         <div className="forecast-footnote">National Weather Service hourly forecast{current?.forecast?.stale ? ' · showing last available forecast' : ''}</div>

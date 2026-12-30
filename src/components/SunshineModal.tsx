@@ -1,3 +1,4 @@
+import ReportDisclaimer from './ReportDisclaimer';
 // src/components/SunshineModal.tsx
 /**
  * Modal for displaying hourly sunshine breakdown
@@ -284,6 +285,7 @@ export default function SunshineModal({
               </div>
             </>
           )}
+          <ReportDisclaimer />
         </div>
       </div>
     </div>

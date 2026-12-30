@@ -1,3 +1,4 @@
+import ReportDisclaimer from './ReportDisclaimer';
 // src/components/CloudCoverModal.tsx
 /**
  * Modal for displaying hourly cloud cover breakdown
@@ -280,6 +281,7 @@ export default function CloudCoverModal({
               </div>
             </>
           )}
+          <ReportDisclaimer />
         </div>
       </div>
     </div>

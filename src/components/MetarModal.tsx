@@ -1,3 +1,4 @@
+import ReportDisclaimer from './ReportDisclaimer';
 // src/components/MetarModal.tsx
 /**
  * Modal wrapper for displaying METAR observation details
@@ -158,6 +159,7 @@ export default function MetarModal({
           )}
           {skyNote && <p className="metar-radar-note">{skyNote}</p>}
           {radarNote && <p className="metar-radar-note">{radarNote}</p>}
+          <ReportDisclaimer />
         </div>
       </div>
     </div>

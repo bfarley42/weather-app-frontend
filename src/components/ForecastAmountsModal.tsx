@@ -1,3 +1,4 @@
+import ReportDisclaimer from './ReportDisclaimer';
 import { amountReadouts } from '../utils/amountReadout';
 import AmountChart from './AmountChart';
 import { chartDesign, chartDuration, cumulativeStyle, lineArea, nowRule, totalBadge, traceBars } from '../utils/chartDesign';
@@ -45,6 +46,7 @@ export default function ForecastAmountsModal({ kind, detail, stationName, source
         <div className="precip-modal-content">
           <AmountsChart detail={detail} date={detail.date} timezone={detail.timezone} snow={kind === 'snow'}
             stationName={stationName} source={source} darkMode={darkMode} />
+          <ReportDisclaimer />
         </div>
       </div>
     </div>, document.body,

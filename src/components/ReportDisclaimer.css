@@ -1,0 +1,25 @@
+.weather-report-end {
+  max-width: 760px;
+  margin: 14px auto;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: rgba(255,255,255,.92);
+  color: #46546a;
+}
+.weather-report-end.dark {
+  background: rgba(15,23,42,.88);
+  color: #bfccdf;
+}
+.weather-report-end .cc-disclaimer, [class*="-modal-overlay"] .cc-disclaimer {
+  flex: none;
+  margin: 16px 0 0;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.55;
+  color: #50627a;
+  white-space: normal;
+}
+.weather-report-end .cc-disclaimer { margin: 0; color: inherit; }
+[class*="-modal-overlay"].dark .cc-disclaimer { color: #bfccdf; }
+.forecast-hourly-list .cc-disclaimer { padding: 0 16px 16px; }

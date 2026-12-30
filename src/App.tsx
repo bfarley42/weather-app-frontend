@@ -6,6 +6,8 @@ import type { SelectedStation as Station } from './utils/locationSelection';
 import WeatherSources from './components/WeatherSources';
 import StationSearch from './components/StationSearch';
 import { API_URL } from './config';
+import ReportDisclaimer from './components/ReportDisclaimer';
+import './components/ReportDisclaimer.css';
 import './App.css';
 import { skyFlag } from './sky/flag';
 // Views load on demand: the landing page needs none of them, and the charts and map
@@ -420,6 +422,7 @@ const handleDateRangeChange = (range: string) => {
                 <span>{darkMode ? 'Light Mode' : 'Dark Mode'}</span>
               </button>
             </div>
+            <div className={'weather-report-end' + (darkMode || sky ? ' dark' : '')}><ReportDisclaimer /></div>
           </>
         ) : currentView === 'search' ? (
           // SEARCH VIEW
