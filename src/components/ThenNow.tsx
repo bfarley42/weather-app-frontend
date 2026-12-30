@@ -1,8 +1,9 @@
+import ReportDisclaimer from './ReportDisclaimer';
 import { useEffect, useState } from 'react';
 import { API_URL } from '../config';
 import { placeFor, type Place } from '../utils/cityComparison';
 import { yearsIn } from '../utils/cityYears';
-import { amount, available, comparable, measureNames, periodLabel, summary, thenLink, timeline, type Report } from '../utils/thenNow';
+import { amount, available, publicNote, stationLine, comparable, measureNames, periodLabel, summary, thenLink, timeline, type Report } from '../utils/thenNow';
 import ComparisonHeader from './ComparisonHeader';
 import ComparisonYears from './ComparisonYears';
 import StationSearch from './StationSearch';
@@ -15,7 +16,7 @@ function History({ data, dark, params, change }: {
 }) {
   const items = available(data.elements);
   const item = items.find(row => row.element === params.get('measure')) ?? items[0];
-  if (!item) return <p role="status">{data.notes[0]?.text ?? data.elements[0]?.notes[0]?.text ?? 'No yearly readings available.'}</p>;
+  if (!item) return <p role="status">We don’t have enough weather history for {data.place.label} yet.</p>;
   const place = params.get('then-now')!;
   const metric = item.element;
   const full = params.has('full');
@@ -34,11 +35,12 @@ function History({ data, dark, params, change }: {
   });
   const notes = [...item.notes, ...data.notes];
   const noaa = notes.find(n => n.kind === 'noaa_corrected');
-  const otherNotes = notes.filter(n => !['noaa_corrected', 'off_trend', 'small_change', 'station_moved'].includes(n.kind));
+  const otherNotes = notes.filter(n => publicNote(n.text) && !['nearby_disagree', 'noaa_corrected', 'off_trend', 'small_change', 'station_moved'].includes(n.kind));
   const raw = item.original;
   const card = 'snowfall-chart-card cc-card' + (dark ? ' dark' : '');
   const unit = metric === 'snow' ? 'snow season' : metric === 'rain' ? 'year' : metric;
   const start = years[0];
+  const hasHistory = values.some(value => value != null);
   return <>
     <section className="cc-summary" aria-live="polite">
       <h2>{copy.headline}</h2>
@@ -50,7 +52,6 @@ function History({ data, dark, params, change }: {
         {items.some(comparable) && <small>{spans.map((span,i) =>
           <span key={span}><i style={{ background: colors[i] }} />{span}</span>)}</small>}
         {items.map(row => {
-          const dates = [periodLabel(row.then, data.then), periodLabel(row.now, data.now)];
           const compare = comparable(row);
           return <button key={row.element} aria-pressed={row === item} onClick={() => {
             if (row !== item) change(thenLink(place, row.element, full));
@@ -58,19 +59,18 @@ function History({ data, dark, params, change }: {
             <span>{measureNames[row.element]}{compare && <small>
               <span style={{ color: colors[0] }}>{amount(row.element, row.then.value!, true)}</span> to{' '}
               <span style={{ color: colors[1] }}>{amount(row.element, row.now.value!, true)}</span>
-              {dates.some((d,i) => d !== spans[i]) && <span className="tn-dates">{dates.join(' / ')}</span>}
             </small>}</span>
             {compare && <strong>{row.change! > 0 ? '+' : ''}{amount(row.element, row.change!, true)}</strong>}
           </button>;
         })}
       </section>
       <section className={card + ' cc-detail'}>
-        <ComparisonYears key={[metric, start].join('-')} metric={metric} dark={dark}
+        {hasHistory ? <ComparisonYears key={[metric, start].join('-')} metric={metric} dark={dark}
           years={years} pair={{ a: values, b: [] }} rare={{}} names={{ a: '', b: '' }}
           colors={{ a: dark ? '#cbd5e1' : '#214c70', b: '' }}
           historyView={{ title: 'Every ' + unit + ' since ' + start, periods, trend,
             toggle: earlier && <button className="tn-range" onClick={() => change(thenLink(place, metric, !full, original))}>
-              {full ? 'Start at 1900' : 'Show full history'}</button> }} />
+              {full ? 'Start at 1900' : 'Show full history'}</button> }} /> : <p>Yearly readings aren’t available for this measure.</p>}
         {(periods.length > 0 || trend.length > 0) && <div className="tn-key">
           {periods.map(p => <span key={p.span}><i style={{ background: p.color }} />{p.span} average</span>)}
           {!!trend.length && <span><i />Long-term trend</span>}
@@ -86,10 +86,10 @@ function History({ data, dark, params, change }: {
         Before the correction: {amount(metric, raw.then.value!)} then, {amount(metric, raw.now.value!)} now,
         a change of {raw.change! > 0 ? '+' : ''}{amount(metric, raw.change!)}.
       </p>}
-      <p>Gaps in the line are years without enough data.</p>
-      <p>Measured at {data.place.station_name} ({data.place.history_station}).</p>
-      {otherNotes.map((n,i) => <p key={i}>{n.text}</p>)}
-      {[item.then, item.now].map((p,i) => p.note && <p key={i}>{p.note}</p>)}
+      {hasHistory && <p>Gaps in the line are years without enough data.</p>}
+      <p>{stationLine(item, data.place)}</p>
+      {otherNotes.map((n,i) => <p key={i}>{publicNote(n.text)}</p>)}
+      {[item.then, item.now].map((p,i) => publicNote(p.note) && <p key={i}>{publicNote(p.note)}</p>)}
     </footer>
   </>;
 }
@@ -146,6 +146,7 @@ export default function ThenNow({ current, initialDark, onBack }: {
       {data ? <History data={data} dark={dark} params={params} change={change} /> :
         failed ? <div role="alert">Couldn’t load this history.<button onClick={() => setRetry(n => n+1)}>Try again</button></div> :
         place && <p role="status">Loading history…</p>}
+      <ReportDisclaimer />
     </div>
   </main>;
 }

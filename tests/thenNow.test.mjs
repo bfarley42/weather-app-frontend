@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { amount, available, comparable, periodLabel, summary, timeline } from '../src/utils/thenNow.ts';
+import { amount, publicNote, stationLine, available, comparable, periodLabel, summary, timeline } from '../src/utils/thenNow.ts';
 
 const record = {
   yearly: [{ year: 1898, value: 1 }, { year: 1901, value: 0 }, { year: 1903, value: 4 }],
@@ -63,4 +63,29 @@ test('same seasons use the reported range without counting gaps or earlier years
   const result = summary({ ...winter, element: 'snow', direction: 'same', yearly }, data);
   assert.equal(result.headline, 'Snowfall is about the same');
   assert.equal(result.context, 'The 2 reported seasons ranged from 0.0″ to 55.0″.');
+});
+
+test('best available estimates explain nearby differences, replacement station and coverage', () => {
+  const sample = {
+    ...winter, basis: 'best_available',
+    notes: [{ kind: 'nearby_disagree', text: 'Nearby stations warmed less.' }],
+    source_station: { name: 'North Field', station_id: 'TEST', distance_mi: 4.5 },
+    now: { ...winter.now, years: '2018–2026', years_used: 7, years_expected: 10 },
+  };
+  const result = summary(sample, data);
+  assert.match(result.context, /^Nearby stations warmed less\./);
+  assert.match(result.explanation, /2018–2026 \(based on 7 of 10 years\)/);
+  assert.equal(stationLine(sample, data.place), 'Measured at North Field (TEST), 4.5 mi away.');
+  assert.doesNotMatch(summary(winter, data).explanation, /based on/);
+});
+
+test('empty measures hide diagnostics and retain real zero readings and usable averages', () => {
+  const diagnostic = 'too few complete years (3 of 10; 8 needed)';
+  const empty = { ...winter, change: null, yearly: [], then: { reason: diagnostic }, now: { reason: diagnostic } };
+  const zero = { ...empty, yearly: [{year: 2020, value: 0}] };
+  const averages = { ...winter, yearly: [] };
+  assert.equal(publicNote(diagnostic), '');
+  assert.doesNotMatch(summary(empty, data).explanation, /needed|too few/);
+  assert.deepEqual(available([empty, zero, averages]), [zero, averages]);
+  assert.deepEqual(available([empty]), []);
 });

@@ -37,7 +37,6 @@
 .tn.dark .tn-measures button[aria-pressed=true] { background:#37475e; }
 .tn .tn-measures strong { flex:none; font-size:24px; font-weight:600; }
 .tn-measures button small { margin-top:4px; font-size:15px; line-height:1.25; font-weight:400; }
-.tn-dates { display:block; font-size:12px; }
 .tn-measures > small,.tn-key,.tn-measures > small span,.tn-key span { display:flex; align-items:center; gap:6px; }
 .tn-measures > small { justify-content:flex-end; gap:16px; padding:10px 14px 6px; font-size:13px; line-height:16px; }
 .tn .cc-shell .cc-detail { flex:1.45 1 460px; padding:20px; gap:16px; }

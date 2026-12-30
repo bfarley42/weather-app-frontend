@@ -1,3 +1,5 @@
+import { publicNote } from '../utils/thenNow';
+import ReportDisclaimer from './ReportDisclaimer';
 import ComparisonHeader from './ComparisonHeader';
 import { useEffect, useState, useMemo, useRef } from 'react';
 import { ArrowLeftRight, Sun } from 'lucide-react';
@@ -63,7 +65,7 @@ function Results({ data, colors, dark }: { data: Comparison; colors: Record<Side
   const names = a === b ? { a: data.a.label, b: data.b.label } : { a, b };
   const { title, sentence } = story(data, names);
   const card = 'snowfall-chart-card cc-card' + (dark ? ' dark' : '');
-  const sources = new Set(sides.flatMap(s => [data.sunshine?.[s]?.source, data.sunshine?.[s]?.note]).filter(Boolean));
+  const sources = new Set(sides.flatMap(s => [data.sunshine?.[s]?.source, publicNote(data.sunshine?.[s]?.note)]).filter(Boolean));
   const active = data.elements.find(item => item.element === metric);
   const rows = [...seasons, 'sun'] as const;
   return <>
@@ -76,7 +78,7 @@ function Results({ data, colors, dark }: { data: Comparison; colors: Record<Side
           const text = (s: Side) => {
             const v = id === 'sun' ? sunshineValue(data.sunshine?.[s]) : climateValue(item?.[s]);
             return <span className={v == null ? 'cc-missing' : 'cc-number'} style={{ color: colors[s] }}
-              title={item?.[s]?.reason || item?.[s]?.note || data[s].label}>
+              title={data[s].label}>
               {v == null ? (id === 'snow' && rare[s] ? snowMessage : 'Not enough data') : id === 'sun' ? v + '%' : climateText(id, v).replace('°F', '°')}</span>;
           };
           return <button key={id} aria-pressed={metric === id} onClick={() => {
@@ -117,8 +119,8 @@ function Results({ data, colors, dark }: { data: Comparison; colors: Record<Side
         </> : history ? <>
           <ComparisonYears rare={rare} key={metric} metric={metric} pair={history.series[metric]} years={years} data={data}
             dark={dark} colors={colors} names={names} />
-          {sides.map(s => active?.[s]?.note && climateValue(active[s]) != null &&
-            <small key={s}>{names[s]} · {active[s].note}</small>)}
+          {sides.map(s => publicNote(active?.[s]?.note) && active && climateValue(active[s]) != null &&
+            <small key={s}>{names[s]} · {publicNote(active[s].note)}</small>)}
         </> : <p role="status">Loading yearly records…</p>}
         {history?.failed && metric !== 'sun' && <div role="alert">Some yearly records couldn’t load.
           <button onClick={() => { setHistory(undefined); setAttempt(attempt + 1); }}>Retry</button></div>}
@@ -213,6 +215,7 @@ export default function CityComparison({ current, initialDark, onBack }: {
         error ? <div role="alert">{error}<button onClick={() => { setError(''); setRetry(retry + 1); }}>Try again</button></div> :
         data && records ? <CityRecords data={data} colors={colors} dark={dark} shared={shared} onShared={next => view(true,next)} /> :
         data ? <Results data={data} colors={colors} dark={dark} /> : <p role="status">Loading comparison…</p>}
+      <ReportDisclaimer />
     </div>
   </main>;
 }

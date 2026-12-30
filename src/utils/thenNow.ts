@@ -1,7 +1,7 @@
 import type { Season } from './cityYears';
 
 type Note = { kind: string; text: string };
-type Period = { years?: string | null; used_years?: number[]; years_used: number; value: number | null; status: string; reason?: string; note?: string };
+type Period = { years?: string | null; used_years?: number[]; years_used: number; years_expected?: number; value: number | null; status: string; reason?: string; note?: string };
 type Trend = { per_decade: number; first_year: number; last_year: number; start_value: number; end_value: number };
 export type Values = {
   then: Period; now: Period; change: number | null; sentence: string | null;
@@ -13,15 +13,33 @@ export type Measure = Values & {
   direction: 'warmer' | 'colder' | 'more' | 'less' | 'same' | null;
   then_off_trend_f?: number; now_off_trend_f?: number;
   element: Season; label: string; notes: Note[]; original?: Values;
-  basis: 'own' | 'no_claim' | 'noaa_corrected';
+  source_station?: { name: string; station_id?: string; distance_mi: number } | null;
+  basis: 'best_available' | 'own' | 'no_claim' | 'noaa_corrected';
 };
 export type Report = {
   then: string; now: string; elements: Measure[]; notes: Note[];
   place: { label: string; history_station: string; station_name: string };
 };
 
+// Raw validation reasons are for API clients, not report copy.
+export function publicNote(text?: string | null) {
+  return text && !/too few|\d+ needed|insufficient (?:data|years)|no_claim/i.test(text) ? text : '';
+}
+
+export function stationLine(item: Measure, place: Report['place']) {
+  const source = item.source_station;
+  if (!source) return 'Measured at ' + place.station_name + ' (' + place.history_station + ').';
+  const code = source.station_id ? ' (' + source.station_id + ')' : '';
+  return 'Measured at ' + source.name + code + ', ' + source.distance_mi + ' mi away.';
+}
+
+function coverage(p: Period) {
+  return p.years_expected && p.years_used > 0 && p.years_used < p.years_expected
+    ? ' (based on ' + p.years_used + ' of ' + p.years_expected + ' years)' : '';
+}
+
 export function available(items: Measure[]) {
-  return items.filter(m => m.yearly.some(p => p.value != null));
+  return items.filter(m => m.yearly.some(p => p.value != null) || comparable(m));
 }
 
 export function comparable(v: Values) {
@@ -31,6 +49,7 @@ export function comparable(v: Values) {
 
 export function timeline(v: Values, full: boolean) {
   const numbers = new Map(v.yearly.map(p => [p.year, p.value]));
+  if (!numbers.size) return { years: [], values: [], trend: [], earlier: false };
   const first = Math.min(...numbers.keys());
   const last = Math.max(...numbers.keys());
   const start = full || last < 1900 ? first : 1900;
@@ -113,9 +132,10 @@ export function summary(m: Measure, data: Report) {
   const city = data.place.label.split(',')[0];
   const then = periodLabel(m.then, data.then);
   const now = periodLabel(m.now, data.now);
+  const nearby = publicNote(m.notes.find(n => n.kind === 'nearby_disagree')?.text);
   if (!comparable(m) || m.basis === 'no_claim') {
-    return { headline: m.label + ' in ' + city, explanation: m.notes.find(n => n.kind === 'station_moved')?.text
-      || m.then.reason || m.now.reason || 'Not enough data to compare these periods.', context: '' };
+    return { headline: m.label + ' in ' + city, explanation: publicNote(m.notes.find(n => n.kind === 'station_moved')?.text)
+      || 'There aren’t enough readings to compare these periods.', context: nearby };
   }
   const direction = m.direction;
   const change = Math.abs(m.change!);
@@ -126,7 +146,7 @@ export function summary(m: Measure, data: Report) {
     : temp ? subject + ' about ' + amount(metric, change) + ' ' + direction
     : 'About ' + change.toFixed(1) + ' ' + (direction === 'less' ? 'fewer' : direction) + ' inches of ' + name.toLowerCase() + interval;
   const explanation = city + (temp ? '’s ' + metric + 's' : '') + ' averaged ' +
-    amount(metric, m.then.value!) + (temp ? '' : interval) + ' in ' + then + ' and ' +
-    amount(metric, m.now.value!) + ' in ' + now + '.';
-  return { headline, explanation, context: context(m, data.then, data.now, then, now) };
+    amount(metric, m.then.value!) + (temp ? '' : interval) + ' in ' + then + coverage(m.then) + ' and ' +
+    amount(metric, m.now.value!) + ' in ' + now + coverage(m.now) + '.';
+  return { headline, explanation, context: [nearby, context(m, data.then, data.now, then, now)].filter(Boolean).join(' ') };
 }
