@@ -1,3 +1,4 @@
+import ReportDisclaimer from './ReportDisclaimer';
 // src/components/DewPointModal.tsx
 /**
  * Modal for displaying hourly dew point breakdown
@@ -306,6 +307,7 @@ export default function DewPointModal({
               </div>
             </>
           )}
+          <ReportDisclaimer />
         </div>
       </div>
     </div>

@@ -1,3 +1,4 @@
+import ReportDisclaimer from './ReportDisclaimer';
 // src/components/ConditionHistoryModal.tsx
 /**
  * Modal showing the "Weather Story of the Day"
@@ -486,6 +487,7 @@ export default function ConditionHistoryModal({
               </div>
             </>
           )}
+          <ReportDisclaimer />
         </div>
       </div>
 

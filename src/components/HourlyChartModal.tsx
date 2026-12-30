@@ -1,3 +1,4 @@
+import ReportDisclaimer from './ReportDisclaimer';
 import type { TodayScope } from '../utils/todayForecast';
 // src/components/HourlyChartModal.tsx
 import { useState, useEffect } from 'react';
@@ -225,6 +226,7 @@ export default function HourlyChartModal({
             />
             </>
           )}
+          <ReportDisclaimer />
         </div>
       </div>
     </div>

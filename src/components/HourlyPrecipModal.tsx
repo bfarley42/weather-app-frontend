@@ -1,3 +1,4 @@
+import ReportDisclaimer from './ReportDisclaimer';
 import type { TodayScope } from '../utils/todayForecast';
 // src/components/HourlyPrecipModal.tsx
 /**
@@ -171,6 +172,7 @@ export default function HourlyPrecipModal({
               historicalDay={historicalDay}
             />
           )}
+          <ReportDisclaimer />
         </div>
       </div>
     </div>

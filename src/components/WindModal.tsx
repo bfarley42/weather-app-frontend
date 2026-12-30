@@ -1,3 +1,4 @@
+import ReportDisclaimer from './ReportDisclaimer';
 import { freshGrid } from '../utils/todayForecast';
 import type { TodayScope } from '../utils/todayForecast';
 // src/components/WindModal.tsx
@@ -310,6 +311,7 @@ export default function WindModal({
               </div>
             </>
           )}
+          <ReportDisclaimer />
         </div>
       </div>
     </div>

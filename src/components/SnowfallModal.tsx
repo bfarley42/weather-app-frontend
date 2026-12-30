@@ -1,3 +1,4 @@
+import ReportDisclaimer from './ReportDisclaimer';
 import AmountChart from './AmountChart';
 import { chartDesign, chartDuration, traceBars } from '../utils/chartDesign';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -245,6 +246,7 @@ export default function SnowfallModal({ source, stationId, day, date, recentDays
               ))}
             </ul>
           </>}
+          <ReportDisclaimer />
         </div>
       </div>
     </div>,
