@@ -1,3 +1,4 @@
+import { thenLink } from './utils/thenNow';
 import { comparisonLink, placeFor } from './utils/cityComparison';
 // src/App.tsx
 import { lazy, Suspense, useEffect, useState } from 'react';
@@ -26,6 +27,7 @@ const WeatherSummary = lazy(() => import('./components/WeatherSummary'));
 const HourlyWeatherChart = lazy(() => import('./components/HourlyWeatherChart'));
 const Top10Chart = lazy(() => import('./components/Top10Chart'));
 const InteractiveStationMap = lazy(() => import('./components/InteractiveStationMap'));
+const ThenNow = lazy(() => import('./components/ThenNow'));
 const CityComparison = lazy(() => import('./components/CityComparison'));
 const StationCompare = lazy(() => import('./components/StationCompare'));
 const StationScatterChart = lazy(() => import('./components/StationScatterChart'));
@@ -319,20 +321,31 @@ const handleDateRangeChange = (range: string) => {
     setCurrentView('landing');
   };
 
+  const [thenNow, setThenNow] = useState(() => new URLSearchParams(location.search).has('then-now'));
   const [compare, setCompare] = useState(() => new URLSearchParams(location.search).has('compare'));
   useEffect(() => {
-    const sync = () => setCompare(new URLSearchParams(location.search).has('compare'));
+    const sync = () => {
+      const params = new URLSearchParams(location.search);
+      setCompare(params.has('compare'));
+      setThenNow(params.has('then-now'));
+    };
     window.addEventListener('popstate', sync);
     return () => window.removeEventListener('popstate', sync);
   }, []);
 
-  if (compare) return <Suspense fallback={cardFallback}>
-    <CityComparison current={selectedStation ? placeFor(selectedStation) : null}
-      initialDark={darkMode || skyFlag().on} onBack={() => {
+  if (compare || thenNow) {
+    const props = {
+      current: selectedStation ? placeFor(selectedStation) : null,
+      initialDark: darkMode || skyFlag().on,
+      onBack: () => {
         if (history.state?.fromWeather) history.back();
-        else { history.replaceState(null, '', location.pathname); setCompare(false); }
-      }} />
-  </Suspense>;
+        else { history.replaceState(null, '', location.pathname); setCompare(false); setThenNow(false); }
+      },
+    };
+    return <Suspense fallback={cardFallback}>
+      {thenNow ? <ThenNow {...props} /> : <CityComparison {...props} />}
+    </Suspense>;
+  }
 
   // Landing page renders full-screen (outside normal app layout)
   if (currentView === 'landing') {
@@ -377,6 +390,11 @@ const handleDateRangeChange = (range: string) => {
                 setCompare(true);
                 window.scrollTo(0, 0);
               }}>City vs. City</button>
+              <button className="back-button" onClick={() => {
+                history.pushState({ fromWeather: true }, '', thenLink(placeFor(selectedStation).key));
+                setThenNow(true);
+                window.scrollTo(0, 0);
+              }}>Then vs. Now</button>
             </div>
             <div className="station-search-box glass-header">
               <label>Change <br/> Location</label>

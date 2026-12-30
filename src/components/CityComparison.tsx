@@ -1,5 +1,8 @@
+import { publicNote } from '../utils/thenNow';
+import ReportDisclaimer from './ReportDisclaimer';
+import ComparisonHeader from './ComparisonHeader';
 import { useEffect, useState, useMemo, useRef } from 'react';
-import { ArrowLeft, ArrowLeftRight, Moon, Share2, Sun } from 'lucide-react';
+import { ArrowLeftRight, Sun } from 'lucide-react';
 import { API_URL } from '../config';
 import { chartDesign, chartDuration, gradient } from '../utils/chartDesign';
 import { climateText, climateValue, comparisonLink, loadComparison, monthRange,
@@ -62,7 +65,7 @@ function Results({ data, colors, dark }: { data: Comparison; colors: Record<Side
   const names = a === b ? { a: data.a.label, b: data.b.label } : { a, b };
   const { title, sentence } = story(data, names);
   const card = 'snowfall-chart-card cc-card' + (dark ? ' dark' : '');
-  const sources = new Set(sides.flatMap(s => [data.sunshine?.[s]?.source, data.sunshine?.[s]?.note]).filter(Boolean));
+  const sources = new Set(sides.flatMap(s => [data.sunshine?.[s]?.source, publicNote(data.sunshine?.[s]?.note)]).filter(Boolean));
   const active = data.elements.find(item => item.element === metric);
   const rows = [...seasons, 'sun'] as const;
   return <>
@@ -75,7 +78,7 @@ function Results({ data, colors, dark }: { data: Comparison; colors: Record<Side
           const text = (s: Side) => {
             const v = id === 'sun' ? sunshineValue(data.sunshine?.[s]) : climateValue(item?.[s]);
             return <span className={v == null ? 'cc-missing' : 'cc-number'} style={{ color: colors[s] }}
-              title={item?.[s]?.reason || item?.[s]?.note || data[s].label}>
+              title={data[s].label}>
               {v == null ? (id === 'snow' && rare[s] ? snowMessage : 'Not enough data') : id === 'sun' ? v + '%' : climateText(id, v).replace('°F', '°')}</span>;
           };
           return <button key={id} aria-pressed={metric === id} onClick={() => {
@@ -116,8 +119,8 @@ function Results({ data, colors, dark }: { data: Comparison; colors: Record<Side
         </> : history ? <>
           <ComparisonYears rare={rare} key={metric} metric={metric} pair={history.series[metric]} years={years} data={data}
             dark={dark} colors={colors} names={names} />
-          {sides.map(s => active?.[s]?.note && climateValue(active[s]) != null &&
-            <small key={s}>{names[s]} · {active[s].note}</small>)}
+          {sides.map(s => publicNote(active?.[s]?.note) && active && climateValue(active[s]) != null &&
+            <small key={s}>{names[s]} · {publicNote(active[s].note)}</small>)}
         </> : <p role="status">Loading yearly records…</p>}
         {history?.failed && metric !== 'sun' && <div role="alert">Some yearly records couldn’t load.
           <button onClick={() => { setHistory(undefined); setAttempt(attempt + 1); }}>Retry</button></div>}
@@ -145,7 +148,6 @@ export default function CityComparison({ current, initialDark, onBack }: {
   function view(showRecords: boolean, common: boolean) {
     setRecords(showRecords);
     setShared(common);
-    setShare('');
     history.replaceState(history.state, '', tabLink(location.href, showRecords, common));
   }
   const [dark, setDark] = useState(initialDark);
@@ -160,7 +162,6 @@ export default function CityComparison({ current, initialDark, onBack }: {
   const [data, setData] = useState<Comparison>();
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
-  const [share, setShare] = useState('');
   const { a: { key: a }, b: { key: b } } = places;
   const ready = Boolean(a && b && a !== b);
   const palette = dark ? ['#ffb84d', '#7cc6f8'] : ['#ad4b09', '#006e9e'];
@@ -184,34 +185,15 @@ export default function CityComparison({ current, initialDark, onBack }: {
   function update(next: typeof places) {
     if (a === next.a.key && b === next.b.key) return;
     setData(undefined);
-    setShare('');
     setError('');
     setPlaces(next);
     history.replaceState(history.state, '', comparisonLink(location.href, next.a.key, next.b.key));
   }
 
-  async function shareLink() {
-    const url = tabLink(comparisonLink(location.origin + location.pathname, a, b), records, shared);
-    try {
-      if (navigator.share) await navigator.share({ title: 'City vs. City', url });
-      else { await navigator.clipboard.writeText(url); setShare('Link copied'); }
-    } catch (e) {
-      if (!(e instanceof DOMException && e.name === 'AbortError')) setShare(url);
-    }
-  }
-
   return <main className={'cc-page' + (dark ? ' dark' : '')}>
     <div className="cc-shell">
-      <header>
-        <button aria-label="Back to weather" onClick={onBack}><ArrowLeft size={19}/></button>
-        <h1>City vs. City</h1>
-        <button aria-label={dark ? 'Light mode' : 'Dark mode'} onClick={() => setDark(!dark)}>
-          {dark ? <Sun size={18}/> : <Moon size={18}/>}
-        </button>
-        <button disabled={!data} onClick={shareLink}><Share2 size={16} />Share</button>
-      </header>
-      {share && <div role="status">{share.startsWith('http') ?
-        <input aria-label="Comparison link" readOnly value={share} onFocus={e => e.target.select()} /> : share}</div>}
+      <ComparisonHeader key={JSON.stringify([a,b,records,shared])} title="City vs. City" dark={dark} setDark={setDark} onBack={onBack}
+        url={data ? tabLink(comparisonLink(location.origin + location.pathname, a, b), records, shared) : ''} />
       <div className="cc-pickers">
         {sides.map(s => <div className="cc-picker" key={s} style={{ color: colors[s] }}>
           <i />
@@ -233,6 +215,7 @@ export default function CityComparison({ current, initialDark, onBack }: {
         error ? <div role="alert">{error}<button onClick={() => { setError(''); setRetry(retry + 1); }}>Try again</button></div> :
         data && records ? <CityRecords data={data} colors={colors} dark={dark} shared={shared} onShared={next => view(true,next)} /> :
         data ? <Results data={data} colors={colors} dark={dark} /> : <p role="status">Loading comparison…</p>}
+      <ReportDisclaimer />
     </div>
   </main>;
 }
