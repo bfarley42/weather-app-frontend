@@ -1,5 +1,6 @@
+import ComparisonHeader from './ComparisonHeader';
 import { useEffect, useState, useMemo, useRef } from 'react';
-import { ArrowLeft, ArrowLeftRight, Moon, Share2, Sun } from 'lucide-react';
+import { ArrowLeftRight, Sun } from 'lucide-react';
 import { API_URL } from '../config';
 import { chartDesign, chartDuration, gradient } from '../utils/chartDesign';
 import { climateText, climateValue, comparisonLink, loadComparison, monthRange,
@@ -145,7 +146,6 @@ export default function CityComparison({ current, initialDark, onBack }: {
   function view(showRecords: boolean, common: boolean) {
     setRecords(showRecords);
     setShared(common);
-    setShare('');
     history.replaceState(history.state, '', tabLink(location.href, showRecords, common));
   }
   const [dark, setDark] = useState(initialDark);
@@ -160,7 +160,6 @@ export default function CityComparison({ current, initialDark, onBack }: {
   const [data, setData] = useState<Comparison>();
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
-  const [share, setShare] = useState('');
   const { a: { key: a }, b: { key: b } } = places;
   const ready = Boolean(a && b && a !== b);
   const palette = dark ? ['#ffb84d', '#7cc6f8'] : ['#ad4b09', '#006e9e'];
@@ -184,34 +183,15 @@ export default function CityComparison({ current, initialDark, onBack }: {
   function update(next: typeof places) {
     if (a === next.a.key && b === next.b.key) return;
     setData(undefined);
-    setShare('');
     setError('');
     setPlaces(next);
     history.replaceState(history.state, '', comparisonLink(location.href, next.a.key, next.b.key));
   }
 
-  async function shareLink() {
-    const url = tabLink(comparisonLink(location.origin + location.pathname, a, b), records, shared);
-    try {
-      if (navigator.share) await navigator.share({ title: 'City vs. City', url });
-      else { await navigator.clipboard.writeText(url); setShare('Link copied'); }
-    } catch (e) {
-      if (!(e instanceof DOMException && e.name === 'AbortError')) setShare(url);
-    }
-  }
-
   return <main className={'cc-page' + (dark ? ' dark' : '')}>
     <div className="cc-shell">
-      <header>
-        <button aria-label="Back to weather" onClick={onBack}><ArrowLeft size={19}/></button>
-        <h1>City vs. City</h1>
-        <button aria-label={dark ? 'Light mode' : 'Dark mode'} onClick={() => setDark(!dark)}>
-          {dark ? <Sun size={18}/> : <Moon size={18}/>}
-        </button>
-        <button disabled={!data} onClick={shareLink}><Share2 size={16} />Share</button>
-      </header>
-      {share && <div role="status">{share.startsWith('http') ?
-        <input aria-label="Comparison link" readOnly value={share} onFocus={e => e.target.select()} /> : share}</div>}
+      <ComparisonHeader key={JSON.stringify([a,b,records,shared])} title="City vs. City" dark={dark} setDark={setDark} onBack={onBack}
+        url={data ? tabLink(comparisonLink(location.origin + location.pathname, a, b), records, shared) : ''} />
       <div className="cc-pickers">
         {sides.map(s => <div className="cc-picker" key={s} style={{ color: colors[s] }}>
           <i />

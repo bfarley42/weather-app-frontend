@@ -15,11 +15,16 @@ const captions = {
 
 type Props = {
   rare: Partial<Record<Side,boolean>>;
-  metric: Season; pair: Pair; years: number[]; data: Comparison;
+  metric: Season; pair: Pair; years: number[]; data?: Comparison;
+  historyView?: {
+    title: string; trend: (number | null)[];
+    periods: { start: number; end: number; value: number; color: string }[];
+    toggle: React.ReactNode;
+  };
   names: Record<Side,string>; colors: Record<Side,string>; dark: boolean;
 };
 
-export default function ComparisonYears({ rare, metric, pair, years, data, names, colors, dark }: Props) {
+export default function ComparisonYears({ rare, metric, pair, years, data, historyView, names, colors, dark }: Props) {
   const last = years.length - 1;
   const [index, setIndex] = useState(last);
   const [playing, setPlaying] = useState(false);
@@ -36,13 +41,18 @@ export default function ComparisonYears({ rare, metric, pair, years, data, names
     return () => clearTimeout(timer);
   }, [playing, index, last]);
 
-  const item = data.elements.find(e => e.element === metric);
+  const item = data?.elements.find(e => e.element === metric);
   const temp = metric === 'winter' || metric === 'summer';
   const theme = chartDesign(dark);
   const available = sides.filter(s => pair[s].some(n => n != null));
   const year = years[index];
   const ticks = new Set([0, Math.round(last / 3), Math.round(2 * last / 3), last]);
-  const yearChart = <ModalChart key={metric} height={224} label={captions[metric]} onHour={choose}
+  if (historyView && last >= 100) {
+    const step = Math.round(last / 40) * 10;
+    ticks.clear();
+    for (let i = 0; i <= last; i += step) ticks.add(i);
+  }
+  const yearChart = <ModalChart key={metric} height={historyView ? 310 : 224} label={captions[metric]} onHour={choose}
     inputs={[pair, dark, index]} option={{
       grid: { left: 39, top: 14, bottom: 27, right: 20 },
       tooltip: { trigger: 'axis', triggerOn: 'click', showContent: false, axisPointer: { type: 'none' } },
@@ -52,27 +62,45 @@ export default function ComparisonYears({ rare, metric, pair, years, data, names
       yAxis: { type: 'value', scale: temp, splitNumber: 4, minInterval: 1,
         splitLine: { lineStyle: { type: 'dashed', color: theme.axis, opacity: .65 } },
         axisLabel: { color: theme.text, fontSize: 12, formatter: '{value}' + (temp ? '°' : '″') } },
-      series: available.map((s, i) => {
+      series: [...available.map((s, i) => {
         const value = pair[s][index];
         const color = colors[s];
+        // A lone year between two gaps has no line segment to draw.
+        const isolated = historyView ? pair[s].flatMap((n, j) =>
+          n != null && j !== index && pair[s][j-1] == null && pair[s][j+1] == null
+            ? [{ name: String(years[j]), coord: [j, n], symbolSize: 5, itemStyle: { borderWidth: 0 } }] : []) : [];
         return {
-          name: names[s], type: 'line' as const, data: pair[s], smooth: true, connectNulls: false,
-          showSymbol: false, itemStyle: { color }, lineStyle: { color, width: 2.4 },
+          name: names[s], type: 'line' as const, data: pair[s], smooth: !historyView, connectNulls: false,
+          showSymbol: false, itemStyle: { color }, lineStyle: { color, width: historyView ? 1.5 : 2.4 },
           emphasis: { lineStyle: { width: 3, shadowColor: color, shadowBlur: 8 } },
-          areaStyle: { color: gradient(color + '55', color + '02') },
+          areaStyle: historyView ? undefined : { color: gradient(color + '55', color + '02') },
+          markArea: historyView && {
+            silent: true,
+            data: historyView.periods.map(p => [
+              { xAxis: p.start, itemStyle: { color: p.color + '24' } }, { xAxis: p.end },
+            ] as [{ xAxis: number; itemStyle: { color: string } }, { xAxis: number }]),
+          },
           markLine: i === 0 ? { silent: true, symbol: 'none', label: { show: false },
             lineStyle: { type: 'solid' as const, color: theme.text, width: 1, opacity: .8 },
             data: [{ xAxis: index }] } : undefined,
           markPoint: { silent: true, symbol: 'circle', symbolSize: 11,
             itemStyle: { color, borderColor: theme.panel, borderWidth: 2 }, label: { show: false },
-            data: value == null ? [] : [{ name: names[s], coord: [index, value] }] },
+            data: value == null ? isolated : [...isolated, { name: names[s], coord: [index, value] }] },
         };
-      }),
+      }), ...(historyView?.periods ?? []).map(p => ({
+        type: 'line' as const, silent: true, showSymbol: false,
+        data: years.map((_, i) => i >= p.start && i <= p.end ? p.value : null),
+        lineStyle: { width: 3, color: p.color },
+      })), ...(historyView?.trend.length ? [{
+        type: 'line' as const, silent: true, showSymbol: false, data: historyView.trend,
+        lineStyle: { type: 'dashed' as const, width: 1.6, color: theme.text },
+      }] : [])],
       animationDuration: chartDuration.temperature,
     }} />;
   return <>
     <div className="cc-detail-head">
-      <div><h2>{scoreTitle(metric, pair, names)}</h2><small>{captions[metric]}</small></div>
+      <div><h2>{historyView?.title ?? scoreTitle(metric, pair, names)}</h2><small>{captions[metric]}</small></div>
+      {historyView?.toggle}
       {available.length > 0 && last > 0 && <button aria-label={playing ? 'Pause years' : 'Play years'} onClick={() => {
         if (index === last) setIndex(0);
         setPlaying(!playing);
@@ -83,13 +111,13 @@ export default function ComparisonYears({ rare, metric, pair, years, data, names
       <input className="cc-slider" type="range" aria-label="Choose a year" min={0} max={last} value={index}
         aria-valuetext={yearLabel(year, metric)} onChange={e => choose(Number(e.target.value))} />
       <div className="cc-year"><b>{yearLabel(year, metric)}</b>
-        {sides.map(s => {
+        {(historyView ? available : sides).map(s => {
           const v = pair[s][index];
           return <span key={s} style={{ color: colors[s] }}>{names[s]} {v == null ? (metric === 'snow' && rare[s] ? snowMessage : 'Not enough data') : climateText(metric, v)}</span>;
         })}
       </div>
     </> : sides.map(s => <p key={s}>{names[s]} · {metric === 'snow' && rare[s] ? snowMessage : 'Not enough data'}</p>)}
-    {temp && <div className="cc-extremes"><small>Average daily highs and lows · {data.years}</small>
+    {data && temp && <div className="cc-extremes"><small>Average daily highs and lows · {data.years}</small>
       {sides.map(s => {
         const value = item?.[s];
         return <div key={s}><strong style={{ color: colors[s] }}>{names[s]}</strong>
@@ -97,10 +125,10 @@ export default function ComparisonYears({ rare, metric, pair, years, data, names
             <span>High {value.high.toFixed(1)}°F · Low {value.low.toFixed(1)}°F</span>}</div>;
       })}
     </div>}
-    <small className="cc-coverage">{sides.map(s => {
+    {data && <small className="cc-coverage">{sides.map(s => {
       const row = item?.[s];
       return names[s] + ' · ' + (row?.years_used != null && row.years_expected != null
         ? row.years_used + ' of ' + row.years_expected + ' years' : 'Not enough data');
-    }).join('   /   ')}</small>
+    }).join('   /   ')}</small>}
   </>;
 }

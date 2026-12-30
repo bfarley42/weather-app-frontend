@@ -1,0 +1,34 @@
+.tn .cc-shell { width:min(100%,1410px); padding:24px 36px 50px; }
+.tn .tn-place { max-width:440px; margin-top:20px; }
+.tn-place > button { width:100%; justify-content:space-between; color:var(--muted); min-height:56px; }
+.tn-place strong { color:var(--ink); font-size:17px; }
+.tn-search { display:flex; gap:8px; }
+.tn-search .station-search { min-width:0; }
+.tn .tn-search .search-results { left:0; right:auto; min-width:min(260px, 90vw); }
+.tn .cc-summary { max-width:1200px; margin:26px 0; }
+.tn .cc-summary h2 { font-size:clamp(28px,3vw,41px); letter-spacing:-1px; text-wrap:pretty; }
+.tn .cc-summary p { font-size:clamp(16px,1.6vw,19px); }
+.tn .cc-layout { grid-template-columns:minmax(310px, .82fr) minmax(0,1.18fr); }
+.tn .tn-measures button { display:flex; width:100%; text-align:left; justify-content:space-between; min-height:75px;
+  border-color:transparent; background:transparent; font-size:17px; padding:10px 14px; }
+.tn .tn-measures button[aria-pressed=true] { background:var(--border); }
+.tn .tn-measures strong { flex:none; font-size:24px; font-weight:650; letter-spacing:-.5px; }
+.tn-measures button small { margin-top:3px; font-size:14px; }
+.tn-measures > small,.tn-key,.tn-measures small span,.tn-key span { display:flex; align-items:center; gap:7px; }
+.tn-measures > small { justify-content:flex-end; gap:16px; }
+.tn .cc-detail-head .tn-range { border-radius:12px; padding:0 12px; width:auto; margin-left:auto; font-size:14px; }
+.tn-key { flex-wrap:wrap; border-top:1px solid var(--border); padding-top:13px; gap:12px; color:var(--muted); font-size:13px; }
+.tn-key i { width:19px; height:4px; border-radius:0; background:none; }
+.tn-key i:not([style]) { height:0; border-top:2px dashed; }
+.tn footer { margin-top:28px; font-size:15px; max-width:95ch; }
+.tn footer p { margin:7px 0; }
+.tn footer button { display:inline; border:none; background:none; color:var(--accent); padding:0; min-height:0; text-decoration:underline; }
+@media(max-width:850px) {
+  .tn .cc-layout { grid-template-columns:minmax(0,1fr); }
+  .tn .cc-shell { padding:16px 14px 38px; }
+  .tn .tn-measures button { min-height:60px; font-size:15px; padding:7px 10px; }
+  .tn .tn-measures strong { font-size:20px; }
+  .tn .cc-detail-head { flex-wrap:wrap; }
+  .tn .cc-detail-head > div { width:100%; }
+  .tn .cc-detail-head .tn-range { margin-left:0; margin-right:auto; }
+}
