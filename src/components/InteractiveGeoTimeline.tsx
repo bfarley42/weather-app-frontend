@@ -26,7 +26,7 @@ interface StationData {
 
 interface DailyValue {
   obs_date: string;
-  value: number;
+  value: number | null;
 }
 
 interface InteractiveGeoTimelineProps {
@@ -134,16 +134,16 @@ export default function InteractiveGeoTimeline({
   // HELPER FUNCTIONS
   // =====================================================
 
-  const getMetricValue = (dailyData: any, metric: string): number => {
+  const getMetricValue = (dailyData: any, metric: string): number | null => {
     switch (metric) {
       case 'snow':
-        return dailyData.snow_in || 0;
+        return dailyData.snow_in ?? null;
       case 'rain':
-        return dailyData.prcp_in || 0;
+        return dailyData.prcp_in ?? null;
       case 'hot_days':
-        return (dailyData.tmax_f && dailyData.tmax_f >= 90) ? 1 : 0;
+        return dailyData.tmax_f == null ? null : dailyData.tmax_f >= 90 ? 1 : 0;
       case 'freeze_days':
-        return (dailyData.tmin_f && dailyData.tmin_f <= 32) ? 1 : 0;
+        return dailyData.tmin_f == null ? null : dailyData.tmin_f <= 32 ? 1 : 0;
       default:
         return 0;
     }
@@ -288,6 +288,7 @@ export default function InteractiveGeoTimeline({
     return stationData.map(station => {
       let cumulative = 0;
       const cumValues = station.daily_values.map(day => {
+        if (day.value == null) return null;
         cumulative += day.value;
         return cumulative;
       });
@@ -300,7 +301,7 @@ export default function InteractiveGeoTimeline({
 
   const maxCumulativeValue = useMemo(() => {
     if (cumulativeData.length === 0) return 0;
-    return Math.max(...cumulativeData.flatMap(s => s.cumulative_values));
+    return Math.max(0,...cumulativeData.flatMap(s => s.cumulative_values).filter((v):v is number => v != null));
   }, [cumulativeData]);
 
   // =====================================================
@@ -351,7 +352,7 @@ export default function InteractiveGeoTimeline({
             const value = params.data.value[2];
             return `
               <strong>${shortenStationName(params.data.name)}</strong><br/>
-              ${getMetricLabel(metric)}: ${value.toFixed(2)} ${getMetricUnit(metric)}
+              ${getMetricLabel(metric)}: ${value?.toFixed(2) ?? '—'} ${getMetricUnit(metric)}
             `;
           }
         },
@@ -429,8 +430,8 @@ export default function InteractiveGeoTimeline({
       };
     } else {
       // ANIMATION MODE: Growing bars from stations
-      const currentData = cumulativeData.map(station => {
-        const cumValue = station.cumulative_values[currentDateIndex] || 0;
+      const currentData = cumulativeData.filter(s=>s.cumulative_values[currentDateIndex] != null).map(station => {
+        const cumValue = station.cumulative_values[currentDateIndex]!;
         const position = station.position || [station.lon, station.lat];
         
         // Calculate bar height as percentage of max
@@ -535,7 +536,7 @@ export default function InteractiveGeoTimeline({
               return {
                 type: 'text',
                 style: {
-                  text: value.toFixed(1),
+                  text: value?.toFixed(1) ?? '—',
                   x: point[0],
                   y: point[1] - actualHeight - 10,
                   textAlign: 'center',

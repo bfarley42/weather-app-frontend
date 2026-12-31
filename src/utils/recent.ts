@@ -21,6 +21,7 @@ export type Observation = {
 };
 export type RecentDay = {
   date: string;
+  estimates?: import('./estimates').Estimated | null;
   now?: Field<Observation>;
   high_so_far_f?: Field;
   low_so_far_f?: Field;

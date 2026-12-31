@@ -1,3 +1,4 @@
+import { rainSources } from '../utils/estimates';
 import { isTracePrecipitation, precipLabel } from '../utils/historicalPrecipitation';
 // src/components/HourlyWeatherChart.tsx
 import { useState } from 'react';
@@ -9,6 +10,7 @@ import { useEffect } from 'react';
 interface HourlyWeather {
   ts_local: string;
   tmpf: number | null;
+  precip_from?: string | null;
   precip_in: number | null;
   avg_wspd_mph: number | null;
   relh_pct: number | null;
@@ -66,7 +68,7 @@ export default function HourlyWeatherChart({
   // Prepare data
   const timestamps = data.map(d => new Date(d.ts_local));
   const temps = data.map(d => d.tmpf);
-  const precip = data.map(d => d.precip_in || 0);
+  const precip = data.map(d => d.precip_in);
   const windSpeed = data.map(d => d.avg_wspd_mph || 0);
   const windGusts = data.map(d => d.max_gust_mph || 0);  // ADD THIS
   const feelsLike = data.map(d => d.feelslike_f);  // ADD THIS
@@ -455,7 +457,7 @@ const titleSettings = {
         min: 0,  // ADD THIS
         max: showWindOrPrecip === 'wind'  // ADD THIS ENTIRE BLOCK
           ? (Math.max(Math.max(...windSpeed), Math.max(...windGusts)) > 40 ? undefined : 40)  // Check both wind speed AND gusts
-          : (Math.max(...precip) > 0.2 ? undefined : 0.2),  // Fixed at 0.25" unless exceeds
+          : (Math.max(0,...precip.filter((v): v is number => v != null)) > 0.2 ? undefined : 0.2),  // Fixed at 0.25" unless exceeds
         nameTextStyle: {
           color: darkMode ? '#95a5a6' : '#666',
           fontSize: isMobile ? 12 : 13,
@@ -993,6 +995,7 @@ return (
         />
       </div>
       {/* Chart controls - Toggles */}
+      {showWindOrPrecip === 'precip' && rainSources(data) && <small>{rainSources(data)}</small>}
       <div className="chart-controls">
         <div className="toggle-group">
           {/* Wind/Precip Toggle */}

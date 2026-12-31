@@ -1,9 +1,11 @@
+import { EstimateLabel } from './EstimateLabel';
+import { sources, reportedTotal, type Labelled } from '../utils/estimates';
 // src/components/WeatherSummary.tsx
 import { useState, useEffect } from 'react';
 import { API_URL } from '../config';
 import './WeatherSummary.css';
 
-interface DailyWeather {
+interface DailyWeather extends Labelled {
   obs_date: string;
   tmax_f: number | null;
   tmin_f: number | null;
@@ -103,10 +105,10 @@ export default function WeatherSummary({ data, stationId, stationName, startDate
     : null;
 
   // Calculate observed statistics
-  const validHighs = data.filter(d => d.tmax_f !== null).map(d => d.tmax_f!);
-  const validLows = data.filter(d => d.tmin_f !== null).map(d => d.tmin_f!);
-  const validPrecip = data.filter(d => d.prcp_in !== null).map(d => d.prcp_in!);
-  const validSnow = data.filter(d => d.snow_in !== null && d.snow_in > 0).map(d => d.snow_in!);
+  const validHighs = data.filter(d => d.tmax_f != null).map(d => d.tmax_f!);
+  const validLows = data.filter(d => d.tmin_f != null).map(d => d.tmin_f!);
+  const validPrecip = data.filter(d => d.prcp_in != null).map(d => d.prcp_in!);
+  const validSnow = data.filter(d => d.snow_in != null).map(d => d.snow_in!);
 
   const avgHigh = validHighs.length > 0 
     ? validHighs.reduce((a, b) => a + b, 0) / validHighs.length 
@@ -120,29 +122,19 @@ export default function WeatherSummary({ data, stationId, stationName, startDate
     ? (avgHigh + avgLow) / 2
     : null;
 
-  const maxHigh = validHighs.length > 0 ? Math.max(...validHighs) : null;
-  const minLow = validLows.length > 0 ? Math.min(...validLows) : null;
-
-  const totalPrecip = validPrecip.reduce((a, b) => a + b, 0);
-  const totalSnow = validSnow.reduce((a, b) => a + b, 0);
-
-  // Find wettest day
-  const wettestDay = data.reduce((max, d) => 
-    (d.prcp_in || 0) > (max.prcp_in || 0) ? d : max
-  , data[0]);
-
-  // Find hottest and coldest days
-  const hottestDay = data.reduce((max, d) =>
-    (d.tmax_f || -999) > (max.tmax_f || -999) ? d : max
-  , data[0]);
-
-  const coldestDay = data.reduce((min, d) =>
-    (d.tmin_f || 999) < (min.tmin_f || 999) ? d : min
-  , data[0]);
-
+  // Only the field being ranked must be measured. A borrowed low does not hide a measured high.
+  const hottestDay = data.filter(d => d.tmax_f != null && !d.estimated?.high).sort((a,b) => b.tmax_f! - a.tmax_f!)[0];
+  const coldestDay = data.filter(d => d.tmin_f != null && !d.estimated?.low).sort((a,b) => a.tmin_f! - b.tmin_f!)[0];
+  const wettestDay = data.filter(d => d.prcp_in != null && !d.estimated?.rain).sort((a,b) => b.prcp_in! - a.prcp_in!)[0];
+  const maxHigh = hottestDay?.tmax_f ?? null;
+  const minLow = coldestDay?.tmin_f ?? null;
+  const totalPrecip = reportedTotal(validPrecip);
+  const totalSnow = reportedTotal(validSnow);
+  const rainReasons = sources(data.filter(d=>d.prcp_in == null), 'rain');
+  const rainSources = sources(data.filter(d=>d.prcp_in != null), 'rain');
   // Count rainy/snowy days
-  const rainyDays = data.filter(d => (d.prcp_in || 0) > 0.01).length;
-  const snowyDays = data.filter(d => (d.snow_in || 0) > 0.1).length;
+  const rainyDays = data.filter(d => d.prcp_in != null && d.prcp_in > 0.01).length;
+  const snowyDays = data.filter(d => d.snow_in != null && d.snow_in > 0.1).length;
 
   const formatDate = (dateStr: string) => {
     const date = new Date(dateStr);
@@ -196,7 +188,7 @@ export default function WeatherSummary({ data, stationId, stationName, startDate
         <div className="stat-card highlight">
           <div className="stat-label">Avg Temp</div>
           <div className="stat-value temp-avg">
-            {avgAvg !== null ? `${avgAvg.toFixed(1)}°F` : 'N/A'}
+            {avgAvg !== null ? `${avgAvg.toFixed(1)}°F` : 'N/A'}<EstimateLabel source={[sources(data,'high'),sources(data,'low')].filter(Boolean).join(' · ')}/>
           </div>
           <Variance value={formatTempVariance(avgAvg, normalAvgAvg)} />
         </div>
@@ -204,11 +196,11 @@ export default function WeatherSummary({ data, stationId, stationName, startDate
         <div className="stat-card highlight">
           <div className="stat-label">Total Precip</div>
           <div className="stat-value precip">
-            {totalPrecip.toFixed(2)}"
+            {totalPrecip == null ? '—' : totalPrecip.toFixed(2) + '"'}<EstimateLabel source={rainSources}/>
           </div>
-          <Variance value={formatPrecipVariance(totalPrecip, normalPrecipTotal)} />
+          {totalPrecip != null && validPrecip.length === data.length && <Variance value={formatPrecipVariance(totalPrecip, normalPrecipTotal)} />}
           <div className="stat-detail">
-            {rainyDays} rainy days
+            {validPrecip.length < data.length ? rainReasons || (totalPrecip == null ? 'Rain not reported' : 'Some days have no report') : rainyDays + ' rainy days'}
           </div>
         </div>
 
@@ -216,7 +208,7 @@ export default function WeatherSummary({ data, stationId, stationName, startDate
         <div className="stat-card highlight">
           <div className="stat-label">Avg High</div>
           <div className="stat-value temp-high">
-            {avgHigh !== null ? `${avgHigh.toFixed()}°F` : 'N/A'}
+            {avgHigh !== null ? `${avgHigh.toFixed()}°F` : 'N/A'}<EstimateLabel source={sources(data,'high')}/>
           </div>
           <Variance value={formatTempVariance(avgHigh, normalAvgHigh)} />
         </div>
@@ -224,7 +216,7 @@ export default function WeatherSummary({ data, stationId, stationName, startDate
         <div className="stat-card highlight">
           <div className="stat-label">Avg Low</div>
           <div className="stat-value temp-low">
-            {avgLow !== null ? `${avgLow.toFixed(1)}°F` : 'N/A'}
+            {avgLow !== null ? `${avgLow.toFixed(1)}°F` : 'N/A'}<EstimateLabel source={sources(data,'low')}/>
           </div>
           <Variance value={formatTempVariance(avgLow, normalAvgLow)} />
         </div>
@@ -242,7 +234,7 @@ export default function WeatherSummary({ data, stationId, stationName, startDate
             {maxHigh !== null ? `${maxHigh.toFixed(0)}°F` : 'N/A'}
           </div>
           <div className="stat-detail">
-            {formatDate(hottestDay.obs_date)}
+            {hottestDay ? formatDate(hottestDay.obs_date) : 'No measured days'}
           </div>
         </div>
 
@@ -269,7 +261,7 @@ export default function WeatherSummary({ data, stationId, stationName, startDate
             {minLow !== null ? `${minLow.toFixed(0)}°F` : 'N/A'}
           </div>
           <div className="stat-detail">
-            {formatDate(coldestDay.obs_date)}
+            {coldestDay ? formatDate(coldestDay.obs_date) : 'No measured days'}
           </div>
         </div>
 
@@ -277,10 +269,10 @@ export default function WeatherSummary({ data, stationId, stationName, startDate
         <div className="stat-card highlight">
           <div className="stat-label">🌧️ Wettest Day</div>
           <div className="stat-value precip">
-            {(wettestDay.prcp_in || 0).toFixed(2)}"
+            {wettestDay ? wettestDay.prcp_in!.toFixed(2)+'"' : '—'}
           </div>
           <div className="stat-detail">
-            {formatDate(wettestDay.obs_date)}
+            {wettestDay ? formatDate(wettestDay.obs_date) : 'No measured days'}
           </div>
         </div>
 
@@ -294,11 +286,11 @@ export default function WeatherSummary({ data, stationId, stationName, startDate
           </div>
         </div>
 
-        {totalSnow > 0 && (
+        {totalSnow != null && (totalSnow > 0 || !!sources(data,"snow")) && (
           <div className="stat-card highlight">
             <div className="stat-label">Total Snow</div>
             <div className="stat-value">
-              {totalSnow.toFixed(1)}"
+              {totalSnow.toFixed(1)}"<EstimateLabel source={sources(data,"snow")}/>
             </div>
             {normalSnowTotal > 0 && (
               <Variance value={formatPrecipVariance(totalSnow, normalSnowTotal)} />

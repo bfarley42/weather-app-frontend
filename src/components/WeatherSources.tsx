@@ -24,6 +24,8 @@ function DaySources({ day }: { day: RecentDay }) {
   }
   return <section className="day-sources">
     <h3>Readings · {day.date}</h3>
+    {day.estimates && <dl>{Object.entries(day.estimates).map(([field, info]) => info &&
+      <div key={field}><dt>{field}</dt><dd>{info.text}</dd></div>)}</dl>}
     {[...groups].map(([id, rows]) => {
       const source = rows[0].field.source;
       return <div key={id}>

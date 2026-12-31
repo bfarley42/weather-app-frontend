@@ -1,3 +1,4 @@
+import { EstimateLabel } from './EstimateLabel';
 import { getConditionEmoji } from '../utils/conditionEmoji';
 // src/components/DailySummaryModal.tsx
 /**
@@ -32,6 +33,7 @@ import HourlyPrecipModal from './HourlyPrecipModal';
 import HourlyChartModal from './HourlyChartModal';
 
 interface DailyData {
+  estimated?: import('../utils/estimates').Estimated | null;
   date: string;
   day_label: string;
   high_f: number | null;
@@ -166,22 +168,22 @@ export default function DailySummaryModal({
     }
 
     // Wind
-    const winds = hourlyData.map(h => h.avg_wspd_mph).filter((w): w is number => w !== null);
-    const gusts = hourlyData.map(h => h.max_gust_mph).filter((g): g is number => g !== null);
+    const winds = hourlyData.map(h => h.avg_wspd_mph).filter((w): w is number => Number.isFinite(w));
+    const gusts = hourlyData.map(h => h.max_gust_mph).filter((g): g is number => Number.isFinite(g));
     const avgWind = winds.length > 0 ? winds.reduce((a, b) => a + b, 0) / winds.length : null;
     const maxGust = gusts.length > 0 ? Math.max(...gusts) : null;
 
     // Humidity
-    const humidities = hourlyData.map(h => h.relh_pct).filter((h): h is number => h !== null);
+    const humidities = hourlyData.map(h => h.relh_pct).filter((h): h is number => Number.isFinite(h));
     const avgHumidity = humidities.length > 0 ? humidities.reduce((a, b) => a + b, 0) / humidities.length : null;
 
     // Dew Point
-    const dewPoints = hourlyData.map(h => h.dwpf).filter((d): d is number => d !== null);
+    const dewPoints = hourlyData.map(h => h.dwpf).filter((d): d is number => Number.isFinite(d));
     const avgDewPoint = dewPoints.length > 0 ? dewPoints.reduce((a, b) => a + b, 0) / dewPoints.length : null;
 
     // Precipitation
-    const precips = hourlyData.map(h => h.precip_in).filter((p): p is number => p !== null);
-    const totalPrecip = precips.length > 0 ? precips.reduce((a, b) => a + b, 0) : dayData.precip_in;
+    const precips = hourlyData.map(h => h.precip_in).filter((p): p is number => Number.isFinite(p));
+    const totalPrecip = dayData.estimated?.rain ? dayData.precip_in : precips.length > 0 ? precips.reduce((a, b) => a + b, 0) : dayData.precip_in;
 
     // Sunshine & Cloud Cover
     const skyToCloudPct = (skyCode: string | null): number => {
@@ -294,7 +296,7 @@ export default function DailySummaryModal({
 
   // Temperature difference from normal
   const getTempDiff = (): { diff: number; label: string } | null => {
-    if (dayData.high_f === null || dayData.normal_high_f === null) return null;
+    if (dayData.high_f == null || dayData.low_f == null || dayData.normal_low_f == null || dayData.normal_high_f == null) return null;
     const avgActual = ((dayData.high_f ?? 0) + (dayData.low_f ?? 0)) / 2;
     const avgNormal = ((dayData.normal_high_f ?? 0) + (dayData.normal_low_f ?? 0)) / 2;
     const diff = avgActual - avgNormal;
@@ -360,9 +362,9 @@ export default function DailySummaryModal({
                 >
                 <Thermometer size={20} className="stat-card-icon temp-icon" />
                 <div className="stat-card-values">
-                    <span className="stat-high">{dayData.high_f !== null ? `${Math.round(dayData.high_f)}°` : '--'}</span>
+                    <span className="stat-high">{dayData.high_f != null ? `${Math.round(dayData.high_f)}°` : '--'}<EstimateLabel source={dayData.estimated?.high}/></span>
                     <span className="stat-separator">/</span>
-                    <span className="stat-low">{dayData.low_f !== null ? `${Math.round(dayData.low_f)}°` : '--'}</span>
+                    <span className="stat-low">{dayData.low_f != null ? `${Math.round(dayData.low_f)}°` : '--'}<EstimateLabel source={dayData.estimated?.low}/></span>
                 </div>
                 <div className="stat-card-label">HIGH / LOW</div>
                 {tempDiff && (
@@ -397,8 +399,8 @@ export default function DailySummaryModal({
                 >
                   <Droplets size={20} className="stat-card-icon precip-icon" />
                   <div className="stat-card-value">
-                    {stats.totalPrecip !== null ? stats.totalPrecip.toFixed(2) : '--'}
-                    <span className="stat-card-unit">"</span>
+                    {stats.totalPrecip != null ? stats.totalPrecip.toFixed(2) : '—'}
+                    {stats.totalPrecip != null && <span className="stat-card-unit">"</span>}<EstimateLabel source={dayData.estimated?.rain}/>
                   </div>
                   <div className="stat-card-label">PRECIP</div>
                 </div>

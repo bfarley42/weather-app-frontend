@@ -1,3 +1,4 @@
+import { official } from './estimates.ts';
 import { period, seasons, sides, yearLabel, yearlyValues, type Row, type Season, type Side } from './cityYears.ts';
 import type { Comparison } from './cityComparison.ts';
 
@@ -155,8 +156,9 @@ export async function dailyRecord(api: string, station: Station, metric: Daily, 
     const res = await fetch(api + '/api/weather/top10?' + params, { signal });
     if (!res.ok) throw Error('Rankings unavailable');
     const body = await res.json();
+    if (body.note) return [];
     if (body.station_id !== id || body.metric !== metric || !Array.isArray(body.items)) throw Error('Invalid rankings');
-    return body.items as Item[];
+    return (body.items as (Item & {estimated?: unknown})[]).filter(item => official(item.value,item.estimated,metric));
   }
   const start = (year: number) => firstDay > year + '-01-01' ? firstDay : year + '-01-01';
   const end = (year: number) => today < year + '-12-31' ? today : year + '-12-31';

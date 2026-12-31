@@ -1,3 +1,4 @@
+import { sources, estimateTip, type Labelled } from '../utils/estimates';
 import { dailyRainPlots } from '../utils/historicalPrecipitation';
 import { useSnowEvidence } from '../api/useSnowEvidence';
 import { cumulativeSnowText, dailySnowPlots } from '../utils/snowfall';
@@ -9,7 +10,7 @@ import { API_URL } from '../config';
 import './PrecipitationChart.css';
 import {CalendarDays} from 'lucide-react';
 
-interface DailyWeather {
+interface DailyWeather extends Labelled {
   obs_date: string;
   prcp_in: number | null;
   snow_in: number | null;
@@ -309,6 +310,10 @@ const titleSettings = {
         params.forEach((param: any) => {
           const value = param.value !== null && param.value !== undefined ? param.value : 'N/A';
           const series = param.seriesName.startsWith('LY ') ? priorPlots : plots;
+          const rows = param.seriesName.startsWith('LY ') ? lastYearData : data;
+          const key = showSnow ? 'snow' : 'rain';
+          const source = param.seriesName.includes('Normal') ? undefined : param.seriesType === 'bar'
+            ? rows[dateIdx]?.estimated?.[key]?.text : sources(rows.slice(0,dateIdx+1), key);
           const snowBar = param.seriesType === 'bar' ? series[dateIdx] : null;
           const cumulativeSnow = showSnow && param.seriesName.includes('Cumulative') &&
             !param.seriesName.includes('Normal') && typeof value === 'number';
@@ -322,7 +327,7 @@ const titleSettings = {
                 <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: ${param.color}; margin-right: 8px;"></span>
                 <span style="color: ${darkMode ? '#bdc3c7' : '#666'}; font-size: ${isMobile ? '10px' : '12px'};">${param.seriesName}:</span>
               </span>
-              <span style="font-weight: 600; margin-left: 12px; color: ${darkMode ? '#ecf0f1' : '#333'};">${displayValue}</span>
+              <span style="font-weight: 600; margin-left: 12px; color: ${darkMode ? '#ecf0f1' : '#333'};">${displayValue}${estimateTip(source)}</span>
             </div>
           `;
         });

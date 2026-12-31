@@ -1,3 +1,4 @@
+import { estimateTip, type Labelled } from '../utils/estimates';
 import { dailyRainPlots } from '../utils/historicalPrecipitation';
 import { useSnowEvidence } from '../api/useSnowEvidence';
 import { dailySnowPlots } from '../utils/snowfall';
@@ -88,7 +89,7 @@ const colors = {
   
 };
 
-interface DailyWeather {
+interface DailyWeather extends Labelled {
   obs_date: string;
   tmax_f: number | null;
   tmin_f: number | null;
@@ -471,6 +472,11 @@ const legendSettings = isMobile ? {
 
           const value = param.value !== null && param.value !== undefined ? param.value : 'N/A';
           let displayValue = value;
+          const fields = data[dateIdx]?.estimated;
+          const source = param.seriesName === 'High Temp' ? fields?.high?.text
+            : param.seriesName === 'Low Temp' ? fields?.low?.text
+            : param.seriesName === 'Avg Temp' ? [fields?.high?.text,fields?.low?.text].filter(Boolean).join(' · ')
+            : param.seriesType === 'bar' ? fields?.[showSnow ? 'snow' : 'rain']?.text : undefined;
           let unit = '';
           
           if (param.seriesName.includes('Temp')) {
@@ -486,7 +492,7 @@ const legendSettings = isMobile ? {
                 <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: ${param.color}; margin-right: 6px;"></span>
                 <span style="color: ${darkMode ? '#bdc3c7' : '#666'}; font-size: ${isMobile ? '10px' : '12px'};">${param.seriesName}:</span>
               </span>
-              <span style="font-weight: 600; margin-left: 8px; color: ${darkMode ? '#bdc3c7' : '#666'}; font-size: ${isMobile ? '11px' : '13px'};">${displayValue}${unit}</span>
+              <span style="font-weight: 600; margin-left: 8px; color: ${darkMode ? '#bdc3c7' : '#666'}; font-size: ${isMobile ? '11px' : '13px'};">${displayValue}${unit}${estimateTip(source)}</span>
             </div>
           `;
         });
@@ -689,7 +695,7 @@ const legendSettings = isMobile ? {
         
 
 markPoint: {
-  data: lastHigh ? [
+  data: lastHigh && !data.some(d => d.estimated?.high) ? [
     {
       type: 'max',
       label: {
@@ -769,7 +775,7 @@ markPoint: {
           }
         },
 markPoint: {
-  data: lastLow ? [
+  data: lastLow && !data.some(d => d.estimated?.low) ? [
     {
       type: 'min',
       label: {
@@ -915,7 +921,7 @@ markPoint: {
             { offset: 1, color: darkMode ? colors.avg.dark.gradient[1] : colors.avg.light.gradient[1] }
           ])
         },
-        markPoint: {
+        markPoint: !lastHigh || !lastLow || data.some(d=>d.estimated?.high || d.estimated?.low) ? undefined : {
           data: [
             // Max High Temp marker
             {
@@ -974,7 +980,7 @@ markPoint: {
         tooltip: {
           show: false },
 markPoint: {
-  data: lastAvg ? [
+  data: lastAvg && !data.some(d => d.estimated?.low || d.estimated?.high) ? [
     {
       type: 'max',
       label: {
