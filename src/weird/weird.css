@@ -18,8 +18,23 @@
 .weird :is(a,button,.wx-place){font:600 16px WeirdInter,system-ui,sans-serif;color:inherit;border:1px solid var(--border);border-radius:12px;background:var(--panel);padding:0 16px;min-height:44px}
 .weird :is(a,button,input,summary){cursor:pointer}
 .weird :focus-visible{outline:3px solid var(--amber);outline-offset:3px}
-.weird header :is(a,button){display:grid;place-items:center;width:44px;padding:0}
-.weird .wx-place{max-width:440px;min-height:56px;border-radius:14px}
+.weird header :is(a,button){display:flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;flex:none}
+.weird header svg{display:block;margin:0;flex:none}
+.wx-place b{overflow-wrap:anywhere}
+.wx-place small{flex:none}
+.weird .wx-snow h2{margin:0}
+.weird .wx-snow h2 button{display:flex;gap:12px;align-items:center;justify-content:space-between;text-align:left;width:100%;font:inherit;background:none;border:0;padding:0}
+.wx-snow h2 svg{flex:none}
+.wx-snow [aria-expanded=true] svg{transform:rotate(180deg)}
+.weird .wx-snow:has([aria-expanded=false]){padding-block:6px}
+.wx-key b::before{content:"";display:inline-block;background:currentColor;border-radius:50%;width:9px;height:9px;margin-right:6px}
+@media(prefers-reduced-motion:no-preference){.wx-snow h2 svg{transition:transform .2s}}
+@media(min-width:761px){
+  .wx-layout:has(.wx-swing) .wx-stack{display:contents}
+  .wx-layout:has(.wx-swing) .wx-frames{display:grid;grid-template-rows:repeat(4,1fr);align-self:stretch}
+  .wx-swing{grid-column:1/-1}
+}
+.weird .wx-place{padding-block:8px;max-width:440px;min-height:56px;border-radius:14px}
 .weird small,.weird footer{font:400 14px/1.45 WeirdInter,system-ui,sans-serif;color:var(--sub)}
 .weird small{display:block}
 .weird h1,.weird h2,.weird p{margin:0}
@@ -48,7 +63,7 @@
 .wx-plot{height:218px;position:relative;border-bottom:1px solid var(--line);margin:12px 10px 28px}
 .wx-plot svg{width:100%;height:166px;position:absolute;bottom:0}
 .wx-guide{position:absolute;inset:0 auto 0 0;border-left:2px dashed var(--copy)}
-.wx-guide.wx-now{border-left:2px solid var(--amber);bottom:83px}
+.wx-guide.wx-now{top:38px;border-left:2px solid var(--amber);bottom:83px}
 .wx-tag{position:absolute;font-size:13px;line-height:1.25;width:57px;color:var(--copy)}
 .wx-plot i{position:absolute;transform:translate(-50%,50%);border-radius:50%;background:var(--dot);width:clamp(9px,2.8vw,13px);aspect-ratio:1}
 .wx-plot .selected{background:var(--ink);border:2px solid var(--ink);outline:1px solid var(--panel);z-index:1}
@@ -65,7 +80,7 @@
 @media(min-width:950px){
   .wx-layout:has(.wx-ranks) .wx-stack{display:contents}
   .wx-layout:has(.wx-ranks) .wx-violin{grid-area:2 / 1}
-  .wx-layout:has(.wx-ranks) .wx-calendar{grid-area:2 / 2;align-self:stretch;display:flex;flex-direction:column;justify-content:center}
+  .wx-layout:has(.wx-ranks) .wx-calendar{grid-area:2 / 2;align-self:stretch;display:flex;flex-direction:column;justify-content:flex-start}
   .wx-layout:has(.wx-ranks){grid-template-columns:1fr 1fr}
   .wx-layout:has(.wx-ranks) .wx-grid{row-gap:10px}
   .wx-layout:has(.wx-ranks) .wx-grid b{padding-block:14px}
@@ -83,7 +98,7 @@
   .wx-key{justify-content:start}
 }
 @media(prefers-reduced-motion:no-preference){
-  .wx-stack{animation:wx-in .3s ease-out}
+  .wx-stack>section{animation:wx-in .3s ease-out}
   .weird .wx-frames button{transition:background .2s}
   @keyframes wx-in{from{opacity:0;transform:translateY(4px)}}
 }

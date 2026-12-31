@@ -6,14 +6,14 @@ import ReportDisclaimer from '../components/ReportDisclaimer'
 import './weird.css'
 
 export default function Weird() {
-  const [report] = useState(loadReport)
+  const [report] = useState(() => loadReport(new URLSearchParams(location.search).get('case')))
   const [dark, setDark] = useState(() => !matchMedia('(prefers-color-scheme: light)').matches)
   const [key, choose] = useState(report.lead_window)
   const [message, setMessage] = useState('')
   const frame = report.windows.find(w => w.key === key) ?? report.windows[0]
   const race = report.snow_race
   async function share() {
-    const text = ['Sample data · ' + report.place.label, frame.name, frame.headline, frame.sentence].join(' ')
+    const text = [report.badge + ' · ' + report.place.label, frame.name, frame.headline, frame.sentence].join(' ')
     try {
       if (navigator.share) await navigator.share({ title, text })
       else {
@@ -32,7 +32,7 @@ export default function Weird() {
           {dark ? <Sun size={18}/> : <Moon size={18}/>}
         </button>
       </header>
-      <div className="wx-place"><b>{report.place.label}</b><small>Sample data</small></div>
+      <div className="wx-place"><b>{report.place.label}</b><small>{report.badge}</small></div>
       <div className="wx-lead">
         <div aria-live="polite"><h1>{frame.headline}</h1><p>{frame.sentence}</p></div>
         <button className={frame.level >= 2 ? 'wx-share' : ''} onClick={share}>Share this</button>
@@ -54,7 +54,7 @@ export default function Weird() {
           {!!frame.extra_chart?.days?.length && <ExtraChart extra={frame.extra_chart} dark={dark}/>}
         </div>
       </div>
-      {race?.show && race.winters?.some(w => w.points?.length) && <Snow race={race} dark={dark}/>}
+      {race?.show && race.winters?.some(w => w.points?.length) && <Snow key={frame.key} race={race} dark={dark} initiallyOpen={frame.key === "last_30_days"}/>}
       <footer><p>{report.normalNote} {race?.show && report.snowNote}</p>
         <p>{frame.source_note}</p><ReportDisclaimer/></footer>
     </div>

@@ -1,3 +1,4 @@
+import { ChevronDown } from 'lucide-react'
 import { useState, useSyncExternalStore } from 'react'
 import ModalChart from '../components/ModalChart'
 import { degrees, type Extra, type Frame, type Race } from './data'
@@ -28,9 +29,10 @@ export function Violin({ frame }: {frame: Frame}) {
   const now = x(m.value), normal = x(m.normal)
   const value = degrees(m,selected.value) + (selected.year === current && !frame.final ? ' so far' : '')
   const flip = now < normal
+  const labelLeft = now > 79 || (flip && now > 21)
   return <section className="wx-violin">
     <h2>{m.title}</h2>
-    <small>Each dot is one year since {points[0].year}. Wider means more common.</small>
+    <small>Each dot is one of {points.length} years with data since {points[0].year}. Wider means more common.</small>
     <div className="wx-plot" aria-hidden="true">
       <svg viewBox="0 0 100 166" preserveAspectRatio="none">
         <path d={path} fill="var(--density)" stroke="var(--line)" vectorEffect="non-scaling-stroke"/>
@@ -38,7 +40,7 @@ export function Violin({ frame }: {frame: Frame}) {
       <div className="wx-guide" style={{left:normal+'%'}}/>
       <div className="wx-guide wx-now" style={{left:now+'%'}}/>
       <span className="wx-tag" style={{left:'clamp(0px, '+normal+'% - '+(flip ? '-8px' : '65px')+', 100% - 57px)',textAlign:flip?'left':'right'}}>Normal<br/>{degrees(m,m.normal)}</span>
-      <b className="wx-tag wx-accent" style={{left:'clamp(0px, '+now+'% - '+(flip ? '65px' : '-8px')+', 100% - 57px)',textAlign:flip?'right':'left'}}>{current}<br/>{degrees(m,m.value)}</b>
+      <b className="wx-tag wx-accent" style={{left:'clamp(0px, '+now+'% - '+(labelLeft ? '65px' : '-8px')+', 100% - 57px)',textAlign:labelLeft?'right':'left'}}>{current}<br/>{degrees(m,m.value)}</b>
       {dots.map(p => <i key={p.year} className={(p.year === current ? 'current ' : '') + (p.year === selected.year ? 'selected' : '')}
         style={{left:p.pos+'%',bottom:83+p.offset}}/>)}
       {ticks.map(t => <span className="wx-tick" key={t} style={{left:x(t)+'%'}}>{t}°</span>)}
@@ -74,7 +76,7 @@ export function ExtraChart({extra:e,dark}: {extra:Extra;dark:boolean}) {
       <small>Daily high (°F), {shortDate(days[0].date)} to {shortDate(days[days.length-1].date)}. Amber marks {e.threshold}°F or {e.direction==='at_or_above'?'higher':'lower'}.</small>
     </> : <ModalChart height={260} label={'Daily high in °F. '+days.map(d=>shortDate(d.date)+' '+d.value).join(', ')}
       inputs={[e,dark]} option={{
-        animationDuration:800,grid:{left:25,right:25,top:55,bottom:50},
+        textStyle:{fontFamily:'WeirdInter, Inter, sans-serif'},animationDuration:800,grid:{left:25,right:25,top:55,bottom:50},
         xAxis:{type:'category',data:days.map(d=>shortDate(d.date)),boundaryGap:false,
           axisLabel:{interval:i=>i===0||i===days.length-1||days[i].date===e.to_date,color:ink,margin:36},
           axisLine:{show:false},axisTick:{show:false}},
@@ -97,7 +99,19 @@ function subscribe(listener: () => void) {
   return () => desktop.removeEventListener('change',listener)
 }
 
-export function Snow({race,dark}: {race:Race;dark:boolean}) {
+export function Snow({race,dark,initiallyOpen}: {race:Race;dark:boolean;initiallyOpen:boolean}) {
+  const [open,setOpen] = useState(initiallyOpen)
+  return <section className="wx-snow">
+    <h2><button aria-expanded={open} aria-controls="snow-race" onClick={() => setOpen(!open)}>
+      {open ? race.title : 'Snow race'}<ChevronDown size={20} aria-hidden="true"/>
+    </button></h2>
+    <div id="snow-race" hidden={!open}>
+      {open && <SnowChart race={race} dark={dark}/>}
+    </div>
+  </section>
+}
+
+function SnowChart({race,dark}: {race:Race;dark:boolean}) {
   const wide = useSyncExternalStore(subscribe, () => desktop.matches)
   const winters = race.winters.filter(w => w.points?.length)
   const ink = dark ? '#dbe4ef' : '#233951'
@@ -111,11 +125,11 @@ export function Snow({race,dark}: {race:Race;dark:boolean}) {
     const color = !w.final ? amber : index === 0 ? blue : focus ? ink : '#7892ae'
     return { ...w, last, color, focus, text:(w.final ? w.winter : 'This winter')+', '+last.total.toFixed(1)+'″' }
   })
-  return <section className="wx-snow">
-    <h2>{race.title}</h2><small>{race.subtitle}</small>
+  return <>
+    <small>{race.subtitle}</small>
     <ModalChart height={325} label="Cumulative snowfall in inches, October to May. Winter totals follow the chart."
       inputs={[race,dark,wide]} option={{
-        animationDuration:1000,grid:{left:42,right:wide?150:12,top:28,bottom:38},
+        textStyle:{fontFamily:'WeirdInter, Inter, sans-serif'},animationDuration:1000,grid:{left:42,right:wide?150:12,top:28,bottom:38},
         xAxis:{type:'value',min:0,max:244,interval:30.5,axisTick:{show:false},splitLine:{show:false},
           axisLabel:{color:ink,formatter:v=>months[Math.floor(v/30.5)] ?? '',hideOverlap:true},axisLine:{onZero:false}},
         yAxis:{type:'value',min:0,splitNumber:4,axisLabel:{formatter:'{value}″',color:ink},
@@ -124,18 +138,18 @@ export function Snow({race,dark}: {race:Race;dark:boolean}) {
           type:'line' as const,name:w.winter,silent:true,z:w.focus?4:1,
           showSymbol:false,data:w.points.map(p=>[seasonDay(p.date),p.total]),
           lineStyle:{color:w.color,width:w.final?w.focus?2.6:1.2:4,opacity:w.focus?1:.45},
-          endLabel:{show:wide && w.focus,formatter:w.text + (w.final ? "" : " so far"),color:w.color,fontWeight:600,distance:10},
+          endLabel:{show:wide && w.focus && w.final,formatter:w.text,color:w.color,fontWeight:600,distance:10},
           labelLayout:{moveOverlap:'shiftY' as const},
           markPoint:!w.final ? {symbol:'circle',symbolSize:13,label:{show:false},itemStyle:{color:w.color},
             data:[{name:w.winter,coord:[seasonDay(w.last.date),w.last.total] as [number,number]}]} : undefined,
         }))
       }}/>
-    <div className="wx-key" style={wide ? {position:"absolute",width:1,height:1,overflow:"hidden",clipPath:"inset(50%)"} : undefined}>{lines.filter(w=>w.focus).reverse().map(w=>
+    <div className="wx-key" >{lines.filter(w=>w.focus && (!wide || !w.final)).reverse().map(w=>
       <b key={w.winter} style={{color:w.color}}>{w.text}{!w.final && ' so far'}</b>)}</div>
     <details><summary>Snow totals by winter</summary>
       <small>This winter can still change.</small>
       {lines.map(w=><div key={w.winter} className="wx-row"><span>{w.winter} through {shortDate(w.last.date)}</span>
         <b>{w.last.total.toFixed(1)}″</b></div>)}
     </details>
-  </section>
+  </>
 }
