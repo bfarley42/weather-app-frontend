@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { API_URL } from '../config';
 import { placeFor, type Place } from '../utils/cityComparison';
 import { yearsIn } from '../utils/cityYears';
-import { amount, estimatedYears, contextLines, matchingOriginal, coverageNote, estimateNote, available, publicNote, stationLine, comparable, measureNames, periodLabel, summary, thenLink, timeline, type Report } from '../utils/thenNow';
+import { NOAA_AREA, amount, estimatedYears, contextLines, matchingOriginal, coverageNote, estimateNote, available, publicNote, stationLine, comparable, measureNames, periodLabel, summary, thenLink, timeline, type Report } from '../utils/thenNow';
 import ComparisonHeader from './ComparisonHeader';
 import ComparisonYears from './ComparisonYears';
 import StationSearch from './StationSearch';
@@ -50,6 +50,7 @@ function History({ data, dark, params, change }: {
     publicNote(item.then.note), publicNote(item.now.note),
   ]);
   details.delete(reason);
+  if (item.station?.role === 'noaa') details.delete(NOAA_AREA);     // the station line says it
   details.delete('');
   const card = 'snowfall-chart-card cc-card' + (dark ? ' dark' : '');
   const unit = metric === 'snow' ? 'snow season' : metric === 'rain' ? 'year' : metric;

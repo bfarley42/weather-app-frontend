@@ -136,6 +136,16 @@ test('one station explanation and consistent temperature units', () => {
   assert.equal(publicNote('1.2 °F or -2 °F'), '1.2°F or -2°F');
 });
 
+test('NOAA rain estimates are labelled, never shown as a station', () => {
+  const label = 'Estimated by NOAA for this area.';
+  const station = { role: 'noaa', name: "NOAA's estimate for this area", station_id: 'NOAA', distance_mi: 0 };
+  assert.equal(stationLine({ station }, data.place), label);
+  const reason = "The rain gauge at Eugene changed, so its totals can't be compared, so this uses NOAA's own estimate.";
+  assert.equal(stationLine({ station: { ...station, reason } }, data.place), label + ' ' + reason);
+  const filled = { kind: 'missing_years', text: 'Oakland has 9 of 10 years in 1977–1986. 1981: ' + label };
+  assert.equal(estimateNote([filled], new Set([1981])), 'Diamonds mark years estimated by NOAA for this area.');
+});
+
 test('one legend note distinguishes nearby estimates from NOAA corrections', () => {
   const nearby = {kind: 'missing_years'}, carried = {kind: 'carried'};
   const years = new Set([1983,1984,1985,1986]);
