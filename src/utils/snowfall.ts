@@ -193,7 +193,7 @@ export function snowBars(days: SnowfallDay[], end: string, count = 14): SnowBar[
 }
 
 /** Season-to-date snowfall through `end` from the days with a value; null when there are none. */
-export function seasonTotal(days: SnowfallDay[], start: string, end: string): number | null {
+export function seasonTotal(days: Pick<SnowfallDay, 'date' | 'trace' | 'snowfall_in'>[], start: string, end: string): number | null {
   const known = days.filter(d => d.date >= start && d.date <= end && (d.trace || d.snowfall_in != null));
   if (!known.length) return null;
   return Math.round(known.reduce((sum, d) => sum + (d.trace ? 0 : d.snowfall_in ?? 0), 0) * 10) / 10;
@@ -214,7 +214,7 @@ export function snowPlot(bar: SnowBar, today = false) {
 }
 
 
-export function snowTotalText(days: SnowfallDay[], start: string, end: string, today = false) {
+export function snowTotalText(days: Pick<SnowfallDay, 'date' | 'trace' | 'snowfall_in'>[], start: string, end: string, today = false) {
   const total = seasonTotal(days, start, end);
   if (total === 0 && days.some(d => d.trace && d.date >= start && d.date <= end)) return 'Trace';
   return total == null ? missingSnow(today) : inches(total);

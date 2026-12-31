@@ -1,3 +1,4 @@
+import { historyNote, type HistoryNotes } from '../utils/estimates';
 import { official } from '../utils/estimates';
 // src/components/Top10Chart.tsx
 // Animated countdown bar chart for top 10 rankings
@@ -14,6 +15,7 @@ interface TopRankingItem {
 
 interface TopRankingData {
   note?: string;
+  not_enough_history?: HistoryNotes;
   station_id: string;
   station_name: string;
   metric: string;
@@ -101,7 +103,7 @@ export default function Top10Chart({
       
       const result: TopRankingData = await response.json();
       const eligible = (result.items ?? []).filter(item => official(item.value,item.estimated,metric));
-      if (result.note) result.items = [];
+      if (result.note || historyNote(result.not_enough_history, metric)) result.items = [];
       else if (eligible.length !== result.items?.length) result.items = eligible.map((item,index) => ({...item, rank:index+1}));
       setData(result);
       
@@ -341,9 +343,9 @@ export default function Top10Chart({
           color: darkMode ? '#9CA3AF' : '#6B7280'
         }}>
           <div style={{ fontSize: '48px', marginBottom: '16px' }}>📊</div>
-          <p style={{ margin: 0 }}>{data.note ? 'Not enough history yet' : 'Not enough official data'}</p>
+          <p style={{ margin: 0 }}>{data.note || historyNote(data.not_enough_history, metric) || 'Not enough official data'}</p>
           <p style={{ margin: '8px 0 0', fontSize: '13px' }}>
-            {!data.note && 'Try a different metric or date range'}
+            {!data.note && !historyNote(data.not_enough_history, metric) && 'Try a different metric or date range'}
           </p>
         </div>
       )}
@@ -464,7 +466,7 @@ export default function Top10Chart({
       )}
 
       {/* Date range info */}
-      {data && !data.note && (
+      {data && !data.note && !historyNote(data.not_enough_history, metric) && (
         <div style={{
           marginTop: '20px',
           paddingTop: '16px',

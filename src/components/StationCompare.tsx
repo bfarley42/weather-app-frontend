@@ -321,11 +321,12 @@ const getCurrentValues = () => {
     ...station,
     color: lineColors[index % lineColors.length].hex,
     note: compareData.stations.find(row => row.station_id === station.station_id)?.estimated_text ?? (currentData[station.station_id] == null ? 'Not reported' : null),
-    value: rankValue(currentData[station.station_id], compareData.stations.find(row => row.station_id === station.station_id) ?? {}),
+    total: comparisonValue(currentData[station.station_id]),
+    rankedTotal: rankValue(currentData[station.station_id], compareData.stations.find(row => row.station_id === station.station_id) ?? {}),
   }));
 
   // Sort by value but keep assigned colors
-  return withColors.sort((a, b) => (b.value ?? -Infinity) - (a.value ?? -Infinity));
+  return withColors.sort((a, b) => (b.rankedTotal ?? -Infinity) - (a.rankedTotal ?? -Infinity));
 };
 
   // Build ECharts option
@@ -777,13 +778,13 @@ series: series.map((s, index) => {
             {getCurrentValues().map((station, index) => (
               <div
                 key={station.station_id}
-                className={`value-card ${index === 0 && station.value != null ? 'leader' : ''}`}
+                className={`value-card ${index === 0 && station.rankedTotal != null ? 'leader' : ''}`}
                 style={{ borderLeftColor:  station.color }}
               >
-                <span className="value-rank">{station.value == null ? '—' : '#' + (index + 1)}</span>
+                <span className="value-rank">{station.rankedTotal == null ? '—' : <>#{index + 1}</>}</span>
                 <span className="value-name">{station.display_name}{station.note && <small className="reading-reason">{station.note}</small>}</span>
                 <span className="value-amount" style={{ color: station.color }}>
-                  {station.value == null ? '—' : station.value.toFixed(2) + ' ' + (compareData?.unit || '')}
+                  {station.total == null ? '—' : <>{station.total.toFixed(2)} {compareData?.unit || ''}</>}
                 </span>
               </div>
             ))}

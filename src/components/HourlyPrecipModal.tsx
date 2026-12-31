@@ -50,11 +50,11 @@ export default function HourlyPrecipModal({
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
 
-  const sourceNote = rainSources(precipData, historicalDay?.estimated?.rain?.text ?? rainSource);
+  const sourceNote = rainSources(precipData, historicalDay ? undefined : rainSource);
   const context = historicalDay && precipitationContext(historicalDay);
   const noHourlyEvidence = historicalDay?.coverage.precip_hours_with_evidence === 0;
 
-  const dailyOnly = noHourlyEvidence && (historicalDay?.precip_unverified === false || historicalDay?.estimated?.rain)
+  const dailyOnly = noHourlyEvidence && (historicalDay?.precip_unverified === false && !historicalDay.estimated?.rain)
     ? precipitationDisplay(historicalDay).text : null;
 
   // Fetch hourly precip data when modal opens

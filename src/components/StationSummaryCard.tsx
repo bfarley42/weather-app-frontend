@@ -1,5 +1,5 @@
 import { EstimateLabel } from './EstimateLabel';
-import { sources as estimateSources, type Estimated } from '../utils/estimates';
+import { sources as estimateSources, snowGaps, type HistoryNotes, type Estimated } from '../utils/estimates';
 import { displayField, loadRecent, nearbyNote, reading, sunshineDetail, type Recent, type RecentDay } from '../utils/recent';
 // src/components/StationSummaryCard.tsx
 /**
@@ -61,7 +61,7 @@ import { fetchSnowSoFar } from '../api/snowSoFar';
 import { fetchRadarNow } from '../api/radarNow';
 import { currentSummaryPath, hourlyStationId, nowStationLabel, placeSource, stationCaption, type Place, type NowStation } from '../utils/locationSelection';
 import type { RadarNow } from '../utils/nowConditions';
-import { recentSnowCard, todaySnowCard, type SnowSoFar } from '../utils/snowSoFar';
+import { pastSnowCard, recentSnowCard, todaySnowCard, type SnowSoFar } from '../utils/snowSoFar';
 import { addDays, localDate, snowTotalText, snowAmount } from '../utils/snowfall';
 import { stationHour, todayHighLow, windText } from '../utils/todayRange';
 // The animated sky (default; ?sky=0 turns it off) loads after the cards have painted.
@@ -244,6 +244,7 @@ interface MonthlyRecords {
 
 interface StationRecords {
   note?: string;
+  not_enough_history?: HistoryNotes;
   record_source?: RecordSource | null;
   station_id: string;
   date_label: string;
@@ -611,17 +612,28 @@ useEffect(() => {
   const nowLabel = historicalDay ? null : nowStationLabel(nowStation ?? summary.now_station);
   const today = summary.daily_history?.find(day => day.day_label === 'Today');
   // Tile values for the shown calendar day (Today: midnight to now).
-  const estimates = historicalDay ? historicalDay.estimated : today?.estimated;
+  const supplied = historicalDay ? historicalDay.estimated : today?.estimated;
+  const storedSnow = snowDay?.trace || snowDay?.snowfall_in != null;
+  const combinedHigh = shown?.high_f ?? shown?.high_so_far_f;
+  const combinedLow = shown?.low_f ?? shown?.low_so_far_f;
+  const combinedRain = shown?.precip_in ?? shown?.precip_so_far_in;
+  const estimates = supplied ? { ...supplied } : null;
+  if (estimates) {
+    if (reading(combinedHigh) != null) delete estimates.high;
+    if (reading(combinedLow) != null) delete estimates.low;
+    if (reading(combinedRain) != null || combinedRain?.trace) delete estimates.rain;
+    if (!evidence || (historicalDay && storedSnow) || reading(shown?.snow_in) != null || shown?.snow_in?.trace) delete estimates.snow;
+  }
   const rainSource = estimates?.rain;
   const hourlyRain = !historicalDay ? last_24h.estimated?.rain?.text : undefined;
   const precipContext = historicalDay && precipitationContext(historicalDay);
   const pastTiles = historicalDay && historicalTileDetails(historicalDay);
-  const high = estimates?.high ? undefined : shown?.high_f ?? shown?.high_so_far_f;
-  const low = estimates?.low ? undefined : shown?.low_f ?? shown?.low_so_far_f;
-  const rain = rainSource ? undefined : shown?.precip_in ?? shown?.precip_so_far_in;
+  const high = estimates?.high ? undefined : combinedHigh;
+  const low = estimates?.low ? undefined : combinedLow;
+  const rain = rainSource ? undefined : combinedRain;
   const pastCondition = shown?.condition?.status ? displayField(shown.condition, '') : historicalDay?.dominant_condition;
   // Do not credit a different combined observation when displaying a labelled day value.
-  const effectiveDay = estimates && tileDate ? { ...shown, date: tileDate, estimates,
+  const effectiveDay = estimates && Object.keys(estimates).length && tileDate ? { ...shown, date: tileDate, estimates,
     ...(estimates.high && {high_f:undefined, high_so_far_f:undefined}),
     ...(estimates.low && {low_f:undefined, low_so_far_f:undefined}),
     ...(estimates.rain && {precip_in:undefined, precip_so_far_in:undefined}),
@@ -666,12 +678,17 @@ useEffect(() => {
   const gaugeNote = rainSource?.method === 'low_gauge' ? rainSource.text : null;
   const shownRain = gaugeNote ? '—' : rain?.status ? displayField(rain, '″') : precipText;
   const snowRow = historicalDay ?? summary.daily_history?.find(d=>d.date===snowDate);
-  const labelledSnow = snowRow?.estimated?.snow;
+  const forecastSnow = snowDay?.trace ? 0 : snowDay?.snowfall_in ??
+    (supplied?.snow ? reading(shown?.snow_in) : null) ??
+    (estimates?.snow ? historicalDay?.snow_in ?? null : null);
+  const labelledSnow = !evidence || storedSnow ? undefined : historicalDay ? estimates?.snow : snowRow?.estimated?.snow;
   const heroSky = fallback ? fallback.sky_code : now ? now.skyCode : current.sky_code;
   const heroWx = fallback ? fallback.wx_code : now ? now.wxCode : current.wx_code;
   const heroCondition = fallback ? fallback.condition : now ? now.label : current.condition;
   const liveCard = historicalDay ? null : todaySnowCard(snowDay, yesterdaySoFar, todaySoFar);
-  const snowCard = snowEnd && snowfall && recentSnowCard(snowEnd, snowfall.days, !!historicalDay, liveCard);
+  const recentSnow = snowEnd && snowfall && recentSnowCard(snowEnd, snowfall.days, !!historicalDay, liveCard);
+  // The seasonal visibility rule can hide a positive NOAA analysis without station depth.
+  const snowCard = recentSnow || (historicalDay && supplied?.snow && storedSnow ? pastSnowCard(snowDay) : null);
   const wind = heroWind(live, current);
   const gust = currentGust(live, wind.mph, current.wind_gust_mph);
   const heroWindMph = fallback ? fallback.wind_mph : wind.mph;
@@ -954,17 +971,20 @@ useEffect(() => {
             <div className="snowfall-status">{shown?.snow_in ? displayField(shown.snow_in, '″') : '—'}</div>
           </div>
         </div> : snowCard && <SnowfallTile source={shown?.snow_in?.status && historicalDay ? null : source}
-        card={shown?.snow_in?.status && (historicalDay || (!snowCard.estimate && snowCard.amount === 'Not reported yet'))
+        card={!(historicalDay?.estimated?.snow && storedSnow) && shown?.snow_in?.status && (historicalDay || (!snowCard.estimate && snowCard.amount === 'Not reported yet'))
           ? { ...snowCard, amount: displayField(shown.snow_in, '″'), tag: null } : snowCard} darkMode={darkMode} onOpen={() => setShowSnowfallModal(true)} />}
       {/* Today: snow or rain still expected today (NWS); loads after paint, hidden when nothing meaningful. */}
       {!historicalDay && stationId && summary?.timezone && <ForecastPrecipTile stationId={stationId}
         date={localDate(summary.timezone)} darkMode={darkMode} onOpen={openTodayAmounts} />}
 
       {/* Past days: the NWS forecast captured for the day against what was measured (hidden until captured). */}
-      {historicalDay && stationId && <ForecastVsMeasuredTile estimated={historicalDay.estimated} stationId={stationId} date={historicalDay.local_date}
-        measured={{ high_f: historicalDay.high_f, low_f: historicalDay.low_f, precip_in: historicalDay.precip_in,
-          precip_is_trace: precipText === 'Trace', snow_is_trace: snowDay?.trace,
-          snow_in: estimates?.snow ? historicalDay.snow_in ?? null : snowDay?.trace ? 0 : snowDay?.snowfall_in ?? null }}
+      {historicalDay && stationId && <ForecastVsMeasuredTile estimated={estimates && Object.keys(estimates).length ? estimates : null} stationId={stationId} date={historicalDay.local_date}
+        measured={{ high_f: supplied?.high ? reading(combinedHigh) ?? historicalDay.high_f : historicalDay.high_f,
+          low_f: supplied?.low ? reading(combinedLow) ?? historicalDay.low_f : historicalDay.low_f,
+          precip_in: supplied?.rain ? reading(combinedRain) ?? historicalDay.precip_in : historicalDay.precip_in,
+          precip_is_trace: supplied?.rain && rain ? !!rain.trace : precipText === 'Trace',
+          snow_is_trace: storedSnow ? snowDay?.trace : supplied?.snow && shown?.snow_in?.trace,
+          snow_in: forecastSnow }}
         preliminary={!!historicalDay.is_preliminary} darkMode={darkMode} />}
 
       {/* NWS 7-day forecast (Today only) */}
@@ -1076,7 +1096,7 @@ useEffect(() => {
     {(() => {
       const today = summary.daily_history?.find(d => d.day_label === "Today");
       
-      if (!today || today.normal_high_f === null || today.normal_low_f === null) {
+      if (!today || today.normal_high_f == null || today.normal_low_f == null) {
         return <div className="no-data">Normal data unavailable</div>;
       }
       
@@ -1186,11 +1206,15 @@ useEffect(() => {
     ============================================================ */}
 
 {(() => {
-  const showSnowCard = !!snowCard || !!labelledSnow;
+
   const hasSnowYesterday = !!snowDay?.trace || (snowDay?.snowfall_in ?? 0) > 0;
   const weekStart = snowEnd && addDays(snowEnd, -6);
-  const weekSnow = weekStart && snowEnd && snowfall ? snowTotalText(snowfall.days, weekStart, snowEnd, true) : 'Not reported yet';
-  const yesterdayAmount = snowCard && snowCard.day === 'yesterday' && snowCard.estimate
+  const gaps = evidence && weekStart && snowEnd ? snowGaps(snowfall?.days ?? [], summary.daily_history ?? [], weekStart, snowEnd) : [];
+  const showSnowCard = !!snowCard || !!labelledSnow || gaps.length > 0 ||
+    (!!snowRow?.estimated?.snow && hasSnowYesterday);
+  const weekDays = [...(snowfall?.days ?? []), ...gaps.map(d => ({ date: d.date, trace: false, snowfall_in: d.snow_in }))];
+  const weekSnow = weekStart && snowEnd && weekDays.length ? snowTotalText(weekDays, weekStart, snowEnd, true) : 'Not reported yet';
+  const yesterdayAmount = !storedSnow && snowCard && snowCard.day === 'yesterday' && snowCard.estimate
     ? snowCard.amount + ' est.' : snowDay ? snowAmount(snowDay) : 'No report';
 
   return (
@@ -1220,7 +1244,7 @@ useEffect(() => {
             </div>
             
             <div className="snow-total">
-              {weekSnow}<EstimateLabel source={estimateSources(summary.daily_history ?? [],'snow')}/>
+              {weekSnow}<EstimateLabel source={estimateSources(gaps, 'snow')}/>
             </div>
           </div>
         </div>
@@ -1324,7 +1348,7 @@ useEffect(() => {
 {!thread && records && source && records.station_id === stationId &&
   <div className="station-source records-station">Records from {source}</div>}
 {/* Records Cards Row */}
-{records?.note ? <p role="status">Not enough history yet</p> : records?.daily && records.monthly && (
+{records?.note ? <p role="status">{records.note}</p> : records?.daily && records.monthly && (
   <div className="half-cards-row">
     
     {/* CARD: Temperature Records */}
@@ -1340,21 +1364,23 @@ useEffect(() => {
           <div className="records-row-label">{records.date_label}</div>
           <div className="records-values">
             <div className="record-item high">
+              {records.not_enough_history?.high ? <small className="reading-reason">{records.not_enough_history.high.text}</small> : <>
               <span className="record-value">
                 {records.daily.record_high_f != null ? `${Math.round(records.daily.record_high_f)}°` : '--'}
               </span>
               {records.daily.record_high_year && (
                 <span className="record-year">{records.daily.record_high_year}</span>
-              )}
+              )}</>}
             </div>
             <span className="record-separator">/</span>
             <div className="record-item low">
+              {records.not_enough_history?.low ? <small className="reading-reason">{records.not_enough_history.low.text}</small> : <>
               <span className="record-value">
                 {records.daily.record_low_f != null ? `${Math.round(records.daily.record_low_f)}°` : '--'}
               </span>
               {records.daily.record_low_year && (
                 <span className="record-year">{records.daily.record_low_year}</span>
-              )}
+              )}</>}
             </div>
           </div>
         </div>
@@ -1366,21 +1392,23 @@ useEffect(() => {
           <div className="records-row-label">{records.month_label}</div>
           <div className="records-values">
             <div className="record-item high">
+              {records.not_enough_history?.high ? <small className="reading-reason">{records.not_enough_history.high.text}</small> : <>
               <span className="record-value">
                 {records.monthly.record_high_f != null ? `${Math.round(records.monthly.record_high_f)}°` : '--'}
               </span>
               {records.monthly.record_high_year && (
                 <span className="record-year">{records.monthly.record_high_year}</span>
-              )}
+              )}</>}
             </div>
             <span className="record-separator">/</span>
             <div className="record-item low">
+              {records.not_enough_history?.low ? <small className="reading-reason">{records.not_enough_history.low.text}</small> : <>
               <span className="record-value">
                 {records.monthly.record_low_f != null ? `${Math.round(records.monthly.record_low_f)}°` : '--'}
               </span>
               {records.monthly.record_low_year && (
                 <span className="record-year">{records.monthly.record_low_year}</span>
-              )}
+              )}</>}
             </div>
           </div>
         </div>
@@ -1414,7 +1442,8 @@ useEffect(() => {
   </div>
       
       <div className="records-body">
-        {/* Daily Record Row - single day max (keeping for context) */}
+        {records.not_enough_history?.[showSnowRecords ? 'snow' : 'rain'] ?
+          <small className="reading-reason">{records.not_enough_history[showSnowRecords ? 'snow' : 'rain']?.text}</small> : <>
         <div className="records-row">
           <div className="records-row-label">{records.date_label}</div>
           <div className="records-values single">
@@ -1461,6 +1490,7 @@ useEffect(() => {
             </div>
           </div>
         </div>
+        </>}
       </div>
     </div>
     

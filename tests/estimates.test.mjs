@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { reportedTotal, rainSources, sources, official, rankValue, estimateTip } from '../src/utils/estimates.ts';
+import { snowGaps, measuredPoint, historyNote, reportedTotal, rainSources, sources, official, rankValue, estimateTip } from '../src/utils/estimates.ts';
 import { precipitationDisplay } from '../src/utils/historicalTileDetails.ts';
 
 test('a dry day and a missing day stay distinct', () => {
@@ -37,4 +37,31 @@ test('estimates including zero cannot enter the standings', () => {
   assert.equal(official(10, {rain:{}}, 'high'), true);
   assert.equal(official(10, true, 'low'), false);
   assert.equal(official(null, undefined, 'low'), false);
+});
+
+test('Berlin keeps 8.4 inches and only adds estimates for uncovered dates', () => {
+  const history = [14,15,16,17].map(d => ({date:'2026-12-'+d, estimated:{snow:{text:'Estimate'}}, snow_in:1}));
+  const days = [
+    {date:'2026-12-14', trace:true, snowfall_in:null},
+    {date:'2026-12-15', trace:false, snowfall_in:0},
+    {date:'2026-12-16', trace:false, snowfall_in:8.4},
+  ];
+  assert.deepEqual(snowGaps(days, history, '2026-12-14', '2026-12-16'), []);
+  assert.deepEqual(snowGaps(days, history, '2026-12-14', '2026-12-17'), [history[3]]);
+});
+
+test('temperature markers consider only the measured field and skip gaps', () => {
+  const days = [{estimated:{high:{}}},{estimated:{low:{}}},{},{}];
+  assert.deepEqual(measuredPoint([100,70,70,null],days,'high','max'), {index:1,value:70});
+  assert.deepEqual(measuredPoint([0,-10,12,null],days,'low','min'), {index:0,value:0});
+  assert.deepEqual(measuredPoint([50,30,41,null],days,'avg','min'), {index:2,value:41});
+  assert.equal(measuredPoint([100],days,'high','max'), undefined);
+});
+
+test('history messages are specific to the selected measure', () => {
+  const notes = {rain:{text:'Four years of rain'},high:{text:'Only one high'}};
+  assert.equal(historyNote(notes,'precipitation'), 'Four years of rain');
+  assert.equal(historyNote(notes,'hottest'), 'Only one high');
+  assert.equal(historyNote(notes,'snowfall'), undefined);
+  assert.equal(historyNote(undefined,'coldest'), undefined);
 });

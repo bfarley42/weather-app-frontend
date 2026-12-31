@@ -137,13 +137,13 @@ export default function WeatherSummary({ data, stationId, stationName, startDate
   const snowyDays = data.filter(d => d.snow_in != null && d.snow_in > 0.1).length;
 
   const formatDate = (dateStr: string) => {
-    const date = new Date(dateStr);
+    const date = new Date(dateStr + 'T12:00:00');
     return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   };
 
   const formatDateRange = (start: string, end: string) => {
-    const startDate = new Date(start);
-    const endDate = new Date(end);
+    const startDate = new Date(start + 'T12:00:00');
+    const endDate = new Date(end + 'T12:00:00');
     const startStr = startDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
     const endStr = endDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
     return `${startStr} - ${endStr}`;
@@ -198,9 +198,12 @@ export default function WeatherSummary({ data, stationId, stationName, startDate
           <div className="stat-value precip">
             {totalPrecip == null ? '—' : totalPrecip.toFixed(2) + '"'}<EstimateLabel source={rainSources}/>
           </div>
-          {totalPrecip != null && validPrecip.length === data.length && <Variance value={formatPrecipVariance(totalPrecip, normalPrecipTotal)} />}
+          {totalPrecip != null && <Variance value={formatPrecipVariance(totalPrecip, normalPrecipTotal)} />}
           <div className="stat-detail">
-            {validPrecip.length < data.length ? rainReasons || (totalPrecip == null ? 'Rain not reported' : 'Some days have no report') : rainyDays + ' rainy days'}
+            {totalPrecip != null && rainyDays + ' rainy days'}
+            {validPrecip.length < data.length && <small className="reading-reason">
+              {rainReasons || (totalPrecip == null ? 'Rain not reported' : 'Some days have no report')}
+            </small>}
           </div>
         </div>
 
