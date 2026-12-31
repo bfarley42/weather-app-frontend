@@ -127,7 +127,7 @@ export default function ComparisonYears({ rare, metric, pair, years, data, histo
     {available.length ? <>
       {yearChart}
       <input className="cc-slider" type="range" aria-label="Choose a year" min={0} max={last} value={index}
-        aria-valuetext={yearLabel(year, metric)} onChange={e => choose(Number(e.target.value))} />
+        aria-valuetext={yearLabel(year, metric) + (historyView?.estimated.has(year) ? ' (estimated)' : '')} onChange={e => choose(Number(e.target.value))} />
       <div className="cc-year"><b>{yearLabel(year, metric)}</b>
         {(historyView ? available : sides).map(s => {
           const v = pair[s][index];

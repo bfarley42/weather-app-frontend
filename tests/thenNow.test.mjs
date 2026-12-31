@@ -143,3 +143,13 @@ test('one legend note distinguishes nearby estimates from NOAA corrections', () 
   assert.match(estimateNote([nearby, carried], years), /nearby stations or NOAA/);
   assert.doesNotMatch(estimateNote([carried], years), /nearby/);
 });
+
+test('rain shows the API percentage below the headline only when supplied', () => {
+  const rain = { ...winter, element: 'rain', direction: 'less', change: -3.95,
+    then: {status: 'shown', value: 21.16}, now: {status: 'shown', value: 17.21},
+    sentence: 'Rain decreased (-19 %).' };
+  const result = summary(rain, data);
+  assert.match(result.explanation, /\(-19%\)\.$/);
+  assert.doesNotMatch(result.headline, /%/);
+  assert.doesNotMatch(summary({...rain, sentence: null}, data).explanation, /%/);
+});

@@ -203,8 +203,10 @@ export function summary(m: Measure, data: Report) {
     : !direction ? name + ' in ' + city
     : temp ? subject + ' about ' + amount(metric, change) + ' ' + direction
     : 'About ' + change.toFixed(1) + ' ' + (direction === 'less' ? 'fewer' : direction) + ' inches of ' + name.toLowerCase() + interval;
+  // Keep the API's rounded rain change out of the headline.
+  const percent = metric === 'rain' && m.sentence?.match(/\(([+−-]?\d+(?:\.\d+)?)\s*%\)/)?.[1];
   const explanation = city + (temp ? '’s ' + metric + 's' : '') + ' averaged ' +
     amount(metric, m.then.value!) + (temp ? '' : interval) + ' in ' + then + coverage(m.then) + ' and ' +
-    amount(metric, m.now.value!) + ' in ' + now + coverage(m.now) + '.';
+    amount(metric, m.now.value!) + ' in ' + now + coverage(m.now) + (percent ? ' (' + percent + '%)' : '') + '.';
   return { headline, explanation, context: [nearby, context(m, data.then, data.now, then, now)].filter(Boolean).join(' ') };
 }
