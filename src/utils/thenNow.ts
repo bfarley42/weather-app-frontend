@@ -15,16 +15,18 @@ export type Measure = Values & {
   then_off_trend_f?: number; now_off_trend_f?: number;
   element: Season; label: string; notes: Note[]; original?: (Values & { station?: Station; station_id?: string }) | null;
   station?: (Station & {
-    role: 'history' | 'nearby' | 'joined'; reason?: string | null;
+    role: 'history' | 'nearby' | 'joined' | 'noaa'; reason?: string | null;
     then_station?: Station & { shared_years: number } | null;
   }) | null;
   confidence?: { level: 'high' | 'medium' | 'low'; text: string } | null;
-  basis: 'joined' | 'own' | 'no_claim' | 'noaa_corrected' | 'no_data';
+  basis: 'joined' | 'own' | 'no_claim' | 'noaa_corrected' | 'noaa_grid' | 'no_data';
 };
 export type Report = {
   then: string; now: string; elements: Measure[]; notes: Note[];
   place: { label: string; history_station: string; station_name: string };
 };
+
+export const NOAA_AREA = 'Estimated by NOAA for this area.';
 
 // Raw validation reasons are for API clients, not report copy.
 export function publicNote(text?: string | null) {
@@ -35,6 +37,7 @@ export function stationLine(item: Measure, place: Report['place'],
   reason = publicNote(item.station?.reason || item.notes?.find(n => n.kind === 'other_station')?.text)) {
   const source = item.station;
   if (!source) return 'Measured at ' + place.station_name + ' (' + place.history_station + ').';
+  if (source.role === 'noaa') return reason ? NOAA_AREA + ' ' + reason : NOAA_AREA;
   const describe = (s: Station) => s.name + ' (' + s.station_id + '), ' + s.distance_mi + ' mi away';
   if (!source.then_station && reason.includes(source.name) && /\d+ (?:miles?|mi) away/.test(reason)) {
     return reason.replace(source.name, source.name + ' (' + source.station_id + ')');
@@ -70,6 +73,8 @@ export function coverageNote(p: Period, span: string) {
 
 export function estimateNote(notes: Note[], estimated: Set<number>) {
   const kinds = new Set(notes.map(n => n.kind));
+  const missing = notes.filter(n => n.kind === 'missing_years');
+  if (missing.length && missing.every(n => n.text?.includes(NOAA_AREA))) return 'Diamonds mark years estimated by NOAA for this area.';
   const nearby = kinds.has('missing_years');
   const corrected = kinds.has('carried');
   if (nearby && corrected) return 'Diamonds mark estimates from nearby stations or NOAA’s latest correction.';
