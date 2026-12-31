@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ArrowLeft, Sun, Moon } from 'lucide-react'
-import { degrees, levels, loadReport, title } from './data'
+import { degrees, levelLabel, pendingNote, loadReport, title } from './data'
 import { Ranks, Violin, ExtraChart, Snow } from './Charts'
 import ReportDisclaimer from '../components/ReportDisclaimer'
 import './weird.css'
@@ -11,9 +11,10 @@ export default function Weird() {
   const [key, choose] = useState(report.lead_window)
   const [message, setMessage] = useState('')
   const frame = report.windows.find(w => w.key === key) ?? report.windows[0]
+  const note = frame.record?.status === "provisional" ? pendingNote : ""
   const race = report.snow_race
   async function share() {
-    const text = [report.badge + ' · ' + report.place.label, frame.name, frame.headline, frame.sentence].join(' ')
+    const text = [report.badge + ' · ' + report.place.label, frame.name, frame.headline, frame.sentence, note].filter(Boolean).join(' ')
     try {
       if (navigator.share) await navigator.share({ title, text })
       else {
@@ -34,7 +35,7 @@ export default function Weird() {
       </header>
       <div className="wx-place"><b>{report.place.label}</b><small>{report.badge}</small></div>
       <div className="wx-lead">
-        <div aria-live="polite"><h1>{frame.headline}</h1><p>{frame.sentence}</p></div>
+        <div aria-live="polite"><h1>{frame.headline}</h1><p>{frame.sentence}</p>{note && <small className="wx-accent">{note}</small>}</div>
         <button className={frame.level >= 2 ? 'wx-share' : ''} onClick={share}>Share this</button>
       </div>
       <div role="status">{message}</div>
@@ -45,7 +46,7 @@ export default function Weird() {
             <span>{w.name}
               {w.main && <small>{degrees(w.main,w.main.value).replace('°F','°')} high{!w.final && ' so far'}, {degrees(w.main,w.main.normal).replace('°F','°')} is normal</small>}
             </span>
-            <span className={w.level ? 'wx-accent' : ''}>{levels[w.level]}</span>
+            <span className={w.level ? 'wx-accent' : ''}>{levelLabel(w)}</span>
           </button>)}
         </section>
         <div className="wx-stack" key={frame.key}>

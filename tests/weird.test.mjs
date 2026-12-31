@@ -38,6 +38,10 @@ test('test reports stay separate and never change the sample', async () => {
   const today = id => fixture(sample,id).windows[0]
   assert.equal(today('cold').level,3)
   assert.equal(today('record').level,4)
+  assert.equal(today('record').record, undefined)
+  assert.deepEqual(today('tie').record, {status: 'tie', year: 2022})
+  assert.equal(today('provisional').record.status, 'provisional')
+  assert.doesNotMatch(today('provisional').headline, /^A record/)
   const tie = today('tie').main
   assert.deepEqual(tie.years.filter(p=>p.value===tie.value).map(p=>p.year),[2022,2026])
   assert.equal(fixture(sample,'warm').snow_race.show,false)

@@ -2,7 +2,7 @@ import type sample from './sample.json'
 
 // Preview only. These examples deliberately mix invented readings with
 // unchanged sample periods. Never mutate the imported sample.
-const cases = ['cold','record','tie','warm','short','gaps','long']
+const cases = ['cold','record','provisional','tie','warm','short','gaps','long']
 
 export function fixture(source: typeof sample, id: string | null) {
   if (!id || !cases.includes(id)) return null
@@ -23,12 +23,16 @@ export function fixture(source: typeof sample, id: string | null) {
     today.headline = 'A rare day below zero.'
     today.sentence = 'The high was −9°F. Only December 30, 1996 was colder in these 31 years.'
   }
-  if (id === 'record' || id === 'tie') {
+  if (id === 'record' || id === 'tie' || id === 'provisional') {
     const tie = id === 'tie'
     reading.value = tie ? 52 : 65
     main.axis = [10,75]
     today.level = 4
-    today.headline = tie ? 'A tie for the warmest December 30.' : 'A record high for December 30.'
+    if (tie) Object.assign(today, { record: { status: 'tie', year: 2022 } })
+    if (id === 'provisional') Object.assign(today, { record: { status: 'provisional' } })
+    today.headline = tie ? 'Today ties the record for December 30.'
+      : id === 'provisional' ? 'A provisional record high for December 30.'
+      : 'A record high for December 30.'
     today.sentence = tie ? 'Today reached 52°F, matching 2022.' : 'Today reached 65°F. The previous high was 52°F in 2022.'
   }
   if (id === 'warm') {
