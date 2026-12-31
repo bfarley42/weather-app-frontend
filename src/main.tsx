@@ -7,9 +7,12 @@ import App from './App.tsx'
 const DevSky = import.meta.env.DEV ? lazy(() => import('./sky/DevSky')) : null
 const devSky = DevSky && window.location.pathname.replace(/\/$/, '') === '/dev/sky'
 
+const Weird = lazy(() => import('./weird/Weird'))
+const preview = new URLSearchParams(location.search).get('weird') === 'preview'
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {devSky && DevSky ? <Suspense fallback={null}><DevSky /></Suspense> : <App />}
+    {preview ? <Suspense fallback={<p role="status">Loading…</p>}><Weird /></Suspense> : devSky && DevSky ? <Suspense fallback={null}><DevSky /></Suspense> : <App />}
   </StrictMode>,
 )
 
