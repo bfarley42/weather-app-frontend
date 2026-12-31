@@ -1,3 +1,4 @@
+import { EstimateLabel } from './EstimateLabel';
 // src/components/InteractiveGeoTimeline.tsx
 /**
  * Interactive Geographic Timeline Visualization
@@ -25,6 +26,7 @@ interface StationData {
 }
 
 interface DailyValue {
+  source?: string;
   obs_date: string;
   value: number | null;
 }
@@ -95,7 +97,8 @@ export default function InteractiveGeoTimeline({
 
           const daily_values = weatherData.map((d: any) => ({
             obs_date: d.obs_date,
-            value: getMetricValue(d, metric)
+            value: getMetricValue(d, metric),
+            source: d.estimated?.[metric === 'hot_days' ? 'high' : metric === 'freeze_days' ? 'low' : metric]?.text
           }));
 
           return {
@@ -688,6 +691,18 @@ export default function InteractiveGeoTimeline({
       borderRadius: '12px',
       padding: '20px'
     }}>
+      {stationData.map(station => {
+        const days = station.daily_values.slice(0, currentDateIndex + 1);
+        const sources = [...new Set(days.filter(day => day.value != null).map(day => day.source).filter(Boolean))];
+        const missing = days.filter(day => day.value == null);
+        if (!sources.length && !missing.length) return null;
+        return <div key={station.station_id}>
+          {station.name} <EstimateLabel source={sources.join(' · ')} />
+          {missing.length > 0 && <small className="reading-reason">
+            — {[...new Set(missing.map(day => day.source || 'Some days have no report'))].join(' · ')}
+          </small>}
+        </div>;
+      })}
       {/* Mode Control Bar */}
       <div style={{
         display: 'flex',
