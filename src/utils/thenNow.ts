@@ -1,4 +1,4 @@
-import type { Season } from './cityYears';
+import { yearsIn, type Season } from './cityYears.ts';
 
 type Note = { kind: string; text: string };
 type Period = { years?: string | null; used_years?: number[]; estimated_years?: number[]; years_used: number; years_expected?: number; value: number | null; status: string; reason?: string; note?: string };
@@ -28,15 +28,21 @@ export type Report = {
 
 // Raw validation reasons are for API clients, not report copy.
 export function publicNote(text?: string | null) {
-  return text && !/too few|\d+ needed|insufficient (?:data|years)|no_claim/i.test(text) ? text : '';
+  return text && !/too few|\d+ needed|insufficient (?:data|years)|no_claim/i.test(text) ? text.replace(/(\d)\s+°F/g, '$1°F') : '';
 }
 
-export function stationLine(item: Measure, place: Report['place']) {
+export function stationLine(item: Measure, place: Report['place'],
+  reason = publicNote(item.station?.reason || item.notes?.find(n => n.kind === 'other_station')?.text)) {
   const source = item.station;
   if (!source) return 'Measured at ' + place.station_name + ' (' + place.history_station + ').';
   const describe = (s: Station) => s.name + ' (' + s.station_id + '), ' + s.distance_mi + ' mi away';
-  if (source.then_station) return 'Then: ' + describe(source.then_station) + '. Now: ' + describe(source) + '.';
-  return 'Measured at ' + describe(source) + '.';
+  if (!source.then_station && reason.includes(source.name) && /\d+ (?:miles?|mi) away/.test(reason)) {
+    return reason.replace(source.name, source.name + ' (' + source.station_id + ')');
+  }
+  const line = source.then_station
+    ? 'Then: ' + describe(source.then_station) + '. Now: ' + describe(source) + '.'
+    : 'Measured at ' + describe(source) + '.';
+  return reason ? line + ' ' + reason : line;
 }
 
 export function matchingOriginal(item: Measure) {
@@ -52,10 +58,25 @@ export function matchingOriginal(item: Measure) {
   return raw;
 }
 
-export function usedYears(p: Period) {
-  const years = p.used_years;
-  if (!years?.length || years.length === years[years.length - 1] - years[0] + 1) return '';
-  return years.join(', ');
+export function coverageNote(p: Period, span: string) {
+  if (!p.used_years?.length) return '';
+  const used = new Set([...p.used_years, ...p.estimated_years ?? []]);
+  const missing = yearsIn(span).filter(year => !used.has(year));
+  if (!missing.length) return '';
+  if (missing.length === 1) return missing[0] + ' is missing.';
+  if (missing.length === 2) return missing.join(' and ') + ' are missing.';
+  return 'Years used for ' + span + ': ' + Array.from(used).sort().join(', ') + '.';
+}
+
+export function estimateNote(notes: Note[], estimated: Set<number>) {
+  const kinds = new Set(notes.map(n => n.kind));
+  const nearby = kinds.has('missing_years');
+  const corrected = kinds.has('carried');
+  if (nearby && corrected) return 'Diamonds mark estimates from nearby stations or NOAA’s latest correction.';
+  if (nearby) return 'Diamonds mark years estimated from nearby stations.';
+  const source = notes.find(n => n.kind === 'carried' || n.kind === 'filled');
+  if (corrected && !kinds.has('filled')) return 'Diamonds mark estimates using NOAA’s latest correction.';
+  return publicNote(source?.text) || (estimated.size ? 'Diamonds mark estimated years.' : '');
 }
 
 export function estimatedYears(item: Measure) {
@@ -182,8 +203,10 @@ export function summary(m: Measure, data: Report) {
     : !direction ? name + ' in ' + city
     : temp ? subject + ' about ' + amount(metric, change) + ' ' + direction
     : 'About ' + change.toFixed(1) + ' ' + (direction === 'less' ? 'fewer' : direction) + ' inches of ' + name.toLowerCase() + interval;
+  // Keep the API's rounded rain change out of the headline.
+  const percent = metric === 'rain' && m.sentence?.match(/\(([+−-]?\d+(?:\.\d+)?)\s*%\)/)?.[1];
   const explanation = city + (temp ? '’s ' + metric + 's' : '') + ' averaged ' +
     amount(metric, m.then.value!) + (temp ? '' : interval) + ' in ' + then + coverage(m.then) + ' and ' +
-    amount(metric, m.now.value!) + ' in ' + now + coverage(m.now) + '.';
+    amount(metric, m.now.value!) + ' in ' + now + coverage(m.now) + (percent ? ' (' + percent + '%)' : '') + '.';
   return { headline, explanation, context: [nearby, context(m, data.then, data.now, then, now)].filter(Boolean).join(' ') };
 }

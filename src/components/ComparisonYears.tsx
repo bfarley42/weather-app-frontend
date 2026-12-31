@@ -79,9 +79,14 @@ export default function ComparisonYears({ rare, metric, pair, years, data, histo
         const value = pair[s][index];
         const color = colors[s];
         // A lone year between two gaps has no line segment to draw.
-        const isolated = historyView ? pair[s].flatMap((n, j) =>
-          n != null && j !== index && pair[s][j-1] == null && pair[s][j+1] == null
-            ? [{ name: String(years[j]), coord: [j, n], symbolSize: 5, itemStyle: { borderWidth: 0 } }] : []) : [];
+        const markers = historyView ? pair[s].flatMap((n, j) => {
+          if (n != null && historyView.estimated.has(years[j])) {
+            return [{ name: String(years[j]), coord: [j, n], symbol: "diamond", symbolSize: j === index ? 16 : 10,
+              itemStyle: { color: dark ? "#5eead4" : "#007568", borderWidth: 1 } }];
+          }
+          return n != null && j !== index && pair[s][j-1] == null && pair[s][j+1] == null
+            ? [{ name: String(years[j]), coord: [j, n], symbolSize: 5, itemStyle: { borderWidth: 0 } }] : [];
+        }) : [];
         return {
           name: names[s], type: 'line' as const, data: pair[s], smooth: !historyView, connectNulls: false,
           showSymbol: false, itemStyle: { color }, lineStyle: { color, width: historyView ? 1.5 : 2.4 },
@@ -98,7 +103,7 @@ export default function ComparisonYears({ rare, metric, pair, years, data, histo
             data: [{ xAxis: index }] } : undefined,
           markPoint: { silent: true, symbol: 'circle', symbolSize: historyView ? 14 : 11,
             itemStyle: { color: historyView && dark ? '#fff' : color, borderColor: theme.panel, borderWidth: 2 }, label: { show: false },
-            data: value == null ? isolated : [...isolated, { name: names[s], coord: [index, value] }] },
+            data: value == null || historyView?.estimated.has(year) ? markers : [...markers, { name: names[s], coord: [index, value] }] },
         };
       }), ...(historyView?.periods ?? []).map(p => ({
         type: 'line' as const, silent: true, showSymbol: false,
@@ -122,7 +127,7 @@ export default function ComparisonYears({ rare, metric, pair, years, data, histo
     {available.length ? <>
       {yearChart}
       <input className="cc-slider" type="range" aria-label="Choose a year" min={0} max={last} value={index}
-        aria-valuetext={yearLabel(year, metric)} onChange={e => choose(Number(e.target.value))} />
+        aria-valuetext={yearLabel(year, metric) + (historyView?.estimated.has(year) ? ' (estimated)' : '')} onChange={e => choose(Number(e.target.value))} />
       <div className="cc-year"><b>{yearLabel(year, metric)}</b>
         {(historyView ? available : sides).map(s => {
           const v = pair[s][index];

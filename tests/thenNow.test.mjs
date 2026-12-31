@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { amount, matchingOriginal, estimatedYears, contextLines, publicNote, stationLine, available, comparable, periodLabel, summary, timeline } from '../src/utils/thenNow.ts';
+import { coverageNote, estimateNote, amount, matchingOriginal, estimatedYears, contextLines, publicNote, stationLine, available, comparable, periodLabel, summary, timeline } from '../src/utils/thenNow.ts';
 
 const record = {
   yearly: [{ year: 1898, value: 1 }, { year: 1901, value: 0 }, { year: 1903, value: 4 }],
@@ -119,4 +119,37 @@ test('recent records start at their first reading and preserve internal gaps', (
   assert.equal(timeline(record, false).earlier, true);
   assert.equal(timeline(record, false).years[0], 1900);
   assert.equal(timeline(record, true).years[0], 1898);
+});
+
+test('coverage names one or two gaps and counts estimates as used', () => {
+  const span = '2017–2026';
+  const p = { used_years: [2017,2018,2019,2020,2021,2023,2024,2025,2026] };
+  assert.equal(coverageNote(p, span), '2022 is missing.');
+  assert.equal(coverageNote({...p, estimated_years: [2022]}, span), '');
+  assert.equal(coverageNote({used_years: p.used_years.slice(1)}, span), '2017 and 2022 are missing.');
+  assert.match(coverageNote({used_years: p.used_years.slice(2)}, span), /^Years used/);
+});
+
+test('one station explanation and consistent temperature units', () => {
+  const station = { name: 'East', station_id: 'E', distance_mi: 6.3, reason: 'This uses East, 6 miles away.' };
+  assert.equal(stationLine({station}, {}), 'This uses East (E), 6 miles away.');
+  assert.equal(publicNote('1.2 °F or -2 °F'), '1.2°F or -2°F');
+});
+
+test('one legend note distinguishes nearby estimates from NOAA corrections', () => {
+  const nearby = {kind: 'missing_years'}, carried = {kind: 'carried'};
+  const years = new Set([1983,1984,1985,1986]);
+  assert.equal(estimateNote([nearby, nearby], years), 'Diamonds mark years estimated from nearby stations.');
+  assert.match(estimateNote([nearby, carried], years), /nearby stations or NOAA/);
+  assert.doesNotMatch(estimateNote([carried], years), /nearby/);
+});
+
+test('rain shows the API percentage below the headline only when supplied', () => {
+  const rain = { ...winter, element: 'rain', direction: 'less', change: -3.95,
+    then: {status: 'shown', value: 21.16}, now: {status: 'shown', value: 17.21},
+    sentence: 'Rain decreased (-19 %).' };
+  const result = summary(rain, data);
+  assert.match(result.explanation, /\(-19%\)\.$/);
+  assert.doesNotMatch(result.headline, /%/);
+  assert.doesNotMatch(summary({...rain, sentence: null}, data).explanation, /%/);
 });
