@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { fetchReport } from '../src/weird/feed.ts'
+import { fetchCities, fetchReport } from '../src/weird/feed.ts'
 
 const sample = JSON.parse(readFileSync(new URL('../src/weird/sample.json', import.meta.url)))
 const signal = new AbortController().signal
@@ -36,4 +36,17 @@ test('reject wrong city, unknown provenance and missing chart data', async t => 
     await assert.rejects(load(), /Invalid report/)
     stub.mock.restore()
   }
+})
+
+test('picker uses the supported cities from the report endpoint', async t => {
+  t.mock.method(globalThis, 'fetch', async url => {
+    assert.equal(url, '/api/weird/places')
+    return Response.json({ places: [sample.place] })
+  })
+  assert.deepEqual(await fetchCities('/api/weird', signal), [sample.place])
+})
+
+test('empty list can be retried instead of exposing unsupported cities', async t => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ places: [] }))
+  await assert.rejects(fetchCities('/api/weird', signal), /Invalid city list/)
 })

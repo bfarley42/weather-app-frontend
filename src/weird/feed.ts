@@ -6,12 +6,14 @@ export interface Report {
   windows: Frame[]
   snow_race?: Race | null
   badge: string
+  note?: string
   normalNote?: string
   snowNote?: string
 }
 
 type ResponseBody = Pick<Report, 'place' | 'lead_window' | 'windows' | 'snow_race'> & {
   sample: boolean
+  note?: string
   sample_note?: string
   normal_note?: string
   snow_note?: string
@@ -46,6 +48,18 @@ export async function fetchReport(endpoint: string, place: string, signal: Abort
     place: data.place, windows: data.windows, lead_window: data.lead_window, snow_race: race,
     badge: data.sample ? 'Sample data' : 'Live data',
     normalNote: data.sample ? data.sample_note : data.normal_note,
-    snowNote: data.snow_note,
+    snowNote: data.snow_note, note: data.note,
   }
+}
+
+export type City = Report['place']
+
+export async function fetchCities(endpoint: string, signal: AbortSignal): Promise<City[]> {
+  const response = await fetch(endpoint + '/places', { signal })
+  if (!response.ok) throw Error('Cities unavailable')
+  const { places } = await response.json()
+  if (!Array.isArray(places) || !places.length || !places.every(c =>
+    typeof c?.place === 'string' && c.place.startsWith('city:') &&
+    typeof c.label === 'string' && c.label.trim())) throw Error('Invalid city list')
+  return places
 }
