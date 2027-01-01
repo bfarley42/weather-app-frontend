@@ -1,7 +1,9 @@
+import StationBasemap from './StationBasemap';
+import type { MapStyle } from '../utils/mapTiles';
 // src/components/InteractiveStationMap.tsx
 // V2 - Cleaner UI, proximity-based loading, hover tooltips
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { MapContainer, TileLayer, CircleMarker, Popup, Tooltip, useMap, useMapEvents } from 'react-leaflet';
+import { MapContainer, CircleMarker, Popup, Tooltip, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { API_URL } from '../config';
@@ -52,14 +54,6 @@ interface InteractiveStationMapProps {
   initialZoom?: number;
 }
 
-// Map style options
-const MAP_STYLES = {
-  light: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
-  gray: 'https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}{r}.png',
-  voyager: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-  dark: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-  osm: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'
-};
 
 // Component to handle map events and load stations on move
 function MapEventHandler({ 
@@ -122,7 +116,7 @@ export default function InteractiveStationMap({
   const [isLoading, setIsLoading] = useState(false);
   const [loadingStationId, setLoadingStationId] = useState<string | null>(null);
   const [hoveredStation, setHoveredStation] = useState<string | null>(null);
-  const [mapStyle, setMapStyle] = useState<keyof typeof MAP_STYLES>(darkMode ? 'dark' : 'light');
+  const [mapStyle, setMapStyle] = useState<MapStyle>(darkMode ? 'dark' : 'light');
   const [zoomLevel, setZoomLevel] = useState(initialZoom);
   const lastFetchRef = useRef<string>('');
   const [userLocation, setUserLocation] = useState<[number, number] | null>(null);
@@ -374,11 +368,7 @@ const getColor = (temp: number | null | undefined): string => {
         scrollWheelZoom={true}
       >
          
-        <TileLayer
-          attribution='&copy; <a href="https://carto.com/attributions">CARTO</a>'
-          className={darkMode ? "map-tiles dark-mode" : "map-tiles"}
-          url={MAP_STYLES[mapStyle]}
-        />
+        <StationBasemap style={mapStyle} className={darkMode ? "map-tiles dark-mode" : "map-tiles"} />
         
         <MapEventHandler 
           onBoundsChange={handleBoundsChange}
