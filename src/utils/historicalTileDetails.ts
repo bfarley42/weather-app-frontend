@@ -13,6 +13,10 @@ export function stationNotice(day: HistoricalDay, noTemperature: boolean) {
 export function precipitationDisplay(day: HistoricalDay) {
   const { precip_hours_with_evidence: count, expected_hours: expected } = day.coverage;
   const rain = day.precip_in;
+  if (day.pastSources?.published.includes('rain') || day.pastSources?.calendar.includes('rain')) {
+    return { text: rain == null ? '--' : day.precip_is_trace || rain === 0.0001 ? 'Trace' : rain.toFixed(2) + '"',
+      note: day.precip_unverified ? 'unverified' : '' };
+  }
   if (day.estimated?.rain) {
     return { text: rain == null ? '—' : day.precip_is_trace || rain === 0.0001 ? 'Trace' : rain.toFixed(2) + '"', note: '' };
   }
