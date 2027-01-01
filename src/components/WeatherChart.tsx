@@ -1,3 +1,4 @@
+import { calendarDate } from '../utils/calendarDate.ts';
 import { dailyRainPlots } from '../utils/historicalPrecipitation';
 // src/components/WeatherChart.tsx
 import ReactECharts from '../utils/ReactECharts';
@@ -89,7 +90,7 @@ export default function WeatherChart({ data, stationName }: WeatherChartProps) {
         rotate: 45,
         formatter: (value: string) => {
           // Format date as MM/DD
-          const date = new Date(value);
+          const date = calendarDate(value);
           return `${date.getMonth() + 1}/${date.getDate()}`;
         }
       }

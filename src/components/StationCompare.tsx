@@ -1,3 +1,4 @@
+import { localDay } from '../utils/calendarDate.ts';
 import { comparisonValue, rankValue } from '../utils/estimates';
 // src/components/StationCompare.tsx
 import { useState, useEffect, useRef, useCallback } from 'react';
@@ -242,7 +243,7 @@ const handleRemoveStation = (stationId: string) => {
     const isCurrentYear = year === today.getFullYear();
     // If current year, use today's date; otherwise use Dec 31
     const endDate = isCurrentYear 
-      ? today.toISOString().split('T')[0]
+      ? localDay(today)
       : `${year}-12-31`;
 
     try {

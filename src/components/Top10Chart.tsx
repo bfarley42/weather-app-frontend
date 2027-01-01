@@ -1,3 +1,4 @@
+import { calendarDate, localDay } from '../utils/calendarDate.ts';
 import { historyNote, type HistoryNotes } from '../utils/estimates';
 import { official } from '../utils/estimates';
 // src/components/Top10Chart.tsx
@@ -76,8 +77,10 @@ export default function Top10Chart({
   
   // Top10 has its own date range (default to 10 years)
   const [yearsBack, setYearsBack] = useState(20);
-  const endDate = new Date().toISOString().split('T')[0];
-  const startDate = new Date(new Date().setFullYear(new Date().getFullYear() - yearsBack)).toISOString().split('T')[0];
+  const start = new Date();
+  const endDate = localDay(start);
+  start.setFullYear(start.getFullYear() - yearsBack);
+  const startDate = localDay(start);
   
   
   // Animation state
@@ -475,7 +478,7 @@ export default function Top10Chart({
           color: darkMode ? '#6B7280' : '#9CA3AF',
           textAlign: 'center'
         }}>
-          Data from {new Date(data.start_date).toLocaleDateString()} to {new Date(data.end_date).toLocaleDateString()}
+          Data from {calendarDate(data.start_date).toLocaleDateString()} to {calendarDate(data.end_date).toLocaleDateString()}
         </div>
       )}
 
