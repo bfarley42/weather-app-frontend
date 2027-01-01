@@ -30,6 +30,7 @@ import { formatStationClock, metarObservedAt } from '../utils/metarTime';
 import { dayRecordBadge, threadedRecord, type RecordSource } from '../utils/recordSource';
 import StationDayNavigation from './StationDayNavigation';
 import { calendarDayAverages } from '../utils/dayTiles';
+import { showPublishedSnow } from '../utils/pastDay';
 import type { HistoricalDay } from '../api/historicalDay';
 import { fetchHistoricalMoisture } from '../api/historicalMoisture';
 import { moistureStatistics, type HourlyMoisture } from '../utils/historicalMoisture';
@@ -344,7 +345,7 @@ export default function StationSummaryCard({
 }: StationSummaryCardProps) {
   // Today's hourly data (hero, last 24 hours, hourly strip, sky, radar and the hourly modals)
   // comes from hourlyId; daily history, normals, records, snowfall and the forecast from stationId.
-  const hourlyId = hourlyStationId(stationId, nowStation, !!historicalDay);
+  const hourlyId = historicalDay?.station_id ?? hourlyStationId(stationId, nowStation, false);
   const [liveSummary, setSummary] = useState<StationSummary | null>(null);
   const [moistureRows, setMoistureRows] = useState<HourlyMoisture[]>([]);
   const [moistureError, setMoistureError] = useState<string | null>(null);
@@ -357,13 +358,13 @@ export default function StationSummaryCard({
     const controller = new AbortController();
     setMoistureRows([]);
     setMoistureError(null);
-    fetchHistoricalMoisture(stationId, historicalDay.local_date, controller.signal).then(rows => {
+    fetchHistoricalMoisture(hourlyId, historicalDay.local_date, controller.signal).then(rows => {
       if (!controller.signal.aborted) receiveMoisture(rows);
     }).catch((reason: unknown) => {
       if (!controller.signal.aborted) setMoistureError(reason instanceof Error ? reason.message : 'Unable to load humidity and dew point');
     });
     return () => controller.abort();
-  }, [stationId, historicalDay?.local_date, historicalDay, receiveMoisture]);
+  }, [hourlyId, historicalDay?.local_date, historicalDay, receiveMoisture]);
   const summary: StationSummary | null = historicalDay ? {
     station_id: historicalDay.station_id, station_name: historicalDay.station_name,
     timezone: historicalDay.timezone,
@@ -523,7 +524,15 @@ useEffect(() => {
   }, [recentKey, todayDate]);
   const combined = recent?.local_date === todayDate ? recent : null;
   const recentPending = !!recentKey && recent === undefined;
-  const shown = historicalDay ? recentDay : combined?.today;
+  // Combined readings can fill gaps, but never replace the selected day's observations.
+  const shown = historicalDay && recentDay ? {
+    ...recentDay,
+    ...(historicalDay.high_f != null && !historicalDay.estimated?.high && { high_f: undefined, high_so_far_f: undefined }),
+    ...(historicalDay.low_f != null && !historicalDay.estimated?.low && { low_f: undefined, low_so_far_f: undefined }),
+    ...(historicalDay.precip_in != null && !historicalDay.estimated?.rain && { precip_in: undefined, precip_so_far_in: undefined }),
+    ...(historicalDay.dominant_condition && { condition: undefined }),
+    ...(historicalDay.avg_wind_mph != null && { wind_mph: undefined }),
+  } : historicalDay ? undefined : combined?.today;
   const snowEnd = historicalDay?.local_date ?? todayDate ?? undefined;
   const snowDate = historicalDay?.local_date ?? (todayDate && addDays(todayDate, -1));
   const evidence = useSnowEvidence(stationId, hourlyId, snowEnd && addDays(snowEnd, -13), snowEnd, !historicalDay);
@@ -610,7 +619,9 @@ useEffect(() => {
   const { current, last_24h } = summary;
   const displayName = place?.label || stationName || summary.station_name || stationId;
   const station = historicalDay ? historicalDay.station_name : stationName || summary.station_name;
-  const source = place ? stationCaption(stationId, station) : null;
+  const past = historicalDay?.pastSources;
+  const historyLabel = stationCaption(stationId, past?.historyName ?? stationName);
+  const source = historicalDay ? historyLabel : place ? stationCaption(stationId, station) : null;
   const liveSource = nowStation?.station_id === hourlyId ? nowStation : null;
   const observation = place && placeSource(place, hourlyId,
     liveSource?.name || (hourlyId === stationId ? station : summary.now_station?.name),
@@ -646,7 +657,7 @@ useEffect(() => {
     ...(estimates.snow && {snow_in:undefined}),
   } : shown;
   const note = effectiveDay && nearbyNote(effectiveDay);
-  const reportingNotice = historicalDay && pastTiles && reading(high) == null && reading(low) == null && stationNotice(historicalDay, pastTiles.noTemperature);
+  const reportingNotice = historicalDay && !historicalDay.has_observations && !storedSnow && pastTiles && reading(high) == null && reading(low) == null && stationNotice(historicalDay, pastTiles.noTemperature);
   const precipText = pastTiles ? pastTiles.precipText
     : precipLabel(today?.precip_in, !!todayDate && evidence?.precipTraces.has(todayDate));
   const dayWindMph = historicalDay ? historicalDay.avg_wind_mph : todayAverages.windMph;
@@ -693,6 +704,8 @@ useEffect(() => {
   const heroCondition = fallback ? fallback.condition : now ? now.label : current.condition;
   const liveCard = historicalDay ? null : todaySnowCard(snowDay, yesterdaySoFar, todaySoFar);
   const snowCard = snowEnd && snowfall && recentSnowCard(snowEnd, snowfall.days, !!historicalDay, liveCard);
+  const publishedSnow = evidence && historicalDay && showPublishedSnow(historicalDay, !!storedSnow);
+  const publishedFields = past?.published.filter(field => field !== 'snow' || publishedSnow);
   const useCombinedSnow = shown?.snow_in?.status && snowCard && (
     historicalDay
       ? !(storedSnow && (snowDay?.source === 'station' || snowDay?.source === 'nohrsc' || snowDay?.source === 'observers' || supplied?.snow))
@@ -803,10 +816,17 @@ useEffect(() => {
           ============================================================ */}
       <div className={`summary-card current-card ${darkMode ? 'dark' : ''}`}>
         {/* Header: Station name + time */}
-        <div className={badge ? "summary-header with-record-source" : place || nowLabel || recentKey || shown ? "summary-header place-header" : "summary-header"}>
+        <div className={past ? "summary-header place-header" : badge ? "summary-header with-record-source" : place || nowLabel || recentKey || shown ? "summary-header place-header" : "summary-header"}>
           <h2 className="station-name" title={locationCalendarView ? displayName : undefined}>{displayName}</h2>
           {badge && <span className="day-record-source">{badge}</span>}
-          {!badge && (fallbackSource ? <div className="station-source">{nowStationLabel(fallbackSource)}</div> : observation ? <div className="station-source">{observation}</div> : nowLabel && <div className="now-station-note" style={{ fontSize: '0.8em', opacity: 0.8 }}>{nowLabel}</div>)}
+          {past && <>
+            {historicalDay?.has_observations && (!publishedFields?.length || hourlyId !== stationId || historicalDay.coverage.hourly_observation_count > 0) &&
+              <div className="station-source">Observations from {stationCaption(hourlyId, station)}.</div>}
+            {!!publishedFields?.length && <div className="station-source">24-hour reading from {historyLabel} for {publishedFields.join(', ')}.</div>}
+            {!!past.calendar.length && <div className="station-source">From {historyLabel} for {past.calendar.join(', ')}.</div>}
+            <div className="station-source">{snowDay?.source === 'station' ? 'Snowfall, records' : 'Records'} and normals from {historyLabel}.</div>
+          </>}
+          {!past && !badge && (fallbackSource ? <div className="station-source">{nowStationLabel(fallbackSource)}</div> : observation ? <div className="station-source">{observation}</div> : nowLabel && <div className="now-station-note" style={{ fontSize: '0.8em', opacity: 0.8 }}>{nowLabel}</div>)}
           {sources?.(effectiveDay, fallbackSource ?? nowStation ?? summary.now_station)}
           {(note || recentKey) && <small className="station-source recent-note">{note}</small>}
         </div>
@@ -913,7 +933,7 @@ useEffect(() => {
 
       {sky.on && skyReady && <Suspense fallback={null}>
         {historicalDay
-          ? <SkyLayer mode="past" stationId={stationId} date={historicalDay.local_date} sunrise={historicalDay.sunrise}
+          ? <SkyLayer mode="past" stationId={hourlyId} date={historicalDay.local_date} sunrise={historicalDay.sunrise}
               sunset={historicalDay.sunset} condition={historicalDay.dominant_condition} style={sky.style} onScrub={setScrub} />
           : <SkyLayer mode="today" stationId={hourlyId} timezone={summary.timezone} nowMs={nowMs}
               live={{ skyCode: heroSky, wxCode: heroWx, condition: heroCondition ?? null, tempF: heroTemp, feelsLikeF: heroFeels,
@@ -963,7 +983,12 @@ useEffect(() => {
         {notice && <div className="freshness-warning">{notice}</div>}
       </div>
 
-      {labelledSnow && snowRow && (historicalDay || !snowCard || snowCard.day !== 'today') ?
+      {publishedSnow && historicalDay ? <div className={`summary-card snowfall-card ${darkMode ? 'dark' : ''}`}>
+        <div className="snowfall-tile">
+          <div className="section-label snowfall-label">Snowfall · 24-hour reading</div>
+          <div className="snowfall-main">{historicalDay.published_daily?.snow_is_trace ? 'Trace' : historicalDay.snow_in?.toFixed(1) + '″'}</div>
+        </div>
+      </div> : labelledSnow && snowRow && (historicalDay || !snowCard || snowCard.day !== 'today') ?
         <div className={`summary-card snowfall-card ${darkMode ? 'dark' : ''}`}>
           <div className="snowfall-tile recent-snow">
             <div className="section-label snowfall-label">Snowfall{!historicalDay && ' yesterday'}</div>
@@ -1695,14 +1720,14 @@ useEffect(() => {
     
   );
   if (historicalDay) return dashboard;
-  return <StationDayNavigation timezone={summary.timezone} darkMode={darkMode}
+  return <StationDayNavigation airportId={hourlyId} timezone={summary.timezone} darkMode={darkMode}
     stationId={historicalStationId || stationId}
     threadStart={!historicalStationId || historicalStationId === stationId ? thread?.start ?? null : null}
     renderForecast={date => <ForecastDayView source={source} key={date} stationId={stationId} date={date} stationName={displayName} darkMode={darkMode} />}
     recentDays={combined?.days}
     renderHistorical={day => <StationSummaryCard
       recentDay={combined?.days.find(row => row.date === day.local_date)}
-      sources={day.estimated || combined?.days.some(row => row.date === day.local_date) ? sources : undefined} key={day.local_date} stationId={historicalStationId || stationId}
+      sources={sources} key={day.local_date} stationId={historicalStationId || stationId}
       stationName={stationName} place={place} darkMode={darkMode} historicalDay={day} publishedStationId={publishedStationId} locationCalendarView={locationCalendarView} />}>
     {dashboard}
   </StationDayNavigation>;
