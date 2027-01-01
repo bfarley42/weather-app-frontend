@@ -1,31 +1,30 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { locationResults } from './locationResults';
 import type { LocationSearchResult } from './locationSelection';
+import { startSearch, type SearchUpdate } from './searchRequest';
+
+export function useStationRequest<T extends LocationSearchResult>(api: string, query: string, limit: number) {
+  const text = query.trim();
+  const [attempt, setAttempt] = useState(0);
+  // Returning to the same spelling after an edit is still a new request.
+  const key = useMemo(() => ({ api, text, limit, attempt }), [api, text, limit, attempt]);
+  const [state, setState] = useState<{ key: typeof key; event: SearchUpdate<T> }>();
+
+  useEffect(() => {
+    if (key.text.length < 2) return;
+    return startSearch<T>(key.api, key.text, key.limit, event => setState({ key, event }));
+  }, [key]);
+
+  const current = state?.key === key ? state.event : undefined;
+  const phase = text.length < 2 ? 'idle' : current?.phase ?? 'loading';
+  return {
+    phase, loading: phase === 'loading' || phase === 'slow',
+    results: current?.phase === 'ready' ? current.results : [],
+    retry: () => setAttempt(value => value + 1),
+  };
+}
 
 export function useLocationSearch(api: string, query: string, exclude = '') {
-  const text = query.trim();
-  const [state, setState] = useState<{
-    text: string; exclude: string; results: LocationSearchResult[]; failed: boolean;
-  }>();
-  useEffect(() => {
-    if (text.length < 2) return;
-    const controller = new AbortController();
-    const { signal } = controller;
-    const timer = setTimeout(async () => {
-      try {
-        const params = new URLSearchParams({ q: text, limit: '10' });
-        const response = await fetch(api + '/api/stations/search?' + params, { signal });
-        if (!response.ok) throw Error('Search failed');
-        const results = locationResults(await response.json(), text, exclude);
-        if (!signal.aborted) setState({ text, exclude, results, failed: false });
-      } catch {
-        if (!signal.aborted) setState({ text, exclude, results: [], failed: true });
-      }
-    }, 300);
-    return () => { controller.abort(); clearTimeout(timer); };
-  }, [api, text, exclude]);
-
-  // Never offer the previous query's first match while typing or pressing Enter.
-  const current = state?.text === text && state.exclude === exclude ? state : null;
-  return { results: current?.results ?? [], loading: text.length >= 2 && !current, failed: current?.failed };
+  const request = useStationRequest<LocationSearchResult>(api, query, 10);
+  return { ...request, results: locationResults(request.results, query.trim(), exclude) };
 }
