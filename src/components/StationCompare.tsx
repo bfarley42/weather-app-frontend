@@ -1,3 +1,5 @@
+import SearchMenu from './SearchMenu';
+import { useStationRequest } from '../utils/useLocationSearch';
 import { localDay } from '../utils/calendarDate.ts';
 import { comparisonValue, rankValue } from '../utils/estimates';
 // src/components/StationCompare.tsx
@@ -96,8 +98,8 @@ export default function StationCompare({
   const [isLoading, setIsLoading] = useState(false);
   const [, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
-  const [isSearching, setIsSearching] = useState(false);
+  const request = useStationRequest<SearchResult>(API_URL, searchQuery, 8);
+  const searchResults = request.results.filter(r => !selectedStations.some(s => s.station_id === r.station_id));
   const [showSearchDropdown, setShowSearchDropdown] = useState(false);
   const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768);
   const [controlsCollapsed, setControlsCollapsed] = useState(false);
@@ -105,7 +107,6 @@ export default function StationCompare({
 //   const [zoomEnd, setZoomEnd] = useState(0);
 
   const searchRef = useRef<HTMLDivElement>(null);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const chartRef = useRef<ReactECharts>(null);
 
   // Detect mobile
@@ -162,35 +163,7 @@ const getYAxisMax = () => {
   // Search for stations
   const handleSearchChange = (query: string) => {
     setSearchQuery(query);
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-
-    if (query.length < 2) {
-      setSearchResults([]);
-      setShowSearchDropdown(false);
-      return;
-    }
-
-    debounceRef.current = setTimeout(async () => {
-      setIsSearching(true);
-      setShowSearchDropdown(true);
-
-      try {
-        const response = await fetch(
-          `${API_URL}/api/stations/search?q=${encodeURIComponent(query)}&limit=8`
-        );
-        if (response.ok) {
-          const data = await response.json();
-          const filtered = data.filter(
-            (r: SearchResult) => !selectedStations.some((s) => s.station_id === r.station_id)
-          );
-          setSearchResults(filtered);
-        }
-      } catch (err) {
-        console.error('Search failed:', err);
-      } finally {
-        setIsSearching(false);
-      }
-    }, 300);
+    setShowSearchDropdown(query.trim().length >= 2);
   };
 
   // Add station to comparison
@@ -211,7 +184,6 @@ const getYAxisMax = () => {
 
     setSelectedStations([...selectedStations, newStation]);
     setSearchQuery('');
-    setSearchResults([]);
     setShowSearchDropdown(false);
     setCompareData(null);
   };
@@ -611,46 +583,38 @@ series: series.map((s, index) => {
                   placeholder="Add city or station..."
                   value={searchQuery}
                   onChange={(e) => handleSearchChange(e.target.value)}
-                  onFocus={() => searchResults.length > 0 && setShowSearchDropdown(true)}
+                  onFocus={() => searchQuery.trim().length >= 2 && setShowSearchDropdown(true)}
                 />
               </div>
 
-              {showSearchDropdown && (
-                <div className="search-dropdown">
-                  {isSearching ? (
-                    <div className="search-loading">Searching...</div>
-                  ) : searchResults.length > 0 ? (
-                    searchResults.map((result, index) => (
-                      <button
-                        key={`${result.station_id}-${index}`}
-                        className="search-result-item"
-                        onClick={() => handleAddStation(result)}
-                      >
-                        <Plus size={16} className="add-icon" />
-                        <div className="result-info">
-                          {result.result_type === 'city' || result.result_type === 'zipcode' ? (
-                            <>
-                              <span className="result-primary">{result.display_name}</span>
-                              <span className="result-secondary">
-                                Pop. {result.population?.toLocaleString() || 'N/A'}
-                              </span>
-                            </>
-                          ) : (
-                            <>
-                              <span className="result-primary">
-                                {result.station_name || result.station_id} ({result.station_id})
-                              </span>
-                              <span className="result-secondary">Weather Station</span>
-                            </>
-                          )}
-                        </div>
-                      </button>
-                    ))
-                  ) : searchQuery.length >= 2 ? (
-                    <div className="search-no-results">No stations found</div>
-                  ) : null}
-                </div>
-              )}
+              <SearchMenu request={{ ...request, results: searchResults }} open={showSearchDropdown}>
+                {searchResults.map((result, index) => (
+                  <button
+                    key={`${result.station_id}-${index}`}
+                    className="search-result-item"
+                    onClick={() => handleAddStation(result)}
+                  >
+                    <Plus size={16} className="add-icon" />
+                    <div className="result-info">
+                      {result.result_type === 'city' || result.result_type === 'zipcode' ? (
+                        <>
+                          <span className="result-primary">{result.display_name}</span>
+                          <span className="result-secondary">
+                            Pop. {result.population?.toLocaleString() || 'N/A'}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="result-primary">
+                            {result.station_name || result.station_id} ({result.station_id})
+                          </span>
+                          <span className="result-secondary">Weather Station</span>
+                        </>
+                      )}
+                    </div>
+                  </button>
+                ))}
+              </SearchMenu>
             </div>
           )}
         </div>
