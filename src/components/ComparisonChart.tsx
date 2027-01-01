@@ -1,3 +1,4 @@
+import { calendarDate } from '../utils/calendarDate.ts';
 import { estimateTip, type Labelled } from '../utils/estimates';
 // src/components/ComparisonChart.tsx
 import ReactECharts from '../utils/ReactECharts';
@@ -31,7 +32,7 @@ export default function ComparisonChart({ yearsData, stationName }: ComparisonCh
 
   // Use month-day format for x-axis (MM-DD) so years align
   const formatDateForComparison = (dateStr: string) => {
-    const date = new Date(dateStr);
+    const date = calendarDate(dateStr);
     const month = String(date.getMonth() + 1).padStart(2, '0');
     const day = String(date.getDate()).padStart(2, '0');
     return `${month}-${day}`;

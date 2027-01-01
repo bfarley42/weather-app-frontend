@@ -1,3 +1,4 @@
+import { calendarDate, localDay } from '../utils/calendarDate.ts';
 import { sources, estimateTip, type Labelled } from '../utils/estimates';
 import { dailyRainPlots } from '../utils/historicalPrecipitation';
 import { useSnowEvidence } from '../api/useSnowEvidence';
@@ -132,15 +133,15 @@ useEffect(() => {
     setIsLoadingLY(true);
     try {
       // Calculate last year's date range
-      const start = new Date(startDate);
-      const end = new Date(endDate);
+      const start = calendarDate(startDate);
+      const end = calendarDate(endDate);
       const lyStart = new Date(start);
       const lyEnd = new Date(end);
       lyStart.setFullYear(lyStart.getFullYear() - 1);
       lyEnd.setFullYear(lyEnd.getFullYear() - 1);
       
-      const lyStartStr = lyStart.toISOString().split('T')[0];
-      const lyEndStr = lyEnd.toISOString().split('T')[0];
+      const lyStartStr = localDay(lyStart);
+      const lyEndStr = localDay(lyEnd);
       
       const response = await fetch(
         `${API_URL}/api/weather/daily?station=${stationId}&start=${lyStartStr}&end=${lyEndStr}`
@@ -196,7 +197,7 @@ useEffect(() => {
 
    const formatDisplayDate = (dateStr: string): string => {
     if (!dateStr) return '';
-    const d = new Date(dateStr);
+    const d = calendarDate(dateStr);
     return d.toLocaleDateString('en-US', {
       month: '2-digit',
       day: '2-digit',
