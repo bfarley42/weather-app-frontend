@@ -63,9 +63,11 @@ export function hasSnowfall(day: SnowfallDay | null | undefined): boolean {
 }
 
 /** Past-day view: show the tile for snowfall, a trace, or snow on the ground. */
-export function hasSnowToShow(day: SnowfallDay | null | undefined): day is SnowfallDay {
+export function hasSnowToShow(day: SnowfallDay | null | undefined, viewedDate?: string): day is SnowfallDay {
   if (!day) return false;
-  return day.trace || (day.source === 'station' && (day.snowfall_in ?? 0) > 0) || (day.snow_depth_in ?? 0) > 0;
+  const analysis = day.date === viewedDate && day.source === 'nohrsc' && (day.snowfall_in ?? 0) >= 0.1;
+  const observers = day.source === 'observers' && (day.snowfall_in ?? 0) >= 0.1;
+  return analysis || observers || day.trace || (day.source === 'station' && (day.snowfall_in ?? 0) > 0) || (day.snow_depth_in ?? 0) > 0;
 }
 
 export function inches(value: number | null | undefined, digits = 1): string {

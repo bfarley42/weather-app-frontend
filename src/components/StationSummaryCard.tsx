@@ -61,7 +61,7 @@ import { fetchSnowSoFar } from '../api/snowSoFar';
 import { fetchRadarNow } from '../api/radarNow';
 import { currentSummaryPath, hourlyStationId, nowStationLabel, placeSource, stationCaption, type Place, type NowStation } from '../utils/locationSelection';
 import type { RadarNow } from '../utils/nowConditions';
-import { pastSnowCard, recentSnowCard, todaySnowCard, type SnowSoFar } from '../utils/snowSoFar';
+import { recentSnowCard, todaySnowCard, type SnowSoFar } from '../utils/snowSoFar';
 import { addDays, localDate, snowTotalText, snowAmount } from '../utils/snowfall';
 import { stationHour, todayHighLow, windText } from '../utils/todayRange';
 // The animated sky (default; ?sky=0 turns it off) loads after the cards have painted.
@@ -527,7 +527,13 @@ useEffect(() => {
   const snowEnd = historicalDay?.local_date ?? todayDate ?? undefined;
   const snowDate = historicalDay?.local_date ?? (todayDate && addDays(todayDate, -1));
   const evidence = useSnowEvidence(stationId, hourlyId, snowEnd && addDays(snowEnd, -13), snowEnd, !historicalDay);
+  // A recent station observation may arrive before the daily analysis is refreshed.
+  const reported = shown?.snow_in;
+  const stationSnow = reported?.status === 'measured' && (!reported.source || reported.source.station_id === stationId)
+    ? reported : null;
   const snowfall = evidence?.snowfall;
+  const preferReport = stationSnow && (stationSnow.trace || stationSnow.value != null) &&
+    snowfall?.days.some(day => day.date === snowEnd && (day.source === 'nohrsc' || day.source === 'observers'));
   const [showSnowfallModal, setShowSnowfallModal] = useState(false);
   const closeSnowfallModal = useCallback(() => setShowSnowfallModal(false), []);
   const [todayAmounts, setTodayAmounts] = useState<{ kind: 'precip' | 'snow'; detail: ForecastDetail } | null>(null);
@@ -678,7 +684,7 @@ useEffect(() => {
   const gaugeNote = rainSource?.method === 'low_gauge' ? rainSource.text : null;
   const shownRain = gaugeNote ? '—' : rain?.status ? displayField(rain, '″') : precipText;
   const snowRow = historicalDay ?? summary.daily_history?.find(d=>d.date===snowDate);
-  const forecastSnow = snowDay?.trace ? 0 : snowDay?.snowfall_in ??
+  const forecastSnow = preferReport ? (stationSnow.trace ? 0 : stationSnow.value) : snowDay?.trace ? 0 : snowDay?.snowfall_in ??
     (supplied?.snow ? reading(shown?.snow_in) : null) ??
     (estimates?.snow ? historicalDay?.snow_in ?? null : null);
   const labelledSnow = !evidence || storedSnow ? undefined : historicalDay ? estimates?.snow : snowRow?.estimated?.snow;
@@ -686,9 +692,12 @@ useEffect(() => {
   const heroWx = fallback ? fallback.wx_code : now ? now.wxCode : current.wx_code;
   const heroCondition = fallback ? fallback.condition : now ? now.label : current.condition;
   const liveCard = historicalDay ? null : todaySnowCard(snowDay, yesterdaySoFar, todaySoFar);
-  const recentSnow = snowEnd && snowfall && recentSnowCard(snowEnd, snowfall.days, !!historicalDay, liveCard);
-  // The seasonal visibility rule can hide a positive NOAA analysis without station depth.
-  const snowCard = recentSnow || (historicalDay && supplied?.snow && storedSnow ? pastSnowCard(snowDay) : null);
+  const snowCard = snowEnd && snowfall && recentSnowCard(snowEnd, snowfall.days, !!historicalDay, liveCard);
+  const useCombinedSnow = shown?.snow_in?.status && snowCard && (
+    historicalDay
+      ? !(storedSnow && (snowDay?.source === 'station' || snowDay?.source === 'nohrsc' || snowDay?.source === 'observers' || supplied?.snow))
+      : !snowCard.estimate && snowCard.amount === 'Not reported yet'
+  );
   const wind = heroWind(live, current);
   const gust = currentGust(live, wind.mph, current.wind_gust_mph);
   const heroWindMph = fallback ? fallback.wind_mph : wind.mph;
@@ -964,14 +973,14 @@ useEffect(() => {
             </div>
             {snowCard && <button type="button" onClick={() => setShowSnowfallModal(true)}>Snowfall details</button>}
           </div>
-        </div> : (recentPending || shown?.snow_in?.status) && !snowCard ?
+        </div> : preferReport || ((recentPending || shown?.snow_in?.status) && !snowCard) ?
         <div className={`summary-card snowfall-card ${darkMode ? 'dark' : ''}`}>
           <div className="snowfall-tile recent-snow">
             <div className="section-label snowfall-label">Snowfall</div>
             <div className="snowfall-status">{shown?.snow_in ? displayField(shown.snow_in, '″') : '—'}</div>
           </div>
-        </div> : snowCard && <SnowfallTile source={shown?.snow_in?.status && historicalDay ? null : source}
-        card={!(historicalDay?.estimated?.snow && storedSnow) && shown?.snow_in?.status && (historicalDay || (!snowCard.estimate && snowCard.amount === 'Not reported yet'))
+        </div> : snowCard && <SnowfallTile source={useCombinedSnow ? null : source}
+        card={useCombinedSnow && shown?.snow_in
           ? { ...snowCard, amount: displayField(shown.snow_in, '″'), tag: null } : snowCard} darkMode={darkMode} onOpen={() => setShowSnowfallModal(true)} />}
       {/* Today: snow or rain still expected today (NWS); loads after paint, hidden when nothing meaningful. */}
       {!historicalDay && stationId && summary?.timezone && <ForecastPrecipTile stationId={stationId}
@@ -983,7 +992,7 @@ useEffect(() => {
           low_f: supplied?.low ? reading(combinedLow) ?? historicalDay.low_f : historicalDay.low_f,
           precip_in: supplied?.rain ? reading(combinedRain) ?? historicalDay.precip_in : historicalDay.precip_in,
           precip_is_trace: supplied?.rain && rain ? !!rain.trace : precipText === 'Trace',
-          snow_is_trace: storedSnow ? snowDay?.trace : supplied?.snow && shown?.snow_in?.trace,
+          snow_is_trace: preferReport ? stationSnow.trace : storedSnow ? snowDay?.trace : supplied?.snow && shown?.snow_in?.trace,
           snow_in: forecastSnow }}
         preliminary={!!historicalDay.is_preliminary} darkMode={darkMode} />}
 
