@@ -1,3 +1,4 @@
+import { calendarDate } from '../utils/calendarDate.ts';
 import { dailyRainPlots } from '../utils/historicalPrecipitation';
 // src/components/ProfessionalWeatherChart.tsx
 import ReactECharts from '../utils/ReactECharts';
@@ -35,7 +36,7 @@ export default function ProfessionalWeatherChart({
 
   // Format date labels
   const formatDate = (dateStr: string) => {
-    const date = new Date(dateStr);
+    const date = calendarDate(dateStr);
     return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   };
 

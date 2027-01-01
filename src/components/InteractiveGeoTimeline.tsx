@@ -1,3 +1,4 @@
+import { calendarDate } from '../utils/calendarDate.ts';
 import { EstimateLabel } from './EstimateLabel';
 // src/components/InteractiveGeoTimeline.tsx
 /**
@@ -324,7 +325,7 @@ export default function InteractiveGeoTimeline({
         subtext: mode === 'edit'
           ? 'Drag stations to position them, then click "Start Animation"'
           : dateRange[currentDateIndex] 
-            ? new Date(dateRange[currentDateIndex]).toLocaleDateString('en-US', { 
+            ? calendarDate(dateRange[currentDateIndex]).toLocaleDateString('en-US', {
                 month: 'long', 
                 day: 'numeric', 
                 year: 'numeric' 
@@ -844,7 +845,7 @@ export default function InteractiveGeoTimeline({
               minWidth: '150px'
             }}>
               {dateRange[currentDateIndex] 
-                ? new Date(dateRange[currentDateIndex]).toLocaleDateString('en-US', {
+                ? calendarDate(dateRange[currentDateIndex]).toLocaleDateString('en-US', {
                     month: 'short',
                     day: 'numeric',
                     year: 'numeric'
@@ -889,8 +890,8 @@ export default function InteractiveGeoTimeline({
             fontSize: '12px',
             color: darkMode ? '#95a5a6' : '#666'
           }}>
-            <span>{dateRange[0] ? new Date(dateRange[0]).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : ''}</span>
-            <span>{dateRange[dateRange.length - 1] ? new Date(dateRange[dateRange.length - 1]).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : ''}</span>
+            <span>{dateRange[0] ? calendarDate(dateRange[0]).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : ''}</span>
+            <span>{dateRange[dateRange.length - 1] ? calendarDate(dateRange[dateRange.length - 1]).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : ''}</span>
           </div>
         </div>
       )}

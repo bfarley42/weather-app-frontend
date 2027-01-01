@@ -1,3 +1,4 @@
+import { calendarDate } from '../utils/calendarDate.ts';
 import { rainSources } from '../utils/estimates';
 import { isTracePrecipitation, precipLabel } from '../utils/historicalPrecipitation';
 // src/components/HourlyWeatherChart.tsx
@@ -179,7 +180,7 @@ const lastFeelsLike = findLastValidIndex(feelsLike);
 
   const formatDisplayDate = (dateStr: string): string => {
   if (!dateStr) return '';
-  const d = new Date(dateStr);
+  const d = calendarDate(dateStr);
   return d.toLocaleDateString('en-US', {
     month: '2-digit',
     day: '2-digit',

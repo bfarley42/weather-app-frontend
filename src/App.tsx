@@ -1,3 +1,4 @@
+import { calendarDate, localDay } from './utils/calendarDate.ts';
 import { thenLink } from './utils/thenNow';
 import { comparisonLink, placeFor } from './utils/cityComparison';
 // src/App.tsx
@@ -75,13 +76,13 @@ function App() {
   const [hourlyData, setHourlyData] = useState<HourlyWeather[]>([]);
   const [endDate, setEndDate] = useState(() => {
     const now = new Date();
-    return now.toISOString().split('T')[0];
+    return localDay(now);
   });
   const [startDate, setStartDate] = useState(() => {
     const now = new Date();
     const fourteenDaysAgo = new Date(now);
     fourteenDaysAgo.setDate(now.getDate() - 14);
-    return fourteenDaysAgo.toISOString().split('T')[0];
+    return localDay(fourteenDaysAgo);
   });
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -187,11 +188,11 @@ function App() {
 
   // Handle End Date change - auto-update Start Date to 14 days prior
   const handleEndDateChange = (newEndDate: string) => {
-    const end = new Date(newEndDate);
+    const end = calendarDate(newEndDate);
     const start = new Date(end);
     start.setDate(end.getDate() - 14);
     
-    const newStartDate = start.toISOString().split('T')[0];
+    const newStartDate = localDay(start);
     
     setEndDate(newEndDate);
     setStartDate(newStartDate);
@@ -221,8 +222,8 @@ function App() {
       const threeDaysAgo = new Date(today);
       threeDaysAgo.setDate(today.getDate() - 3);  // Default to 3D
       
-      const newStart = threeDaysAgo.toISOString().split('T')[0];
-      const newEnd = today.toISOString().split('T')[0];
+      const newStart = localDay(threeDaysAgo);
+      const newEnd = localDay(today);
       
       setStartDate(newStart);
       setEndDate(newEnd);
@@ -234,7 +235,7 @@ function App() {
 const handleDateRangeChange = (range: string) => {
     if (!selectedStation) return;
     
-    const end = new Date(endDate);
+    const end = calendarDate(endDate);
     let start = new Date(end);
     
     switch (range) {
@@ -275,7 +276,7 @@ const handleDateRangeChange = (range: string) => {
         return;
     }
         
-    const newStartDate = start.toISOString().split('T')[0];
+    const newStartDate = localDay(start);
     
     if (newStartDate === startDate) {
       return;
@@ -440,7 +441,7 @@ const handleDateRangeChange = (range: string) => {
                     id="end-date"
                     type="date"
                     value={endDate}
-                    max={new Date().toISOString().split('T')[0]}
+                    max={localDay()}
                     onChange={(e) => handleEndDateChange(e.target.value)}
                     className="date-input"
                   />
@@ -474,7 +475,7 @@ const handleDateRangeChange = (range: string) => {
                   id="chart-end-date"
                   type="date"
                   value={endDate}
-                  max={new Date().toISOString().split('T')[0]}
+                  max={localDay()}
                   onChange={(e) => handleEndDateChange(e.target.value)}
                   className="date-input"
                 />
