@@ -13,6 +13,9 @@ export function stationNotice(day: HistoricalDay, noTemperature: boolean) {
 export function precipitationDisplay(day: HistoricalDay) {
   const { precip_hours_with_evidence: count, expected_hours: expected } = day.coverage;
   const rain = day.precip_in;
+  if (day.estimated?.rain) {
+    return { text: rain == null ? '—' : day.precip_is_trace || rain === 0.0001 ? 'Trace' : rain.toFixed(2) + '"', note: '' };
+  }
   if (typeof day.precip_unverified !== 'boolean' || count == null || !Number.isFinite(count) ||
       count < 0 || (day.precip_unverified && count === 0) || rain == null || !Number.isFinite(rain)) {
     return { text: '--', note: '' };
@@ -43,6 +46,7 @@ export function historicalTileDetails(day: HistoricalDay) {
 // The daily flag controls verification. A current gauge warning is separate
 // from the selected day's check, and may start after the date being viewed.
 export function precipitationContext(day: HistoricalDay): string {
+  if (day.estimated?.rain) return '';
   const notes: string[] = [];
   const check = day.published_observation?.flags?.derived?.precip_check;
   // The backend retains low-ratio totals on snowy, mixed or cold days.

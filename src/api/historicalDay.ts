@@ -1,3 +1,4 @@
+import type { Estimated } from '../utils/estimates';
 import type { RecordSource } from '../utils/recordSource';
 import { API_URL } from '../config';
 
@@ -28,6 +29,7 @@ export type { DaytimeCondition } from '../utils/daytimeCondition';
 import type { DaytimeCondition } from '../utils/daytimeCondition';
 
 export interface HistoricalDay {
+  estimated?: Estimated | null;
   record_source?: RecordSource | null;
   evidence?: { precipitation: { partial: boolean; accumulation_period_verified: boolean; kind: string }; variable_coverage: Record<string, number> };
   measurement_period?: 'station_local_calendar_day';
@@ -65,6 +67,7 @@ export interface HistoricalDay {
 }
 
 export interface HourlyPrecipitation {
+  precip_from?: string | null;
   ts_local: string;
   ts_utc?: string | null;
   precip_in: number | null;
@@ -83,7 +86,7 @@ export async function fetchHistoricalPrecipitation(stationId: string, date: stri
     if (amount != null && (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0)) {
       throw new Error('Invalid hourly precipitation measurement');
     }
-    return { ts_local: row.ts_local, ts_utc: 'ts_utc' in row && typeof row.ts_utc === 'string' ? row.ts_utc : null, precip_in: typeof amount === 'number' ? amount : null };
+    return { ...('precip_from' in row && typeof row.precip_from === 'string' ? {precip_from: row.precip_from} : {}), ts_local: row.ts_local, ts_utc: 'ts_utc' in row && typeof row.ts_utc === 'string' ? row.ts_utc : null, precip_in: typeof amount === 'number' ? amount : null };
   });
 }
 

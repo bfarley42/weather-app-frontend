@@ -20,7 +20,7 @@ export function parseConditions(data: unknown, date: string): ConditionObservati
     if (typeof row.ts_local !== 'string' || !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?$/.test(row.ts_local) || row.ts_local.slice(0,10) !== date) throw new Error('Observations do not match selected local date');
     const number = (field: string) => { const v=row[field]; if(v==null)return null; if(typeof v!=='number'||!Number.isFinite(v))throw new Error('Invalid '+field); return v; };
     const text = (field: string) => { const v=row[field];if(v==null)return null;if(typeof v!=='string')throw new Error('Invalid '+field);return v; };
-    const result = {ts_local:row.ts_local,...(typeof row.ts_utc==='string'?{ts_utc:row.ts_utc}:{}),tmpf:number('tmpf'),dwpf:number('dwpf'),relh_pct:number('relh_pct'),skyc1:text('skyc1'),wxcodes:text('wxcodes'),precip_in:number('precip_in'),avg_wspd_mph:number('avg_wspd_mph'),max_gust_mph:number('max_gust_mph'),drct_deg:number('drct_deg'),vsby_mi:number('vsby_mi')};
+    const result = {...(typeof row.precip_from === 'string' ? {precip_from:row.precip_from} : {}),ts_local:row.ts_local,...(typeof row.ts_utc==='string'?{ts_utc:row.ts_utc}:{}),tmpf:number('tmpf'),dwpf:number('dwpf'),relh_pct:number('relh_pct'),skyc1:text('skyc1'),wxcodes:text('wxcodes'),precip_in:number('precip_in'),avg_wspd_mph:number('avg_wspd_mph'),max_gust_mph:number('max_gust_mph'),drct_deg:number('drct_deg'),vsby_mi:number('vsby_mi')};
     if(result.relh_pct!=null&&(result.relh_pct<0||result.relh_pct>100))throw new Error('Invalid humidity');
     if(result.precip_in!=null&&result.precip_in<0)throw new Error('Invalid precipitation');
     return result;
