@@ -71,7 +71,8 @@ export default function HourlyPrecipChart({
 
   const timestamps = filteredData.map(d => d.ts_local);
   const { values: precipValues, cumulative: cumulativeValues, total, traces } = historicalPrecipitation(filteredData);
-  const reported = historicalDay && precipitationDisplay(historicalDay);
+  // A replacement daily total may come from a different station than these hours.
+  const reported = historicalDay && !historicalDay.estimated?.rain ? precipitationDisplay(historicalDay) : null;
   const hasTrace = traces.some(Boolean);
 
   // Format hour for x-axis

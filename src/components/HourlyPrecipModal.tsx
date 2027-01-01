@@ -1,3 +1,4 @@
+import { rainSources } from '../utils/estimates';
 import ReportDisclaimer from './ReportDisclaimer';
 import type { TodayScope } from '../utils/todayForecast';
 // src/components/HourlyPrecipModal.tsx
@@ -16,6 +17,7 @@ import './HourlyPrecipModal.css';
 
 interface HourlyPrecipData {
   ts_local: string;
+  precip_from?: string | null;
   precip_in: number | null;
 }
 
@@ -28,6 +30,7 @@ interface HourlyPrecipModalProps {
   onClose: () => void;
   stationDate?: string | null;
   filterDate?: string;  // NEW - optional date like "2026-02-08"
+  rainSource?: string;
   historicalDay?: HistoricalDay;
 }
 
@@ -40,17 +43,18 @@ export default function HourlyPrecipModal({
   onClose,
   stationDate,
   filterDate,
-  historicalDay,
+  historicalDay, rainSource,
 }: HourlyPrecipModalProps) {
   const [precipData, setPrecipData] = useState<HourlyPrecipData[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
 
+  const sourceNote = rainSources(precipData, historicalDay ? undefined : rainSource);
   const context = historicalDay && precipitationContext(historicalDay);
   const noHourlyEvidence = historicalDay?.coverage.precip_hours_with_evidence === 0;
 
-  const dailyOnly = noHourlyEvidence && historicalDay?.precip_unverified === false
+  const dailyOnly = noHourlyEvidence && (historicalDay?.precip_unverified === false && !historicalDay.estimated?.rain)
     ? precipitationDisplay(historicalDay).text : null;
 
   // Fetch hourly precip data when modal opens
@@ -83,7 +87,7 @@ export default function HourlyPrecipModal({
         const data = await response.json();
         const precipData: HourlyPrecipData[] = data.map((d: HourlyPrecipData) => ({
           ts_local: d.ts_local,
-          precip_in: d.precip_in,
+          precip_in: d.precip_in, precip_from: d.precip_from,
         }));
         if (!controller.signal.aborted) setPrecipData(rowsForStationDate(precipData, stationDate));
       } catch (err) {
@@ -141,11 +145,12 @@ export default function HourlyPrecipModal({
         <div className="precip-modal-handle" />
 
         <div className="precip-modal-content">
-          {context && <p className="precip-context">{context}</p>}
+          {!loading && sourceNote && <small className="reading-reason">{sourceNote}</small>}
+        {context && <p className="precip-context">{context}</p>}
           {noHourlyEvidence ? (
             <div className="precip-modal-loading">
               {dailyOnly ? <>
-                <strong className="precip-total-value">{dailyOnly} total</strong>
+                <strong className="precip-total-value">{dailyOnly}{historicalDay?.precip_in != null && " total"}</strong>
                 <span>No hourly data for this day</span>
               </> : 'No precipitation evidence for this day'}
             </div>
@@ -159,6 +164,8 @@ export default function HourlyPrecipModal({
               <span>⚠️ {error}</span>
               {filterDate && <button onClick={() => setAttempt(value => value + 1)}>Retry</button>}
             </div>
+          ) : sourceNote && !precipData.some(row => row.precip_in != null) ? (
+            <div className="precip-modal-loading">— No hourly rain reported</div>
           ) : precipData.length === 0 && !todayScope ? (
             <div className="precip-modal-loading">
               <span>No precipitation data available</span>

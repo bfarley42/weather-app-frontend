@@ -1,3 +1,4 @@
+import { rainSources, reportedTotal } from '../utils/estimates';
 import ReportDisclaimer from './ReportDisclaimer';
 // src/components/ConditionHistoryModal.tsx
 /**
@@ -35,6 +36,7 @@ interface HourlyCondition {
   dwpf: number | null;
   skyc1: string | null;
   wxcodes: string | null;
+  precip_from?: string | null;
   precip_in: number | null;
   avg_wspd_mph: number | null;
   max_gust_mph: number | null;
@@ -52,6 +54,7 @@ interface ConditionHistoryModalProps {
   onClose: () => void;
   stationDate?: string | null;
   timezone?: string;
+  rainSource?: string;
   historicalDay?: HistoricalDay;
   forecast?: ForecastDetail;   // a forecast day: NWS grid hours, no observation details
 }
@@ -164,8 +167,8 @@ function generateDayNarrative(hourlyData: HourlyCondition[]): string {
   });
   
   // Precipitation total
-  const totalPrecip = hourlyData.reduce((sum, h) => sum + (h.precip_in || 0), 0);
-  if (totalPrecip >= 0.01) {
+  const totalPrecip = reportedTotal(hourlyData.map(h => h.precip_in));
+  if (totalPrecip != null && totalPrecip >= 0.01) {
     parts.push(`Total precipitation: ${totalPrecip.toFixed(2)} inches.`);
   }
   
@@ -232,7 +235,7 @@ export default function ConditionHistoryModal({
   isOpen,
   onClose,
   timezone,
-  historicalDay,
+  historicalDay, rainSource,
   forecast,
 }: ConditionHistoryModalProps) {
   const [hourlyData, setHourlyData] = useState<HourlyCondition[]>([]);
@@ -335,7 +338,7 @@ export default function ConditionHistoryModal({
   const historicalIsDay = (timestamp: string) => conditionIsDay(timestamp, zone, sunrise, sunset);
   
   // Notable stats
-  const totalPrecip = hourlyData.reduce((sum, h) => sum + (h.precip_in || 0), 0);
+  const totalPrecip = reportedTotal(hourlyData.map(h => h.precip_in));
   const maxGust = Math.max(...hourlyData.map(h => h.max_gust_mph || 0), 0);
   const temps = hourlyData.map(h => h.tmpf).filter((t): t is number => t !== null);
   const highTemp = temps.length > 0 ? Math.max(...temps) : null;
@@ -474,7 +477,8 @@ export default function ConditionHistoryModal({
                   
                   <div className="stat-card">
                     <Droplets size={18} className="stat-icon precip-icon" />
-                    <span className="stat-value">{date ? historicalPrecip.amount == null ? '--' : historicalPrecip.trace && historicalPrecip.amount === 0 ? 'Trace' : historicalPrecip.amount.toFixed(2) + '"' + (historicalPrecip.trace ? ' + Trace' : '') : totalPrecip.toFixed(2) + '"'}</span>
+                    <span className="stat-value">{date ? historicalPrecip.amount == null ? '--' : historicalPrecip.trace && historicalPrecip.amount === 0 ? 'Trace' : historicalPrecip.amount.toFixed(2) + '"' + (historicalPrecip.trace ? ' + Trace' : '') : totalPrecip == null ? '—' : totalPrecip.toFixed(2) + '"'}</span>
+                    {rainSources(hourlyData, rainSource) && <small className="reading-reason">{rainSources(hourlyData, rainSource)}</small>}
                     <span className="stat-label">{forecast ? 'EXPECTED' : date ? 'OBSERVED HOURLY SUM' : 'PRECIP'}</span>
                   </div>
                   

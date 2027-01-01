@@ -141,7 +141,7 @@ export default function StationDayNavigation({ timezone, darkMode, children, sta
         }} />}
       {isToday ? children : mode === 'forecast' && renderForecast ? renderForecast(date) : (
         <HistoricalObservations nearby={!!recentDays?.some(row => row.date === date &&
-          Object.values(row).some(field => typeof field === 'object' && field?.status === 'nearby' && field.value != null))} key={`${stationId}:${date}`} stationId={stationId} date={date} render={renderHistorical} />
+          Object.values(row).some(field => field != null && typeof field === 'object' && 'status' in field && field.status === 'nearby' && field.value != null))} key={`${stationId}:${date}`} stationId={stationId} date={date} render={renderHistorical} />
       )}
     </section>
   );

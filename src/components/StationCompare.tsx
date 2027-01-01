@@ -1,3 +1,4 @@
+import { comparisonValue, rankValue } from '../utils/estimates';
 // src/components/StationCompare.tsx
 import { useState, useEffect, useRef, useCallback } from 'react';
 import ReactECharts from '../utils/ReactECharts';
@@ -9,6 +10,8 @@ import './StationCompare.css';
 
 // Types
 interface Station {
+  estimated_total?: number | null;
+  estimated_text?: string | null;
   station_id: string;
   display_name: string;
   color: string;
@@ -33,7 +36,7 @@ interface CompareData {
   start_date: string;
   end_date: string;
   stations: Station[];
-  data: Array<{ date: string; [key: string]: string | number }>;
+  data: Array<{ date: string; [key: string]: string | number | null }>;
 }
 
 type MetricType = 'precipitation' | 'snowfall' | 'rainy_days' | 'hot_days' | 'cold_days' | 'very_hot_days' | 'very_cold_days';
@@ -147,12 +150,12 @@ const getYAxisMax = () => {
   let max = 0;
   for (const row of compareData.data) {
     for (const s of selectedStations) {
-      const v = Number(row[s.station_id]);
-      if (!isNaN(v)) max = Math.max(max, v);
+      const v = comparisonValue(row[s.station_id]);
+      if (v != null) max = Math.max(max, v);
     }
   }
 
-  return Math.ceil(max * 1.1 * 10) / 10; // round nicely
+  return max > 0 ? Math.ceil(max * 1.1 * 10) / 10 : undefined; // round nicely
 };
 
   // Search for stations
@@ -292,7 +295,7 @@ const handleRemoveStation = (stationId: string) => {
 
     const series = selectedStations.map(station => ({
       name: station.display_name,
-      data: compareData.data.map(d => d[station.station_id] as number || 0),
+      data: compareData.data.map(d => comparisonValue(d[station.station_id])),
       color: station.color
     }));
 
@@ -317,11 +320,13 @@ const getCurrentValues = () => {
   const withColors = selectedStations.map((station, index) => ({
     ...station,
     color: lineColors[index % lineColors.length].hex,
-    value: (currentData[station.station_id] as number) || 0,
+    note: compareData.stations.find(row => row.station_id === station.station_id)?.estimated_text ?? (currentData[station.station_id] == null ? 'Not reported' : null),
+    total: comparisonValue(currentData[station.station_id]),
+    rankedTotal: rankValue(currentData[station.station_id], compareData.stations.find(row => row.station_id === station.station_id) ?? {}),
   }));
 
   // Sort by value but keep assigned colors
-  return withColors.sort((a, b) => b.value - a.value);
+  return withColors.sort((a, b) => (b.rankedTotal ?? -Infinity) - (a.rankedTotal ?? -Infinity));
 };
 
   // Build ECharts option
@@ -375,10 +380,12 @@ const getChartOption = () => {
         
         let html = `<div style="font-weight: 600; margin-bottom: 8px; font-size: ${isMobile ? '12px' : '14px'};">${params[0].axisValue}</div>`;
         
-        const sorted = [...params].sort((a, b) => (b.value || 0) - (a.value || 0));
+        const sorted = compareData?.stations.some(s => s.estimated_total != null || s.estimated_text)
+          ? params
+          : [...params].sort((a,b) => (b.value ?? -Infinity) - (a.value ?? -Infinity));
         
         sorted.forEach((param: any) => {
-          const value = param.value !== null && param.value !== undefined ? param.value.toFixed(2) : 'N/A';
+          const value = param.value !== null && param.value !== undefined ? param.value.toFixed(2) : '—';
           html += `
             <div style="margin: 6px 0; display: flex; align-items: center; justify-content: space-between;">
               <span style="display: flex; align-items: center;">
@@ -523,14 +530,14 @@ series: series.map((s, index) => {
       focus: 'series' as const,
       lineStyle: { width: 4 },
     },
-    markPoint: {
+    markPoint: s.data[s.data.length - 1] == null ? undefined : {
       data: [
         {
           name: s.name,
-          coord: [s.data.length - 1, s.data[s.data.length - 1]],
+          coord: [s.data.length - 1, s.data[s.data.length - 1]!],
           label: {
             show: true,
-            formatter: () => `${s.data[s.data.length - 1]?.toFixed(2) || '0.00'}`,
+            formatter: () => `${s.data[s.data.length - 1]?.toFixed(2) ?? '—'}`,
             position: 'right' as const,
             offset: [0, -1],
             fontSize: isMobile ? 10 : 12,
@@ -771,13 +778,13 @@ series: series.map((s, index) => {
             {getCurrentValues().map((station, index) => (
               <div
                 key={station.station_id}
-                className={`value-card ${index === 0 ? 'leader' : ''}`}
+                className={`value-card ${index === 0 && station.rankedTotal != null ? 'leader' : ''}`}
                 style={{ borderLeftColor:  station.color }}
               >
-                <span className="value-rank">#{index + 1}</span>
-                <span className="value-name">{station.display_name}</span>
+                <span className="value-rank">{station.rankedTotal == null ? '—' : <>#{index + 1}</>}</span>
+                <span className="value-name">{station.display_name}{station.note && <small className="reading-reason">{station.note}</small>}</span>
                 <span className="value-amount" style={{ color: station.color }}>
-                  {station.value.toFixed(2)} {compareData?.unit || ''}
+                  {station.total == null ? '—' : <>{station.total.toFixed(2)} {compareData?.unit || ''}</>}
                 </span>
               </div>
             ))}

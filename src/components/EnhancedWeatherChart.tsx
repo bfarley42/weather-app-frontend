@@ -1,3 +1,4 @@
+import { measuredPoint, estimateTip, type Labelled } from '../utils/estimates';
 import { dailyRainPlots } from '../utils/historicalPrecipitation';
 import { useSnowEvidence } from '../api/useSnowEvidence';
 import { dailySnowPlots } from '../utils/snowfall';
@@ -88,7 +89,7 @@ const colors = {
   
 };
 
-interface DailyWeather {
+interface DailyWeather extends Labelled {
   obs_date: string;
   tmax_f: number | null;
   tmin_f: number | null;
@@ -204,7 +205,7 @@ export default function EnhancedWeatherChart({
 
   const formatDisplayDate = (dateStr: string): string => {
     if (!dateStr) return '';
-    const d = new Date(dateStr);
+    const d = new Date(dateStr + 'T12:00:00');
     return d.toLocaleDateString('en-US', {
       month: '2-digit',
       day: '2-digit',
@@ -253,6 +254,10 @@ export default function EnhancedWeatherChart({
   const lastHigh = findLastValidIndex(maxTemps);
   const lastLow = findLastValidIndex(minTemps);
   const lastAvg = findLastValidIndex(avgTemps);
+  const highPoint = measuredPoint(maxTemps, data, 'high', 'max');
+  const lowPoint = measuredPoint(minTemps, data, 'low', 'min');
+  const avgMax = measuredPoint(avgTemps, data, 'avg', 'max');
+  const avgMin = measuredPoint(avgTemps, data, 'avg', 'min');
 
   // Compute axis min/max for temperature, matching your old min/max logic
   const allTemps: number[] = [];
@@ -471,6 +476,11 @@ const legendSettings = isMobile ? {
 
           const value = param.value !== null && param.value !== undefined ? param.value : 'N/A';
           let displayValue = value;
+          const fields = data[dateIdx]?.estimated;
+          const source = param.seriesName === 'High Temp' ? fields?.high?.text
+            : param.seriesName === 'Low Temp' ? fields?.low?.text
+            : param.seriesName === 'Avg Temp' ? [fields?.high?.text,fields?.low?.text].filter(Boolean).join(' · ')
+            : param.seriesType === 'bar' ? fields?.[showSnow ? 'snow' : 'rain']?.text : undefined;
           let unit = '';
           
           if (param.seriesName.includes('Temp')) {
@@ -486,7 +496,7 @@ const legendSettings = isMobile ? {
                 <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: ${param.color}; margin-right: 6px;"></span>
                 <span style="color: ${darkMode ? '#bdc3c7' : '#666'}; font-size: ${isMobile ? '10px' : '12px'};">${param.seriesName}:</span>
               </span>
-              <span style="font-weight: 600; margin-left: 8px; color: ${darkMode ? '#bdc3c7' : '#666'}; font-size: ${isMobile ? '11px' : '13px'};">${displayValue}${unit}</span>
+              <span style="font-weight: 600; margin-left: 8px; color: ${darkMode ? '#bdc3c7' : '#666'}; font-size: ${isMobile ? '11px' : '13px'};">${displayValue}${unit}${estimateTip(source)}</span>
             </div>
           `;
         });
@@ -689,9 +699,9 @@ const legendSettings = isMobile ? {
         
 
 markPoint: {
-  data: lastHigh ? [
-    {
-      type: 'max',
+  data: [
+    ...(highPoint ? [{
+      coord: [highPoint.index, highPoint.value], value: highPoint.value,
       label: {
         show: true,
         formatter: '{c}°',
@@ -704,8 +714,8 @@ markPoint: {
         borderRadius: 6
       },
       symbolSize: 0
-    },
-    {
+    }] : []),
+    ...(lastHigh && !data[lastHigh.index]?.estimated?.high ? [{
       coord: [lastHigh.index, lastHigh.value],
       label: {
         show: true,
@@ -719,23 +729,7 @@ markPoint: {
         borderRadius: 4
       },
       symbolSize: 0
-    }
-  ] : [
-    {
-      type: 'max',
-      label: {
-        show: true,
-        formatter: '{c}°',
-        position: 'top',
-        color: darkMode ? '#fff' : '#fff',
-        fontSize: isMobile ? 11 : 13,
-        fontWeight: 'semibold',
-        backgroundColor: darkMode ? 'rgba(190, 0, 16, 0.8)' : 'rgba(192, 0, 16, 0.8)',
-        padding: [2.5, 7],
-        borderRadius: 6
-      },
-      symbolSize: 0
-    }
+    }] : [])
   ]
 },
         yAxisIndex: 0,
@@ -769,9 +763,9 @@ markPoint: {
           }
         },
 markPoint: {
-  data: lastLow ? [
-    {
-      type: 'min',
+  data: [
+    ...(lowPoint ? [{
+      coord: [lowPoint.index, lowPoint.value], value: lowPoint.value,
       label: {
         show: true,
         formatter: '{c}°',
@@ -784,8 +778,8 @@ markPoint: {
         borderRadius: 4
       },
       symbolSize: 0
-    },
-    {
+    }] : []),
+    ...(lastLow && !data[lastLow.index]?.estimated?.low ? [{
       coord: [lastLow.index, lastLow.value],
       label: {
         show: true,
@@ -799,23 +793,7 @@ markPoint: {
         borderRadius: 4
       },
       symbolSize: 0
-    }
-  ] : [
-    {
-      type: 'min',
-      label: {
-        show: true,
-        formatter: '{c}°',
-        position: 'bottom',
-        color: darkMode ? '#fff' : '#000',
-        fontSize: isMobile ? 11 : 13,
-        fontWeight: 'semibold',
-        backgroundColor: darkMode ? 'rgba(0, 190, 174, 0.8)' : 'rgba(4, 167, 212, 0.38)',
-        padding: [2.5, 7],
-        borderRadius: 4
-      },
-      symbolSize: 0
-    }
+    }] : [])
   ]
 },
         yAxisIndex: 0,
@@ -918,15 +896,12 @@ markPoint: {
         markPoint: {
           data: [
             // Max High Temp marker
-            {
+            ...(highPoint ? [{
               name: 'Max High',
-              coord: [
-                dates[maxTemps.indexOf(Math.max(...maxTemps.filter((t): t is number => t !== null)))],
-                Math.max(...maxTemps.filter((t): t is number => t !== null))
-              ],
+              coord: [dates[highPoint.index], highPoint.value],
               label: {
                 show: true,
-                formatter: () => `${Math.max(...maxTemps.filter((t): t is number => t !== null))}°`,
+                formatter: () => `${highPoint.value}°`,
                 position: 'top',
                 color: '#fff',
                 fontSize: isMobile ? 11 : 13,
@@ -936,17 +911,14 @@ markPoint: {
                 borderRadius: 6
               },
               symbolSize: 0
-            },
+            }] : []),
             // Min Low Temp marker
-            {
+            ...(lowPoint ? [{
               name: 'Min Low',
-              coord: [
-                dates[minTemps.indexOf(Math.min(...minTemps.filter((t): t is number => t !== null)))],
-                Math.min(...minTemps.filter((t): t is number => t !== null))
-              ],
+              coord: [dates[lowPoint.index], lowPoint.value],
               label: {
                 show: true,
-                formatter: () => `${Math.min(...minTemps.filter((t): t is number => t !== null))}°`,
+                formatter: () => `${lowPoint.value}°`,
                 position: 'bottom',
                 color: darkMode ? '#fff' : '#000',
                 fontSize: isMobile ? 11 : 13,
@@ -956,7 +928,7 @@ markPoint: {
                 borderRadius: 6
               },
               symbolSize: 0
-            }
+            }] : [])
           ]
         },
         yAxisIndex: 0,
@@ -974,9 +946,9 @@ markPoint: {
         tooltip: {
           show: false },
 markPoint: {
-  data: lastAvg ? [
-    {
-      type: 'max',
+  data: [
+    ...(avgMax ? [{
+      coord: [avgMax.index, avgMax.value], value: avgMax.value,
       label: {
         show: true,
         formatter: (params: any) => `${Math.round(params.value)}°`,
@@ -989,9 +961,9 @@ markPoint: {
         borderRadius: 6
       },
       symbolSize: 0
-    },
-    {
-      type: 'min',
+    }] : []),
+    ...(avgMin ? [{
+      coord: [avgMin.index, avgMin.value], value: avgMin.value,
       label: {
         show: true,
         formatter: (params: any) => `${Math.round(params.value)}°`,
@@ -1004,8 +976,8 @@ markPoint: {
         borderRadius: 6
       },
       symbolSize: 0
-    },
-    {
+    }] : []),
+    ...(lastAvg && !data[lastAvg.index]?.estimated?.high && !data[lastAvg.index]?.estimated?.low ? [{
       coord: [lastAvg.index, lastAvg.value],
       label: {
         show: true,
@@ -1019,38 +991,7 @@ markPoint: {
         borderRadius: 4
       },
       symbolSize: 0
-    }
-  ] : [
-    {
-      type: 'max',
-      label: {
-        show: true,
-        formatter: (params: any) => `${Math.round(params.value)}°`,
-        position: 'top',
-        color: '#fff',
-        fontSize: isMobile ? 11 : 13,
-        fontWeight: 'bold',
-        backgroundColor: darkMode ? 'rgba(231, 177, 44, 0.9)' : 'rgba(184, 134, 11, 0.9)',
-        padding: [3, 8],
-        borderRadius: 6
-      },
-      symbolSize: 0
-    },
-    {
-      type: 'min',
-      label: {
-        show: true,
-        formatter: (params: any) => `${Math.round(params.value)}°`,
-        position: 'bottom',
-        color: darkMode ? '#fff' : '#000',
-        fontSize: isMobile ? 11 : 13,
-        fontWeight: 'bold',
-        backgroundColor: darkMode ? 'rgba(231, 177, 44, 0.6)' : 'rgba(184, 134, 11, 0.5)',
-        padding: [3, 8],
-        borderRadius: 6
-      },
-      symbolSize: 0
-    }
+    }] : [])
   ]
 },
         yAxisIndex: 0,

@@ -29,8 +29,15 @@ interface StationSummary {
   max_high_f: number | null;
   min_low_f: number | null;
   avg_low_f: number | null;
-  total_precip_in: number;
-  total_snow_in: number;
+  total_precip_in: number | null;
+  rain_note?: string | null;
+  estimated_high_days?: number;
+  estimated_low_days?: number;
+  estimated_rain_days?: number;
+  estimated_snow_days?: number;
+  estimated_rain_in?: number | null;
+  estimated_snow_in?: number | null;
+  total_snow_in: number | null;
   days_count: number;
 }
 
@@ -474,7 +481,7 @@ const getColor = (temp: number | null | undefined): string => {
                         <div>
                           <div style={{ fontSize: '10px', color: '#9CA3AF', textTransform: 'uppercase' }}>Precip</div>
                           <div style={{ fontSize: '16px', fontWeight: 600, color: '#06B6D4' }}>
-                            {summary.total_precip_in.toFixed(1)}"
+                            {summary.total_precip_in == null ? '—' : summary.total_precip_in.toFixed(1) + '"'}
                           </div>
                         </div>
                       </div>
@@ -486,6 +493,13 @@ const getColor = (temp: number | null | undefined): string => {
                         paddingTop: '6px',
                         marginTop: '4px'
                       }}>
+                        {(['high','low','rain','snow'] as const).map(metric => {
+                          const days = summary[(`estimated_${metric}_days` as const)];
+                          if (!days) return null;
+                          const amount = metric === 'rain' || metric === 'snow' ? summary[`estimated_${metric}_in`] : null;
+                          return <div key={metric}>{metric}: {amount != null && amount.toFixed(2) + '″ '}estimated ({days} {days === 1 ? 'day' : 'days'})</div>;
+                        })}
+                        {(summary.rain_note || summary.total_precip_in == null) && <div>{summary.rain_note || 'Rain not reported'}</div>}
                         {summary.days_count} days • Click for charts
                       </div>
                     </>

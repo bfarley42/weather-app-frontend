@@ -1,7 +1,8 @@
+import { estimateTip, type Labelled } from '../utils/estimates';
 // src/components/ComparisonChart.tsx
 import ReactECharts from '../utils/ReactECharts';
 
-interface DailyWeather {
+interface DailyWeather extends Labelled {
   obs_date: string;
   tmax_f: number | null;
   tmin_f: number | null;
@@ -69,7 +70,7 @@ export default function ComparisonChart({ yearsData, stationName }: ComparisonCh
 
     const precip = sortedDates.map(date => {
       const data = dataMap.get(date);
-      return data ? (data.prcp_in || 0) : 0;
+      return data?.prcp_in ?? null;
     });
 
     // Add high temp series
@@ -128,8 +129,11 @@ export default function ComparisonChart({ yearsData, stationName }: ComparisonCh
         let result = `<strong>${params[0].axisValue}</strong><br/>`;
         params.forEach((param: any) => {
           const value = param.value !== null ? param.value : 'N/A';
+          const [year, metric] = param.seriesName.split(' ');
+          const row = yearsData.find(y => String(y.year) === year)?.data.find(d => formatDateForComparison(d.obs_date) === sortedDates[param.dataIndex]);
+          const note = row?.estimated?.[metric === 'High' ? 'high' : metric === 'Low' ? 'low' : 'rain'];
           const unit = param.seriesName.includes('Precip') ? ' in' : '°F';
-          result += `${param.marker} ${param.seriesName}: ${value}${value !== 'N/A' ? unit : ''}<br/>`;
+          result += `${param.marker} ${param.seriesName}: ${value}${value !== 'N/A' ? unit : ''}${estimateTip(note?.text)}<br/>`;
         });
         return result;
       }
