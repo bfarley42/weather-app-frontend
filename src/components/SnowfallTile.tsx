@@ -23,6 +23,8 @@ export default function SnowfallTile({ source, card, darkMode, onOpen }: Props) 
           <span className={["No report", "Not reported yet", "Not reported", "Almost never snows"].includes(card.amount) ? "snowfall-status" : "snowfall-amount"}>{card.amount}</span>
           {card.tag && <span className="snowfall-tag">{card.tag}</span>}
         </div>
+        {card.tag === 'est.' && (card.stored?.source === 'nohrsc' || (card.estimate?.nohrsc_in ?? 0) >= 0.1) &&
+          <div className="station-source">{card.stored ? 'NOAA snowfall analysis' : 'NOAA snowfall analysis and station observations'}</div>}
         {source && <div className="station-source">Snowfall near {source}</div>}
       </button>
     </div>

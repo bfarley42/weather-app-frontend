@@ -37,7 +37,7 @@ test('Today and historical cards use the same inclusive 14 station dates', () =>
       assert.equal(card([d]).amount, past ? 'No report' : 'Not reported yet');
     assert.equal(card([measured]).amount, '2.1\u2033');
     assert.equal(card([{...trace,date:end}]).amount, 'Trace');
-    assert.equal(card([{...measured,source:'nohrsc'}]), null);
+    assert.equal(card([{...measured,source:'nohrsc'}]).tag, 'est.');
     assert.equal(card([trace, {...measured,source:'nohrsc'}]).tag, 'est.');
   }
 });
@@ -88,4 +88,41 @@ test('small cards use minutes, whole percent, trace and hundredths', () => {
   assert.equal(precipLabel(.12,true),'0.12"');
   assert.equal(precipLabel(0),'0.00"');
   assert.equal(precipLabel(null),'--');
+});
+
+test('Berlin analysis applies to December 16 only, whether Today, Yesterday or older', () => {
+  const storm = { ...row, date:'2026-12-16', source:'nohrsc', snowfall_in:8.4, snow_depth_in:0 };
+  const days = [storm];
+  for (const historical of [true, false]) {
+    const card = recentSnowCard(storm.date, days, historical, null);
+    assert.equal(card.amount, '8.4″');
+    assert.equal(card.tag, 'est.');
+    assert.equal(card.stored.source, 'nohrsc');
+    assert.equal(recentSnowCard('2026-12-15', days, historical, null), null);
+    assert.equal(recentSnowCard('2026-12-17', days, historical, todaySnowCard(storm, null, null)), null);
+    const depth = {...storm, date:'2026-12-17', snowfall_in:0, snow_depth_in:5};
+    assert.equal(recentSnowCard(depth.date, [storm, depth], historical, null).tag, '5″ on ground');
+  }
+  assert.equal(recentSnowCard(storm.date,[{...storm,snowfall_in:.09}],true,null),null);
+  assert.equal(recentSnowCard(storm.date,[{...storm,snowfall_in:.1}],true,null).amount,'0.1″');
+});
+
+test('a station zero beats NOAA even with an active snow window', () => {
+  const zero = {...measured, snowfall_in:0, nohrsc_in:8.4};
+  const analysis = {...measured, source:'nohrsc', snowfall_in:8.4};
+  const live = todaySnowCard(null, null, {date:end, total_in:8.4, nohrsc_in:8.4, day_complete:false});
+  assert.equal(recentSnowCard(end, [], false, live).tag, 'est.');
+  assert.equal(recentSnowCard(end, [analysis, zero], false, live), null);
+  for (const historical of [true, false]) {
+    const card = recentSnowCard(end, [trace, analysis, zero], historical, live);
+    assert.equal(card.amount, '0.0″');
+    assert.equal(card.tag, null);
+    assert.equal(card.stored, zero);
+  }
+});
+
+test('weather codes, forecasts and yesterday’s analysis alone cannot open Today', () => {
+  const live = todaySnowCard(null, null, {date:end,total_in:0.3,nohrsc_in:0,day_complete:false,snowing_now:true});
+  assert.equal(recentSnowCard(end,[{...row,date:end,forecast_snow_in:12}],false,live),null);
+  assert.equal(recentSnowCard(end,[{...row,source:'nohrsc',snowfall_in:7}],false,live),null);
 });
