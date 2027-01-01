@@ -1,5 +1,6 @@
+import StationBasemap from './StationBasemap';
 // src/components/MapView.tsx
-import { MapContainer, TileLayer, CircleMarker, Popup, useMap } from 'react-leaflet';
+import { MapContainer, CircleMarker, Popup, useMap } from 'react-leaflet';
 import { useEffect, useMemo } from 'react';
 import 'leaflet/dist/leaflet.css';
 
@@ -123,18 +124,7 @@ export default function MapView({
         style={{ height: '100%', width: '100%' }}
         scrollWheelZoom={true}
       >
-        {/* Tile Layer - Dark or Light */}
-        {darkMode ? (
-          <TileLayer
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
-            url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-          />
-        ) : (
-          <TileLayer
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          />
-        )}
+        <StationBasemap style={darkMode ? 'dark' : 'light'} />
         
         {/* Recenter when station changes */}
         <RecenterMap lat={selectedStation.lat} lon={selectedStation.lon} />
