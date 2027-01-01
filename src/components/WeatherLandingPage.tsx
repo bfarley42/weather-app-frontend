@@ -1,3 +1,4 @@
+import SearchMenu from './SearchMenu';
 import { useWeatherSearch } from '../utils/useWeatherSearch';
 import { locationLabel } from '../utils/locationResults';
 import { useLocationSearch } from '../utils/useLocationSearch';
@@ -17,7 +18,8 @@ const WeatherLandingPage: React.FC<WeatherLandingPageProps> = ({
   apiBaseUrl,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
-  const { results: searchResults, loading: isSearching, failed } = useLocationSearch(apiBaseUrl, searchQuery);
+  const request = useLocationSearch(apiBaseUrl, searchQuery);
+  const { results: searchResults, loading: isSearching } = request;
   const [showResults, setShowResults] = useState(false);
   const [isLocating, setIsLocating] = useState(() => !!navigator.geolocation);
   const [nearbyStation, setNearbyStation] = useState<SearchResult | null>(null);
@@ -123,7 +125,9 @@ const WeatherLandingPage: React.FC<WeatherLandingPageProps> = ({
         </div>
 
         {/* Search Box */}
-        <div className="search-container" ref={searchRef}>
+        <div className="search-container" ref={searchRef} onBlur={e => {
+          if (!e.currentTarget.contains(e.relatedTarget)) setShowResults(false);
+        }}>
           <div className="search-box">
             <span className="search-icon">🔍</span>
             <input
@@ -131,19 +135,14 @@ const WeatherLandingPage: React.FC<WeatherLandingPageProps> = ({
               className="search-input"
               value={searchQuery}
               onChange={(e) => handleSearchChange(e.target.value)}
-              onFocus={() => searchQuery.length >= 2 && setShowResults(true)}
-              onBlur={() => { search.input.onBlur(); setShowResults(false); }}
+              onFocus={() => searchQuery.trim().length >= 2 && setShowResults(true)}
             />
             {isSearching && <span className="search-spinner" />}
           </div>
 
           {/* Search Results Dropdown */}
-          {showResults && (
-            <div className="search-results" {...search.list}>
-              {isSearching ? (
-                <div className="search-loading">Searching...</div>
-              ) : searchResults.length > 0 ? (
-                searchResults.map((result, index) => (
+          <SearchMenu request={request} open={showResults} list={search.list}>
+            {searchResults.map((result, index) => (
               <button
                 key={`${result.station_id}-${index}`}
                 {...search.option(index)}
@@ -155,12 +154,8 @@ const WeatherLandingPage: React.FC<WeatherLandingPageProps> = ({
                   <div className="result-name">{locationLabel(result)}</div>
                 </div>
               </button>
-                ))
-              ) : searchQuery.length >= 2 ? (
-                <div className="search-no-results">{failed ? 'Search failed. Try again.' : 'No locations found'}</div>
-              ) : null}
-            </div>
-          )}
+            ))}
+          </SearchMenu>
         </div>
 
         {/* Use My Location Button */}

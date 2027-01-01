@@ -1,3 +1,4 @@
+import SearchMenu from './SearchMenu';
 import { useWeatherSearch } from '../utils/useWeatherSearch';
 import { locationLabel } from '../utils/locationResults';
 import { useLocationSearch } from '../utils/useLocationSearch';
@@ -16,7 +17,8 @@ export default function StationSearch({ onSelectStation, comparison }: StationSe
   const cityInput = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [showResults, setShowResults] = useState(false);
-  const { results, loading: isLoading, failed: searchError } = useLocationSearch(API_URL, query, comparison?.exclude);
+  const request = useLocationSearch(API_URL, query, comparison?.exclude);
+  const { results, loading: isLoading } = request;
 
   const handleSelect = (result: SearchResult) => {
     // Convert SearchResult to Station format for the callback
@@ -30,7 +32,7 @@ export default function StationSearch({ onSelectStation, comparison }: StationSe
     setShowResults(false);
   };
 
-  const open = showResults && query.trim().length >= 2 && (!!comparison || !isLoading);
+  const open = showResults && query.trim().length >= 2;
   const search = useWeatherSearch(results, open, setShowResults, handleSelect, comparison?.name);
 
   if (comparison) {
@@ -40,12 +42,12 @@ export default function StationSearch({ onSelectStation, comparison }: StationSe
       <input ref={cityInput} autoFocus={comparison.autoFocus} {...search.input} className="search-input" value={showResults ? query : comparison.label}
         onFocus={() => setShowResults(true)}
         onChange={e => { setShowResults(true); setQuery(e.target.value); }} />
-      {open && <div className="search-results" {...search.list}>
-        {isLoading ? 'Searching...' : searchError ? 'Search failed. Try again.' : !results.length ? 'No matching places' : results.map((r,i) =>
+      <SearchMenu request={request} open={open} list={search.list}>
+        {results.map((r,i) =>
           <button {...search.option(i)} key={i} type="button" onMouseDown={e => e.preventDefault()} onClick={() => handleSelect(r)}>
             {locationLabel(r)}
           </button>)}
-      </div>}
+      </SearchMenu>
     </div>;
   }
 
@@ -59,19 +61,16 @@ export default function StationSearch({ onSelectStation, comparison }: StationSe
           onChange={e => { setQuery(e.target.value); setShowResults(true); }}
           onFocus={() => setShowResults(true)}
           className="search-input" />
-        {isLoading && <span className="loading-spinner">⏳</span>}
+        {isLoading && <span className="loading-spinner" aria-hidden="true">⏳</span>}
       </div>
-      {open && (
-        <div className="search-results" {...search.list}>
-          {results.map((result, index) => (
-            <button {...search.option(index)} type="button" key={index} className={'search-result-item result-type-' + result.result_type}
-              onMouseDown={e => e.preventDefault()} onClick={() => handleSelect(result)}>
-              <span className="result-content"><span className="result-primary">{locationLabel(result)}</span></span>
-            </button>
-          ))}
-          {!results.length && <div className="no-results">{searchError ? 'Search failed. Try again.' : 'No locations found'}</div>}
-        </div>
-      )}
+      <SearchMenu request={request} open={open} list={search.list}>
+        {results.map((result, index) => (
+          <button {...search.option(index)} type="button" key={index} className={'search-result-item result-type-' + result.result_type}
+            onMouseDown={e => e.preventDefault()} onClick={() => handleSelect(result)}>
+            <span className="result-content"><span className="result-primary">{locationLabel(result)}</span></span>
+          </button>
+        ))}
+      </SearchMenu>
     </div>
   );
 }
