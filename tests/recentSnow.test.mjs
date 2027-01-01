@@ -2,7 +2,7 @@ import { dailyRainPlots } from '../src/utils/historicalPrecipitation.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { recentSnowCard, todaySnowCard } from '../src/utils/snowSoFar.ts';
-import { cumulativeSnowText, dailySnowPlots, snowBars, snowPlot, seasonTotal, snowTotalText } from '../src/utils/snowfall.ts';
+import { sourceLabel, cumulativeSnowText, dailySnowPlots, snowBars, snowPlot, seasonTotal, snowTotalText } from '../src/utils/snowfall.ts';
 import { precipLabel } from '../src/utils/historicalPrecipitation.ts';
 import { sunshineHeadline } from '../src/utils/sunshineDisplay.ts';
 import { daylightText } from '../src/utils/daylight.ts';
@@ -125,4 +125,38 @@ test('weather codes, forecasts and yesterday’s analysis alone cannot open Toda
   const live = todaySnowCard(null, null, {date:end,total_in:0.3,nohrsc_in:0,day_complete:false,snowing_now:true});
   assert.equal(recentSnowCard(end,[{...row,date:end,forecast_snow_in:12}],false,live),null);
   assert.equal(recentSnowCard(end,[{...row,source:'nohrsc',snowfall_in:7}],false,live),null);
+});
+
+test('Ann Arbor’s first observer-only snow opens exactly 14 days without a trace or depth', () => {
+  const day = { ...row, date:'2026-12-14', source:'observers', snowfall_in:3.4, snow_depth_in:0,
+    observers:[...Array(5).fill({status:'used'}), {status:'partial'}] };
+  for (const historical of [true, false]) {
+    const card = recentSnowCard(day.date, [day], historical, null);
+    assert.equal(card.amount, '3.4″');
+    assert.equal(card.tag, 'est.');
+    assert.equal(sourceLabel(card.stored), 'From 5 nearby observers');
+    assert.ok(recentSnowCard('2026-12-27', [day], historical, null));
+    assert.equal(recentSnowCard('2026-12-28', [day], historical, null), null);
+    assert.equal(recentSnowCard('2026-12-13', [day], historical, null), null);
+  }
+});
+
+test('observer estimates need a tenth of an inch, and a warm city stays clear', () => {
+  const day = { ...row, source:'observers', snowfall_in:0.1, snow_depth_in:0 };
+  assert.equal(recentSnowCard(first, [day], true, null).amount, '0.1″');
+  for (const snowfall_in of [0.09, 0, null]) {
+    const warm = [{ ...day, snowfall_in }];
+    assert.equal(recentSnowCard(first, warm, true, null), null);
+    assert.equal(recentSnowCard(end, warm, false, null), null);
+  }
+});
+
+test('a station report overrides nearby observers, including zero on an earlier date', () => {
+  const nearby = { ...row, source:'observers', snowfall_in:3.4 };
+  const zero = { ...row, snowfall_in:0 };
+  assert.equal(recentSnowCard(first, [nearby,zero], true, null), null);
+  assert.equal(recentSnowCard(end, [nearby,zero], true, null), null);
+  const card = recentSnowCard(first, [nearby,{...zero,snowfall_in:1}], true, null);
+  assert.equal(card.amount, '1.0″');
+  assert.equal(card.tag, null);
 });

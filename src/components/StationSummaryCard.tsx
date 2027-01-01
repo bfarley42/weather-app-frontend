@@ -533,7 +533,7 @@ useEffect(() => {
     ? reported : null;
   const snowfall = evidence?.snowfall;
   const preferReport = stationSnow && (stationSnow.trace || stationSnow.value != null) &&
-    snowfall?.days.some(day => day.date === snowEnd && day.source === 'nohrsc');
+    snowfall?.days.some(day => day.date === snowEnd && (day.source === 'nohrsc' || day.source === 'observers'));
   const [showSnowfallModal, setShowSnowfallModal] = useState(false);
   const closeSnowfallModal = useCallback(() => setShowSnowfallModal(false), []);
   const [todayAmounts, setTodayAmounts] = useState<{ kind: 'precip' | 'snow'; detail: ForecastDetail } | null>(null);
@@ -695,7 +695,7 @@ useEffect(() => {
   const snowCard = snowEnd && snowfall && recentSnowCard(snowEnd, snowfall.days, !!historicalDay, liveCard);
   const useCombinedSnow = shown?.snow_in?.status && snowCard && (
     historicalDay
-      ? !(storedSnow && (snowDay?.source === 'station' || snowDay?.source === 'nohrsc' || supplied?.snow))
+      ? !(storedSnow && (snowDay?.source === 'station' || snowDay?.source === 'nohrsc' || snowDay?.source === 'observers' || supplied?.snow))
       : !snowCard.estimate && snowCard.amount === 'Not reported yet'
   );
   const wind = heroWind(live, current);

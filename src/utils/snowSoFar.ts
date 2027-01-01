@@ -115,16 +115,18 @@ export function soFarBars(e: SnowSoFar): SoFarBar[] {
   return e.hours.map((h, i) => ({ label: obsHourLabel(i), snow: h.snow_in, cum: h.cum_in, source: h.source }));
 }
 
-/** Station reports and depth can open the 14-day window. NOAA alone qualifies only on its own date. */
+/** Station reports, nearby measurements and depth can open the 14-day window. NOAA alone qualifies only on its own date. */
 export function recentSnowCard(end: string, days: SnowfallDay[], historical: boolean,
   current: SnowCard | null): SnowCard | null {
   const start = addDays(end, -13);
-  const report = days.find(d => d.date === end && d.source === 'station' && (d.trace || d.snowfall_in != null));
+  const reports = new Map(days.filter(d => d.source === 'station' && (d.trace || d.snowfall_in != null))
+    .map(d => [d.date, d]));
+  const report = reports.get(end);
   const stored = report ?? days.find(d => d.date === end);
   const liveAnalysis = !historical && !report && current?.day === 'today' &&
     current.estimate?.date === end && current.estimate.nohrsc_in >= 0.1;
   if (!liveAnalysis && !hasSnowToShow(stored, end) &&
-      !days.some(d => d.date >= start && d.date < end && hasSnowToShow(d))) return null;
+      !days.some(d => d.date >= start && d.date < end && hasSnowToShow(reports.get(d.date) ?? d))) return null;
   if (hasSnowfall(stored)) return pastSnowCard(stored);
   if (!historical && current && !report) return current;
   const depth = stored?.snow_depth_in;

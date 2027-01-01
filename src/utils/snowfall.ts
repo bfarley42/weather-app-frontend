@@ -66,7 +66,8 @@ export function hasSnowfall(day: SnowfallDay | null | undefined): boolean {
 export function hasSnowToShow(day: SnowfallDay | null | undefined, viewedDate?: string): day is SnowfallDay {
   if (!day) return false;
   const analysis = day.date === viewedDate && day.source === 'nohrsc' && (day.snowfall_in ?? 0) >= 0.1;
-  return analysis || day.trace || (day.source === 'station' && (day.snowfall_in ?? 0) > 0) || (day.snow_depth_in ?? 0) > 0;
+  const observers = day.source === 'observers' && (day.snowfall_in ?? 0) >= 0.1;
+  return analysis || observers || day.trace || (day.source === 'station' && (day.snowfall_in ?? 0) > 0) || (day.snow_depth_in ?? 0) > 0;
 }
 
 export function inches(value: number | null | undefined, digits = 1): string {
