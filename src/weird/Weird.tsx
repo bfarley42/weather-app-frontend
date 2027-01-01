@@ -1,4 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { API_URL } from '../config'
+import StationSearch from '../components/StationSearch'
+import { placeFor, type Place } from '../utils/cityComparison'
+import { fetchReport, type Report } from './feed'
 import { ArrowLeft, Sun, Moon } from 'lucide-react'
 import { degrees, levelLabel, pendingNote, loadReport, title } from './data'
 import { Ranks, Violin, ExtraChart, Snow } from './Charts'
@@ -6,8 +10,82 @@ import ReportDisclaimer from '../components/ReportDisclaimer'
 import './weird.css'
 
 export default function Weird() {
-  const [report] = useState(() => loadReport(new URLSearchParams(location.search).get('case')))
   const [dark, setDark] = useState(() => !matchMedia('(prefers-color-scheme: light)').matches)
+  const [test, setTest] = useState(() => new URLSearchParams(location.search).get('case'))
+  const [place, setPlace] = useState<Place | null>(() => {
+    const key = new URLSearchParams(location.search).get('place')
+    return key && !test ? { key, label: '' } : null
+  })
+  const [editing, setEditing] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const [loaded, setLoaded] = useState<Report>()
+  const [failed, setFailed] = useState(false)
+  const sample = useMemo(() => loadReport(test), [test])
+  const report = place ? loaded : sample
+
+  function change(next: Place | null) {
+    const url = new URL(location.href)
+    url.searchParams.delete('case')
+    if (next) url.searchParams.set('place', next.key)
+    else url.searchParams.delete('place')
+    history.replaceState(history.state, '', url)
+    setTest(null)
+    setEditing(false)
+    setFailed(false)
+    setLoaded(undefined)
+    setPlace(next)
+  }
+
+  useEffect(() => {
+    if (!place) return
+    const controller = new AbortController()
+    const timeout = setTimeout(() => {
+      controller.abort()
+      setFailed(true)
+    }, 20000)
+    const endpoint = import.meta.env.VITE_WEIRD_ENDPOINT || API_URL + '/api/climate/weird'
+    fetchReport(endpoint, place.key, controller.signal).then(result => {
+      if (!controller.signal.aborted) setLoaded(result)
+    }).catch(() => {
+      if (!controller.signal.aborted) setFailed(true)
+    }).finally(() => clearTimeout(timeout))
+    return () => {
+      controller.abort()
+      clearTimeout(timeout)
+    }
+  }, [place, attempt])
+
+  return <main className={'weird ' + (dark ? 'night' : 'day')}>
+    <div className="wx-wrap">
+      <header><a href="/" aria-label="Back to weather"><ArrowLeft size={18}/></a>
+        <strong>{title}</strong>
+        <button aria-label={dark ? 'Light mode' : 'Dark mode'} onClick={() => setDark(!dark)}>
+          {dark ? <Sun size={18}/> : <Moon size={18}/>}
+        </button>
+      </header>
+      <div className="wx-picker">
+        {editing ? <>
+          <StationSearch comparison={{ name: 'Search for a place', autoFocus: true, exclude: '', label: '' }}
+            onSelectStation={station => change(placeFor(station))} />
+          <button onClick={() => setEditing(false)}>Cancel</button>
+        </> : <button className="wx-place" onClick={() => setEditing(true)}>
+          <b>{report?.place.label || place?.label || 'Choose a place'}</b>
+          <span>Change</span>
+        </button>}
+        {report && <small className="wx-badge">{report.badge}</small>}
+      </div>
+      {report ? <ReportView report={report} dark={dark}/> : failed ?
+        <div className="wx-recovery">
+          <p role="alert">We couldn’t load this weather report. Please try again.</p>
+          <button onClick={() => { setFailed(false); setAttempt(n => n + 1) }}>Retry</button>
+          <button onClick={() => change(null)}>View Ann Arbor sample</button>
+        </div> : <p role="status">Loading weather{place?.label ? ' for ' + place.label : ''}…</p>}
+    </div>
+  </main>
+}
+
+function ReportView({ report, dark }: { report: Report; dark: boolean }) {
+
   const [key, choose] = useState(report.lead_window)
   const [message, setMessage] = useState('')
   const frame = report.windows.find(w => w.key === key) ?? report.windows[0]
@@ -25,15 +103,7 @@ export default function Weird() {
       if (!(error instanceof DOMException && error.name === 'AbortError')) setMessage(text)
     }
   }
-  return <main className={'weird ' + (dark ? 'night' : 'day')}>
-    <div className="wx-wrap">
-      <header><a href="/" aria-label="Back to weather"><ArrowLeft size={18}/></a>
-        <strong>{title}</strong>
-        <button aria-label={dark ? 'Light mode' : 'Dark mode'} onClick={() => setDark(!dark)}>
-          {dark ? <Sun size={18}/> : <Moon size={18}/>}
-        </button>
-      </header>
-      <div className="wx-place"><b>{report.place.label}</b><small>{report.badge}</small></div>
+  return <>
       <div className="wx-lead">
         <div aria-live="polite"><h1>{frame.headline}</h1><p>{frame.sentence}</p>{note && <small className="wx-accent">{note}</small>}</div>
         <button className={frame.level >= 2 ? 'wx-share' : ''} onClick={share}>Share this</button>
@@ -58,6 +128,5 @@ export default function Weird() {
       {race?.show && race.winters?.some(w => w.points?.length) && <Snow key={frame.key} race={race} dark={dark} initiallyOpen={frame.key === "last_30_days"}/>}
       <footer><p>{report.normalNote} {race?.show && report.snowNote}</p>
         <p>{frame.source_note}</p><ReportDisclaimer/></footer>
-    </div>
-  </main>
+  </>
 }
