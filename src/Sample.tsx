@@ -1,8 +1,8 @@
 import { EstimateLabel } from './components/EstimateLabel'
 
 export default function Sample() {
-  return <main style={{margin:'auto',maxWidth:460,padding:'36px 20px',minHeight:'150vh',textAlign:'left',fontFamily:'Inter,system-ui,sans-serif'}}>
-    <strong style={{fontSize:13,letterSpacing:1}}>SAMPLE DATA</strong>
+  return <main style={{color:'#18304a',background:'#f4f8fc',margin:'auto',maxWidth:460,padding:'36px 20px',minHeight:'150vh',textAlign:'left',fontFamily:'Inter,system-ui,sans-serif'}}>
+    <strong style={{fontSize:13,letterSpacing:1}}>Sample data</strong>
     <h1 style={{fontSize:30}}>Half Moon Bay</h1>
     <p>These examples are for testing. They aren’t live weather reports.</p>
     <section style={{padding:'8px 22px',borderRadius:20,background:'rgba(130,155,190,.13)'}}>
