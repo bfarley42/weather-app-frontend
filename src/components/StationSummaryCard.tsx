@@ -622,7 +622,7 @@ useEffect(() => {
   const fallbackSource = fallback && shown?.now?.source;
   const heroTemp = fallback ? fallback.temp_f : estimate ? estimate.temp_f : current.temp_f;
   const heroFeels = fallback ? fallback.feels_like_f : estimate ? estimate.feels_like_f : current.feels_like_f;
-  const heroTempText = heroTemp != null ? `${Math.round(heroTemp)}°` : '--';
+  const heroTempText = heroTemp != null ? `${Math.round(heroTemp)}°` : 'N/A';
   const todayScope = todayDate && summary.timezone && !historicalDay ? {
     date: todayDate, timezone: summary.timezone, now: nowMs,
     detail: todayForecast?.key === stationId + '|' + todayDate ? todayForecast.detail : null,
@@ -652,6 +652,7 @@ useEffect(() => {
   const showObservedSnow = !rareSnow || snowDay?.trace || (snowDay?.snowfall_in ?? 0) > 0 ||
     (snowRow?.snow_in ?? 0) > 0 || (soFarToday?.nohrsc_in ?? 0) >= 0.1;
   const publishedSnow = evidence && historicalDay && showPublishedSnow(historicalDay, !!storedSnow);
+  const samePastStation = hourlyId === stationId && historicalDay?.has_observations;
   const publishedFields = past?.published.filter(field => field !== 'snow' || publishedSnow);
   const useCombinedSnow = shown?.snow_in?.status && snowCard && (
     historicalDay
@@ -767,11 +768,11 @@ useEffect(() => {
           <h2 className="station-name" title={locationCalendarView ? displayName : undefined}>{displayName}</h2>
           {badge && <span className="day-record-source">{badge}</span>}
           {past && <>
-            {historicalDay?.has_observations && (!publishedFields?.length || hourlyId !== stationId || historicalDay.coverage.hourly_observation_count > 0) &&
+            {!samePastStation && historicalDay?.has_observations && (!publishedFields?.length || hourlyId !== stationId || historicalDay.coverage.hourly_observation_count > 0) &&
               <div className="station-source">Observations from {stationCaption(hourlyId, station)}.</div>}
             {!!publishedFields?.length && <div className="station-source">24-hour reading from {historyLabel} for {publishedFields.join(', ')}.</div>}
             {!!past.calendar.length && <div className="station-source">From {historyLabel} for {past.calendar.join(', ')}.</div>}
-            <div className="station-source">{snowDay?.source === 'station' ? 'Snowfall, records' : 'Records'} and normals from {historyLabel}.</div>
+            <div className="station-source">{samePastStation ? 'Weather, records' : snowDay?.source === 'station' ? 'Snowfall, records' : 'Records'} and normals from {historyLabel}.</div>
           </>}
           {!past && !badge && (fallbackSource ? <div className="station-source">{nowStationLabel(fallbackSource)}</div> : credit ? <div className="station-source">{credit}</div> : nowLabel && <div className="now-station-note" style={{ fontSize: '0.8em', opacity: 0.8 }}>{nowLabel}</div>)}
           {sources?.(effectiveDay, fallbackSource ?? nowStation ?? summary.now_station)}
@@ -862,7 +863,7 @@ useEffect(() => {
                     ? shown?.wind_mph?.status ? displayField(shown.wind_mph, ' mph') : windText(historicalDay.avg_wind_mph)
                     : windText(heroWindMph)}
               </span>
-              {historicalDay && !hourHero && <span>AVG</span>}
+              {historicalDay?.avg_wind_mph != null && !hourHero && <span>AVG</span>}
             </div>
           </div>
                   {/* Centered timestamp */}
@@ -871,7 +872,7 @@ useEffect(() => {
         
         )}
         {/* Feels-like thermometer: Today always (follows the scrubber), past days for a scrubbed hour. */}
-        {(hasSummary || !noReading) && (!historicalDay || hourHero) && <FeelsLikeMeter feelsLikeF={hourHero ? hourHero.feelsLikeF : heroFeels}
+        {(hourHero ? hourHero.feelsLikeF : heroFeels) != null && (!historicalDay || hourHero) && <FeelsLikeMeter feelsLikeF={hourHero ? hourHero.feelsLikeF : heroFeels}
           onOpen={() => openTemperatureModal(true)} openTitle="View feels-like through the day" />}
 
         {/* Hidden, not removed, while another hour is scrubbed so the card keeps its height. */}
@@ -912,7 +913,7 @@ useEffect(() => {
               <span className="stat-value">
                 {!hasSummary ? missingSun : sunWait ? sunWait.time : shown?.sunshine?.status ? displayField(shown.sunshine, ' h') : daylight?.status === 'no_daylight' ? 'No daylight' : sunHours != null
                   ? <>{sunHeadline.value}<span style={{ fontSize: '0.7em', marginLeft: '1px' }}>{sunHeadline.unit}</span></>
-                  : '--'}
+                  : 'No report'}
               </span>
               <span className="stat-label">{!hasSummary ? 'SUN SO FAR' : sunWait ? 'SUNRISE' : sunText ? historicalDay ? 'SUNSHINE' : 'SUN SO FAR' : 'SUN 8–6'}</span>
               {(recentKey || sunDetail) && <small className="sun-detail">{sunDetail}</small>}
@@ -924,7 +925,7 @@ useEffect(() => {
                 {firstHour ? heroWindMph == null ? 'Not reported' : windText(heroWindMph) : shown?.wind_mph?.status ? displayField(shown.wind_mph, ' mph') : dayWindMph != null && Math.round(dayWindMph) <= 0 ? 'Calm'
                   : dayWindMph != null
                   ? <>{Math.round(dayWindMph)}<span style={{ fontSize: '0.7em', marginLeft: '1px' }}>mph</span></>
-                  : '--'}
+                  : 'No report'}
               </span>
               <span className="stat-label">{firstHour ? 'WIND NOW' : 'AVG WIND'}</span>
               {!shown?.wind_mph?.status && pastTiles?.windNote && <small>{pastTiles.windNote}</small>}
@@ -992,20 +993,20 @@ useEffect(() => {
               title={`Average cloud cover, ${tileWindowLabel}. Tap for the breakdown.`}>
               <Cloud size={18} className="stat-icon cloud-icon" />
               <span className="stat-value">
-                {beforeCloudAverage ? 'After 9 AM' : sunshineStats?.cloudCoverPct != null ? `${Math.round(sunshineStats.cloudCoverPct)}%` : '--'}
+                {beforeCloudAverage ? 'After 9 AM' : sunshineStats?.cloudCoverPct != null ? `${Math.round(sunshineStats.cloudCoverPct)}%` : 'No report'}
               </span>
               <span className="stat-label">CLOUDS 8–6</span>
             </div>
             <div className="stat-item-vertical clickable" onClick={() => setShowHumidityModal(true)} data-historical-modal="humidity"
               title={firstHour ? 'Current humidity' : historicalDay ? 'Average humidity for the day. Tap for details.' : 'Average humidity since midnight. Tap for details.'}>
               <Waves size={18} className="stat-icon humidity-icon" />
-              <span className="stat-value">{firstHour ? current.humidity_pct == null ? 'Not reported' : Math.round(current.humidity_pct)+'%' : shown?.humidity_pct?.status ? displayField(shown.humidity_pct, '%') : dayHumidity != null ? `${Math.round(dayHumidity)}%` : '--'}</span>
+              <span className="stat-value">{firstHour ? current.humidity_pct == null ? 'Not reported' : Math.round(current.humidity_pct)+'%' : shown?.humidity_pct?.status ? displayField(shown.humidity_pct, '%') : dayHumidity != null ? `${Math.round(dayHumidity)}%` : 'No report'}</span>
               <span className="stat-label">{firstHour ? 'HUMIDITY NOW' : 'HUMIDITY'}</span>
             </div>
             <div className="stat-item-vertical clickable" onClick={() => setShowDewPointModal(true)} data-historical-modal="dewpoint"
               title={firstHour ? 'Current dew point' : historicalDay ? 'Average dew point for the day. Tap for details.' : 'Average dew point since midnight. Tap for details.'}>
               <FaThermometerHalf size={18} className="stat-icon dewpoint-icon" />
-              <span className="stat-value">{firstHour ? current.dewpoint_f == null ? 'Not reported' : Math.round(current.dewpoint_f)+'°' : dayDewPoint != null ? `${Math.round(dayDewPoint)}°` : '--'}</span>
+              <span className="stat-value">{firstHour ? current.dewpoint_f == null ? 'Not reported' : Math.round(current.dewpoint_f)+'°' : dayDewPoint != null ? `${Math.round(dayDewPoint)}°` : 'No report'}</span>
               <span className="stat-label">{firstHour ? 'DEW PT NOW' : 'DEW PT'}</span>
             </div>
           </div>
@@ -1314,14 +1315,14 @@ useEffect(() => {
   {/* Bottom section: gusts summary */}
   <div className="wind-gusts-summary">
     <div className="wind-gusts">
-      gusts {gust !== null && gust > 0
+      gusts {gust != null
         ? `${Math.round(gust)} mph`
-        : '--'}
+        : 'not reported'}
     </div>
     <div className="wind-max-gusts">
-      24h max gusts {last_24h.max_gust_mph !== null && last_24h.max_gust_mph > 0
-        ? `${Math.round(last_24h.max_gust_mph)} mph` 
-        : '--'}
+      24h max gusts {last_24h.max_gust_mph != null
+        ? `${Math.round(last_24h.max_gust_mph)} mph`
+        : 'not reported'}
     </div>
   </div>
   
