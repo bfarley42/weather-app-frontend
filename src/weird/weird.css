@@ -102,3 +102,18 @@
   .weird .wx-frames button{transition:background .2s}
   @keyframes wx-in{from{opacity:0;transform:translateY(4px)}}
 }
+
+.wx-picker { display:flex; align-items:center; gap:12px; flex-wrap:wrap; position:relative; z-index:5 }
+.wx-picker .wx-place, .wx-picker .station-search { flex:1 1 220px; max-width:440px; min-width:0 }
+.wx-picker .wx-place { text-align:left }
+.wx-picker .wx-place span { color:var(--sub); font-size:14px }
+.wx-picker .search-input, .wx-picker .search-results {
+  background:var(--panel); border:1px solid var(--border); color:var(--ink); width:100%;
+}
+.wx-picker .search-input { padding:12px; cursor:text; font-size:16px; border-radius:12px }
+.wx-picker .search-input::placeholder, .wx-picker .search-feedback { color:var(--sub) }
+.wx-picker .search-results { min-width:min(300px,85vw); max-height:42dvh; padding:4px }
+.wx-picker .search-results [role=option] { width:100%; text-align:left; border:none }
+.wx-picker .search-results [aria-selected=true] { background:var(--active) }
+.weird .wx-badge { color:var(--ink); background:var(--active); padding:5px 10px; border-radius:12px }
+.wx-recovery button { margin:0 8px 8px 0 }
