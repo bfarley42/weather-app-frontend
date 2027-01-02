@@ -478,7 +478,6 @@ useEffect(() => {
   // Snowfall (nearby observers + NOAA analysis) for the past day shown, or for yesterday on Today.
   const todayDate = !historicalDay && summary?.timezone ? localDate(summary.timezone) : null;
   const combined = recent?.local_date === todayDate ? recent : null;
-  const recentPending = !!recentKey && recent === undefined && recentRequest.phase !== 'failed';
   // Combined readings can fill gaps, but never replace the selected day's observations.
   const shown = historicalDay && recentDay ? {
     ...recentDay,
@@ -634,6 +633,10 @@ useEffect(() => {
   const heroCondition = fallback ? fallback.condition : now ? now.label : current.condition;
   const liveCard = historicalDay ? null : todaySnowCard(snowDay, yesterdaySoFar, todaySoFar);
   const snowCard = snowEnd && snowfall && recentSnowCard(snowEnd, snowfall.days, !!historicalDay, liveCard);
+  // The independent forecast tile below still shows forecast snow, even in the tropics.
+  const rareSnow = shown?.snow_in?.status === 'almost_never_snows';
+  const showObservedSnow = !rareSnow || snowDay?.trace || (snowDay?.snowfall_in ?? 0) > 0 ||
+    (snowRow?.snow_in ?? 0) > 0 || (soFarToday?.nohrsc_in ?? 0) >= 0.1;
   const publishedSnow = evidence && historicalDay && showPublishedSnow(historicalDay, !!storedSnow);
   const publishedFields = past?.published.filter(field => field !== 'snow' || publishedSnow);
   const useCombinedSnow = shown?.snow_in?.status && snowCard && (
@@ -919,7 +922,7 @@ useEffect(() => {
           <div className="section-label snowfall-label">Snowfall · 24-hour reading</div>
           <div className="snowfall-main">{historicalDay.published_daily?.snow_is_trace ? 'Trace' : historicalDay.snow_in?.toFixed(1) + '″'}</div>
         </div>
-      </div> : labelledSnow && snowRow && (historicalDay || !snowCard || snowCard.day !== 'today') ?
+      </div> : !showObservedSnow ? null : labelledSnow && snowRow && (historicalDay || !snowCard || snowCard.day !== 'today') ?
         <div className={`summary-card snowfall-card ${darkMode ? 'dark' : ''}`}>
           <div className="snowfall-tile recent-snow">
             <div className="section-label snowfall-label">Snowfall{!historicalDay && ' yesterday'}</div>
@@ -929,7 +932,7 @@ useEffect(() => {
             </div>
             {snowCard && <button type="button" onClick={() => setShowSnowfallModal(true)}>Snowfall details</button>}
           </div>
-        </div> : preferReport || ((recentPending || shown?.snow_in?.status) && !snowCard) ?
+        </div> : preferReport || (shown?.snow_in?.status && !rareSnow && !snowCard) ?
         <div className={`summary-card snowfall-card ${darkMode ? 'dark' : ''}`}>
           <div className="snowfall-tile recent-snow">
             <div className="section-label snowfall-label">Snowfall</div>
@@ -1077,8 +1080,9 @@ useEffect(() => {
       const isColder = deviation !== null && deviation < 0;
       
       // Format today's date as "Jan 28"
-      const todayDate = new Date();
-      const dateStr = todayDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      const cityDate = today.date || summary.local_date || todayDate;
+      const dateStr = cityDate ? new Date(cityDate.slice(0,10) + 'T12:00:00Z')
+        .toLocaleDateString('en-US', { timeZone:'UTC', month:'short', day:'numeric' }) : '';
       
       return (
         <div className="averages-content">
@@ -1177,8 +1181,8 @@ useEffect(() => {
   const hasSnowYesterday = !!snowDay?.trace || (snowDay?.snowfall_in ?? 0) > 0;
   const weekStart = snowEnd && addDays(snowEnd, -6);
   const gaps = evidence && weekStart && snowEnd ? snowGaps(snowfall?.days ?? [], summary.daily_history ?? [], weekStart, snowEnd) : [];
-  const showSnowCard = !!snowCard || !!labelledSnow || gaps.length > 0 ||
-    (!!snowRow?.estimated?.snow && hasSnowYesterday);
+  const showSnowCard = (showObservedSnow || snowfall?.days.some(d => d.date >= (weekStart ?? "") && (d.trace || (d.snowfall_in ?? 0) > 0))) && (!!snowCard || !!labelledSnow || gaps.length > 0 ||
+    (!!snowRow?.estimated?.snow && hasSnowYesterday));
   const weekDays = [...(snowfall?.days ?? []), ...gaps.map(d => ({ date: d.date, trace: false, snowfall_in: d.snow_in }))];
   const weekSnow = weekStart && snowEnd && weekDays.length ? snowTotalText(weekDays, weekStart, snowEnd, true) : 'Not reported yet';
   const yesterdayAmount = !storedSnow && snowCard && snowCard.day === 'yesterday' && snowCard.estimate

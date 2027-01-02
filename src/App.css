@@ -1204,3 +1204,19 @@ body:has(.app.sky-on) { background: #1e293b; }
   .chart-top-controls.glass-header { gap:5px; }
   .chart-top-controls.glass-header .back-button { padding-inline:7px; font-size:clamp(12px,3.6vw,14px); }
 }
+
+@media (max-width:560px) {
+  .app:has(.station-day-navigation), .app:has(.station-day-navigation) .app-main,
+  .chart-top-controls.glass-header, .station-day-navigation, .station-day-controls {
+    min-width:0; max-width:100%; box-sizing:border-box;
+  }
+  .chart-top-controls.glass-header {
+    display:grid; grid-template-columns:minmax(0,.77fr) repeat(2,minmax(0,1fr));
+  }
+  .chart-top-controls.glass-header .back-button {
+    min-width:0; width:100%; padding-inline:3px; white-space:normal; justify-content:center;
+  }
+  .station-day-controls { display:grid; grid-template-columns:44px minmax(0,1fr) 44px; }
+  .station-day-controls .day-step { min-width:0; width:44px; padding:0; }
+  .station-day-controls .day-step-text { display:none; }
+}
