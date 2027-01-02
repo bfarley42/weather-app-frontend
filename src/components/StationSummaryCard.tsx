@@ -76,6 +76,7 @@ const SunshineModal = lazy(() => import('./SunshineModal'));
 const CloudCoverModal = lazy(() => import('./CloudCoverModal'));
 const HourlyPrecipModal = lazy(() => import('./HourlyPrecipModal'));
 const HighPanel = lazy(() => import('./HighPanel'));
+const Conditions = lazy(() => import('./Conditions'));
 const MetarModal = lazy(() => import('./MetarModal'));
 const WindModal = lazy(() => import('./WindModal'));
 const HumidityModal = lazy(() => import('./HumidityModal'));
@@ -416,6 +417,7 @@ export default function StationSummaryCard({
   const [todayHero, setTodayHero] = useState(false);
   const [initialFeelsLike, setInitialFeelsLike] = useState(false);
   const [showConditionHistory, setShowConditionHistory] = useState(false);
+  const [showConditions, setShowConditions] = useState(false);
   const [showMetarModal, setShowMetarModal] = useState(false);
   const [showPrecipModal, setShowPrecipModal] = useState(false);
   const [showConditionSummary24H, setShowConditionSummary24H] = useState(false);
@@ -676,7 +678,7 @@ useEffect(() => {
         wind_speed_mph: fallback.wind_mph, metar_raw: null, pressure_in: null, pressure_trend: null, precip_in: null,
       });
       setMetarModalIsDay(summary.sun_times?.is_day ?? true);
-      setShowMetarModal(true);
+      setShowConditions(true);
       return;
     }
     // Our latest report as one observation: codes, label and time from its own METAR (the row's
@@ -703,7 +705,7 @@ useEffect(() => {
       precip_in: null,
     });
     setMetarModalIsDay(summary.sun_times?.is_day ?? true);
-    setShowMetarModal(true);
+    setShowConditions(true);
   };
   const openTemperatureModal = (feelsLike = false) => {
     setTodayHero(!historicalDay);
@@ -820,6 +822,8 @@ useEffect(() => {
 {!historicalDay && (!noReading || hourHero) && <>
 <div
   className="weather-icon-container clickable"
+  role="button" tabIndex={0} aria-label="View current conditions"
+  onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openCurrentMetar()}}}
   onClick={() => openCurrentMetar()}
   style={{ cursor: 'pointer' }}
   title="View current observation details"
@@ -1502,6 +1506,17 @@ useEffect(() => {
         sunTimes={summary.sun_times}
       /></Suspense>}
 
+    {showConditions && <Suspense fallback={null}><Conditions
+      city={displayName} station={fallbackSource?.station_id && fallback ? fallbackSource.station_id : (liveSource?.name || summary.station_name || hourlyId) + ' (' + hourlyId + ')'}
+      date={todayDate ?? summary.local_date ?? ''} hours={summary.hourly_history}
+      temperature={hourHero ? deg(hourHero.tempF) : heroTempText}
+      feels={hourHero ? hourHero.feelsLikeF : heroFeels} condition={hourHero ? hourHero.label : heroCondition}
+      now={metarModalData} isDay={hourHero ? hourHero.isDay : summary.sun_times?.is_day ?? true}
+      time={hourHero ? hourHero.caption : observedLine} raw={metarModalData?.metar_raw}
+      high={high?.status ? reading(high) : todayRange.high} normal={today?.normal_high_f}
+      records={records?.note ? null : records?.daily}
+      close={()=>{setShowConditions(false); setMetarModalData(null)}} />
+    </Suspense>}
       {/* METAR Modal */}
     {showMetarModal && <Suspense fallback={null}><MetarModal
       stationId={hourlyId}
