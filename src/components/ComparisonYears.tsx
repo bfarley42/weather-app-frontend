@@ -118,7 +118,7 @@ export default function ComparisonYears({ rare, metric, pair, years, data, histo
     }} />;
   return <>
     <div className="cc-detail-head">
-      <div><h2>{historyView?.title ?? scoreTitle(metric, pair, names)}</h2><small>{caption}</small></div>
+      <div><h2>{historyView?.title ?? (data?.elements.find(e => e.element === metric)?.difference === null ? 'Too few shared years to compare' : scoreTitle(metric, pair, names))}</h2><small>{caption}</small></div>
       {historyView?.toggle}
       {!historyView && available.length > 0 && last > 0 && <button aria-label={playing ? 'Pause years' : 'Play years'} onClick={() => {
         if (index === last) setIndex(0);

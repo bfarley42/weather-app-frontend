@@ -1,3 +1,4 @@
+import { JUDGMENT_HOUR } from './todayRange.ts'
 import type { Daylight } from './daylight'
 import { formatStationClock } from './metarTime.ts'
 import { dailyForecastDays, type Forecast } from './forecast.ts'
@@ -12,7 +13,7 @@ export function forecastHigh(forecast: Forecast | undefined | null, date: string
 
 export function highForPanel(hour: number|null, measured:number|null, expected:number|null, normal:number) {
   if (hour == null) return null
-  const useForecast = hour < 16 && !(measured != null && Math.round(measured)>Math.round(normal))
+  const useForecast = hour < JUDGMENT_HOUR && !(measured != null && Math.round(measured)>Math.round(normal))
   const value = useForecast ? expected : measured
   return value == null || !Number.isFinite(value) ? null : {value: Math.round(value), expected: useForecast}
 }

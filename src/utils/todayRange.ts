@@ -1,3 +1,4 @@
+export const JUDGMENT_HOUR = 17;
 // Today: forecast hours anchored to the live report, the day's high/low over every hour the card
 // shows, and the wind text.
 //

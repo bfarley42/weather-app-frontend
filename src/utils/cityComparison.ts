@@ -6,7 +6,7 @@ type Station = Pick<SelectedStation, 'selected_location' | 'station_id'>;
 export function placeKey(s: Station) {
   const loc = s.selected_location;
   if (loc?.kind === 'zipcode' && /^\d{5}$/.test(loc.id)) return 'zip:' + loc.id;
-  if (loc?.kind === 'city' && /^\d+$/.test(loc.id)) return 'city:' + loc.id;
+  if (loc?.kind === 'city' && /^-?\d+$/.test(loc.id)) return 'city:' + loc.id;
   return 'station:' + s.station_id;
 }
 
@@ -47,7 +47,8 @@ export function monthRange(value?: string) {
 type StationLabel = { label: string; station_name: string; history_station: string; place: string };
 type Reading = {
   value: number | null; status: string; high?: number; low?: number; reason?: string; note?: string;
-  source?: { kind: string; station_id?: string | null; station_name?: string | null; distance_mi?: number | null } | null;
+  source?: { kind: string; label?: string; station_id?: string | null; station_name?: string | null; distance_mi?: number | null } | null;
+  yearly?: { year: number; value: number | null }[] | null;
   used_years?: number[];
   years_used: number; years_expected: number;
 };
@@ -55,7 +56,7 @@ type Sun = {
   sunshine_est_pct: number; cloud_pct: number; station_id: string; days: number; months: string; source: string; note: string;
 };
 export const metrics = ['winter','summer','rain','snow'] as const;
-type Element = { element: typeof metrics[number]; label: string; sentence: string | null; a: Reading; b: Reading };
+type Element = { difference?: number | null; element: typeof metrics[number]; label: string; sentence: string | null; a: Reading; b: Reading };
 export type Comparison = {
   legacyLink?: boolean;
   a: StationLabel; b: StationLabel; years: string; elements: Element[];
@@ -67,7 +68,7 @@ export function climateValue(side?: Reading) {
 }
 
 export function headline(item?: Element) {
-  return climateValue(item?.a) != null && climateValue(item?.b) != null ? item?.sentence ?? null : null;
+  return item?.difference !== null && climateValue(item?.a) != null && climateValue(item?.b) != null ? item?.sentence ?? null : null;
 }
 
 export function sunshineValue(side?: Sun | null) {

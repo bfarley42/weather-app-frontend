@@ -50,9 +50,15 @@ export async function seriesStation(api: string, home: string, reading: Comparis
 
 export async function getHistory(api: string, data: Comparison, years: number[], signal: AbortSignal) {
   let failed = false;
+  const axes = {} as Record<Season, number[]>;
   async function load(s: Side, metric: Season) {
+    const years = axes[metric];
     const reading = data.elements.find(e => e.element === metric)?.[s];
     if (!reading || !years.length || climateValue(reading) == null) return years.map(() => null);
+    if (Array.isArray(reading.yearly)) {
+      const values = new Map(reading.yearly.map(r => [r.year, r.value]));
+      return years.map(y => values.get(y) ?? null);
+    }
     try {
       const station = await seriesStation(api, data[s].history_station, reading, signal);
       if (!station) return years.map(() => null);
@@ -70,10 +76,15 @@ export async function getHistory(api: string, data: Comparison, years: number[],
     }
   }
   const entries = await Promise.all(seasons.map(async metric => {
+    const item = data.elements.find(e => e.element === metric);
+    const supplied = sides.flatMap(s => item?.[s].yearly?.map(r => r.year) ?? []);
+    const range = item && sides.every(s => Array.isArray(item[s].yearly)) && supplied.length ? supplied : [...years, ...supplied];
+    const start = Math.min(...range);
+    axes[metric] = Array.from({ length: Math.max(...range) - start + 1 }, (_, i) => start + i);
     const [a,b] = await Promise.all(sides.map(s => load(s, metric)));
     return [metric, { a, b }] as const;
   }));
-  return { series: Object.fromEntries(entries) as History, failed };
+  return { axes, series: Object.fromEntries(entries) as History, failed };
 }
 
 export function score({ a, b }: Pair) {
