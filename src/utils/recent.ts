@@ -82,8 +82,8 @@ export function dayFields(day: RecentDay) {
   }] : []);
 }
 
-export function nearbyNote(day: RecentDay) {
-  const borrowed = dayFields(day).filter(({field}) => field.status === 'nearby' && field.source);
+export function nearbyNote(day: RecentDay, creditedStation?: string) {
+  const borrowed = dayFields(day).filter(({field}) => field.status === 'nearby' && field.source && field.source.station_id !== creditedStation);
   const source = borrowed[0]?.field.source;
   if (!source) return null;
   const range = borrowed[0].label === 'High' && borrowed[1]?.label === 'Low' &&

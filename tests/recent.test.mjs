@@ -27,6 +27,7 @@ test('Ann Arbor source and value stay together without aggregating adjacent days
   const rows = dayFields(day);
   assert.equal(rows[0].field.source.day,'observer_24h');
   assert.equal(rows[1].value, '79%');
+  assert.equal(nearbyNote(day, 'KARB'), null);
   assert.equal(nearbyNote(day), 'Humidity from Ann Arbor Airport, 3.7 mi');
 });
 

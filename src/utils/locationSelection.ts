@@ -122,3 +122,10 @@ export function placeSource(place: Place, id: string, name: string | null | unde
     ? ' · ' + Number(distance.toFixed(1)) + ' mi' : '';
   return 'Observed at ' + label + miles;
 }
+
+// Keep IDs in the source picker and use names in weather-page credits.
+export function stationCredit(label: string | null | undefined, id: string) {
+  if (!label || !id) return label;
+  const named = label.replace(' (' + id + ')', '');
+  return named === label ? named.replace(id, 'the local station') : named;
+}

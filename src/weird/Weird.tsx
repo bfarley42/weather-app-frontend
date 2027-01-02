@@ -1,4 +1,5 @@
 import { useWeatherTheme } from '../utils/useWeatherTheme'
+import { recordCopy } from './wording'
 import { useEffect, useMemo, useState } from 'react'
 import { API_URL } from '../config'
 import CityNav from '../components/CityNav'
@@ -92,7 +93,8 @@ function ReportView({ report, dark }: { report: Report; dark: boolean }) {
   const [key, choose] = useState(()=>new URLSearchParams(location.search).get('window') || report.lead_window)
   const [message, setMessage] = useState('')
   const frame = report.windows.find(w => w.key === key) ?? report.windows.find(w=>w.key===report.lead_window) ?? report.windows[0]
-  const note = frame.record?.status === "provisional" && !/until NOAA confirms/i.test(frame.sentence) ? pendingNote : ""
+  const copy = recordCopy(frame, report.note)
+  const pending = frame.record?.status === 'provisional'
   const race = report.snow_race
   function selectWindow(next:string) {
     const url = new URL(location.href)
@@ -102,7 +104,7 @@ function ReportView({ report, dark }: { report: Report; dark: boolean }) {
     setMessage('')
   }
   async function share() {
-    const text = [report.badge + ' · ' + report.place.label, frame.name, dates(frame), frame.headline, readingLine(frame), frame.sentence, note].filter(Boolean).join(' ')
+    const text = [report.badge + ' · ' + report.place.label, frame.name, dates(frame), levelLabel(frame), copy.headline, readingLine(frame), copy.sentence].filter(Boolean).join(' ')
     try {
       const file = picture(report.place.label,report.badge,frame)
       if (navigator.canShare?.({files:[file]})) {
@@ -121,7 +123,14 @@ function ReportView({ report, dark }: { report: Report; dark: boolean }) {
   }
   return <>
       <div className="wx-lead">
-        <div aria-live="polite">{frame.level===4 || frame.record ? recordBadge(frame) : null}<div className="wx-dates">{dates(frame)}</div><h1>{frame.headline}</h1><p>{frame.sentence}</p>{note && <small className="wx-accent">{note}</small>}</div>
+        <div aria-live="polite">
+          {pending ? <details key={frame.key} className="wx-confirm">
+            <summary>{recordBadge(frame)}</summary>
+            <small>{pendingNote}. {copy.details}</small>
+          </details> : frame.level===4 || frame.record ? recordBadge(frame) : null}
+          <div className="wx-dates">{dates(frame)}</div>
+          <h1>{copy.headline}</h1><p>{copy.sentence}</p>
+        </div>
         <button className={frame.level >= 2 ? 'wx-share' : ''} onClick={share}>Share this</button>
       </div>
       <div role="status">{message}</div>
@@ -139,12 +148,12 @@ function ReportView({ report, dark }: { report: Report; dark: boolean }) {
         </section>
         <div className="wx-stack" key={frame.key}>
           {!!frame.ranks?.length && <Ranks frame={frame}/>}
-          {!!frame.main?.years?.some(p => Number.isFinite(p.value)) && <Violin frame={frame}/>}
+          {!!frame.main?.years?.some(p => Number.isFinite(p.value)) && <Violin frame={frame} rain={copy.rain}/>}
           {!!frame.extra_chart?.days?.length && <ExtraChart extra={frame.extra_chart} dark={dark}/>}
         </div>
       </div>
       {race?.show && race.winters?.some(w => w.points?.length) && <Snow key={frame.key} race={race} dark={dark} initiallyOpen={frame.key === "last_30_days"}/>}
       <footer><p>{report.normalNote} {race?.show && report.snowNote}</p>
-        <p>{frame.source_note}</p>{report.note && <p>{report.note}</p>}<ReportDisclaimer/></footer>
+        <p>{copy.source}</p>{copy.footer && <p>{copy.footer}</p>}<ReportDisclaimer/></footer>
   </>
 }

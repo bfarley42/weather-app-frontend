@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { selectSearchResult, placeSource, stationCaption } from '../src/utils/locationSelection.ts';
+import { selectSearchResult, placeSource, stationCaption, stationCredit } from '../src/utils/locationSelection.ts';
 
 const result = {result_type:'city', display_name:'Ann Arbor, MI', station_id:'KARB',
   station_name:'Ann Arbor Municipal', state:'MI', lat:42.22, lon:-83.74,
@@ -90,4 +90,9 @@ test('history and daily records use their own station and do not borrow the live
   assert.equal(placeSource(place, 'KORD', 'Chicago', null, false), 'Observed at Chicago (KORD)');
   assert.equal(stationCaption('USC00112223', 'DeKalb'), 'DeKalb (USC00112223)');
   assert.equal(stationCaption('KORD', 'KORD'), 'KORD');
+});
+
+test('Main credits retain distance and name, with identifiers in the picker only',()=>{
+  assert.equal(stationCredit('Observed at Ann Arbor (KARB) · 3.7 mi','KARB'),'Observed at Ann Arbor · 3.7 mi');
+  assert.equal(stationCredit('USC00200230','USC00200230'),'the local station');
 });
