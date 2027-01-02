@@ -84,3 +84,17 @@ test('midnight in the feed location hides today’s rank and promotes a complete
   body.updated_at = today.end+'T01:00:00-09:00'
   assert.deepEqual((await load()).windows[0],today)
 })
+
+test('#119 uses the supplied week chart, record margin and local dates, and defers Today ranks',async t=>{
+  const body=structuredClone(sample)
+  body.sample=false
+  const [today,,week]=body.windows
+  Object.assign(today,{headline:'Too early to say.',level:0,provisional:false})
+  Object.assign(week,{headline:'Provisionally the wettest week on record.',level:4,final:true,provisional:true,
+    record:{status:'provisional'},sentence:'1.80 in more than the old mark.',
+    measures:[{...week.main,measure:'high_f',level:4}],main:{...week.main,measure:'rain_in',unit:'in',title:'Rain'}})
+  t.mock.method(globalThis,'fetch',async()=>Response.json(body))
+  const report=await load()
+  assert.deepEqual(report.windows[0].ranks,[])
+  assert.deepEqual(report.windows[2],week)
+})

@@ -1,4 +1,5 @@
 type Measure = {
+  label?: string;
   measure: string; unit: string; decimals: number; level: number
   value: number; normal: number | null; years: { year: number; value: number }[]
 }

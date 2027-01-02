@@ -22,14 +22,14 @@ for (const [city,zone,offset,rise,label] of [
     assert.equal(sunshineWait(null,sunrise+60000,zone,label).time,label)
     assert.equal(sunshineWait({...day,status:'no_daylight'},instant('12:00:00')),null)
   })
-  test(city+' switches from forecast to measured at 4 PM in the city',()=>{
-    for(const now of [instant('00:30:00'),sunrise+60000,instant('07:00:00'),instant('12:00:00'),instant('15:59:59')]) {
+  test(city+' switches from forecast to measured at 5 PM in the city',()=>{
+    for(const now of [instant('00:30:00'),sunrise+60000,instant('07:00:00'),instant('12:00:00'),instant('16:00:00'),instant('16:59:59')]) {
       const h=stationHour(now,zone)
       assert.deepEqual(highForPanel(h,50,63,67),{value:63,expected:true})
       assert.deepEqual(highForPanel(h,69,63,67),{value:69,expected:false})
       assert.equal(highForPanel(h,50,null,67),null)
     }
-    const h=stationHour(instant('16:00:00'),zone)
+    const h=stationHour(instant('17:00:00'),zone)
     assert.deepEqual(highForPanel(h,50,63,67),{value:50,expected:false})
     assert.equal(highForPanel(h,null,63,67),null)
   })
