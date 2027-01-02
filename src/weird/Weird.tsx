@@ -1,9 +1,10 @@
+import { useWeatherTheme } from '../utils/useWeatherTheme'
 import { useEffect, useMemo, useState } from 'react'
 import { API_URL } from '../config'
 import CityNav from '../components/CityNav'
 import { placeFor, type Place } from '../utils/cityComparison'
 import { fetchReport, type Report, type Unavailable } from './feed'
-import { ArrowLeft, Trophy, Sun, Moon } from 'lucide-react'
+import { Trophy, Sun, Moon } from 'lucide-react'
 import { dates, readingLine } from './headline'
 import { picture } from './picture'
 import { type Frame, levelLabel, pendingNote, loadReport, title } from './data'
@@ -12,7 +13,7 @@ import ReportDisclaimer from '../components/ReportDisclaimer'
 import './weird.css'
 
 export default function Weird() {
-  const [dark, setDark] = useState(() => !matchMedia('(prefers-color-scheme: light)').matches)
+  const [dark, setDark] = useWeatherTheme()
   const [test, setTest] = useState(() => new URLSearchParams(location.search).get('case'))
   const [place, setPlace] = useState<Place | null>(() => {
     const key = new URLSearchParams(location.search).get('place')
@@ -61,8 +62,7 @@ export default function Weird() {
   return <main className={'weird ' + (dark ? 'night' : 'day')}>
     <div className="wx-wrap">
       <CityNav active="Weird?" place={report ? {key:report.place.place,label:report.place.label} : place} select={s=>change(placeFor(s))}/>
-      <header><a href="/" aria-label="Back to weather"><ArrowLeft size={18}/></a>
-        <strong>{title}</strong>
+      <header><h1 className="view-heading">{title}</h1>
         <button aria-label={dark ? 'Light mode' : 'Dark mode'} onClick={() => setDark(!dark)}>
           {dark ? <Sun size={18}/> : <Moon size={18}/>}
         </button>
