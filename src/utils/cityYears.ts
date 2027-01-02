@@ -122,5 +122,5 @@ export function story(data: Comparison, names: Record<Side,string>) {
     second = 'their summers are about the same.';
   else if (second.startsWith('Summers ') || second.startsWith('It '))
     second = second[0].toLowerCase() + second.slice(1);
-  return { title, sentence: first.replace(/\.$/, '') + ', and ' + second };
+  return { title, sentence: first.replace(/\.$/, '') + ', and ' + second.replaceAll(' °F', '°F') };
 }

@@ -70,9 +70,9 @@ export function todayHighLow(
   };
 }
 
-/** "12 mph SSW", "Calm" for 0 mph (a calm wind has no direction), "-- mph" when missing. */
+/** "12 mph SSW", "Calm" for 0 mph (a calm wind has no direction), "No wind report" when missing. */
 export function windText(mph: number | null | undefined, direction?: string | null): string {
-  if (mph == null || !Number.isFinite(mph)) return '-- mph';
+  if (mph == null || !Number.isFinite(mph)) return 'No wind report';
   const n = Math.round(mph);
   if (n <= 0) return 'Calm';
   return direction ? `${n} mph ${direction}` : `${n} mph`;

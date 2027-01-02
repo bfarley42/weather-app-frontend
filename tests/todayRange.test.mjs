@@ -67,9 +67,9 @@ test('the scrubber shows the same anchored hours the H/L use', () => {
 test('wind text: Calm at 0 mph, -- when missing', () => {
   assert.equal(windText(0, 'SSW'), 'Calm');
   assert.equal(windText(0.4, 'SSW'), 'Calm');
-  assert.equal(windText(null, 'SSW'), '-- mph');
-  assert.equal(windText(undefined), '-- mph');
-  assert.equal(windText(Number.NaN), '-- mph');
+  assert.equal(windText(null, 'SSW'), 'No wind report');
+  assert.equal(windText(undefined), 'No wind report');
+  assert.equal(windText(Number.NaN), 'No wind report');
   assert.equal(windText(12.4, 'SSW'), '12 mph SSW');
   assert.equal(windText(7), '7 mph');
 });

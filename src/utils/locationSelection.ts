@@ -105,7 +105,8 @@ export function stationCaption(id: string, rawName?: string | null) {
   if (!raw || raw.toUpperCase() === id.toUpperCase()) return id;
   const name = raw === raw.toUpperCase()
     ? raw.toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase())
-      .replace(/\b(Afb|Nas|Nws|Coop)\b/g, code => code.toUpperCase())
+      .replace(/\b(Afb|Nas|Nws|Coop|Wfo|Mcas)\b/g, code => code.toUpperCase())
+      .replace(/\bInt'L\b/g, 'International')
     : raw;
   const short = name.replace(/\s+(National Airport|International Airport|Intl Ap|Municipal Airport|Municipal Ap|Airport|Ap)$/i, '');
   return short + ' (' + id + ')';
