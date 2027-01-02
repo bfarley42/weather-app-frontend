@@ -1,5 +1,6 @@
+import { SectionStatus, type Section } from './WeatherSection';
 import { useEffect, useState } from 'react';
-import { getDailyForecast, getForecastDaytime, getForecastPrecip, ForecastUnavailableError, type ForecastDaytimeDay } from '../api/forecast';
+import { getForecastDaytime, getForecastPrecip, ForecastUnavailableError, type ForecastDaytimeDay } from '../api/forecast';
 import { stripLabel, type ForecastPrecipDay } from '../utils/forecastPrecip';
 import { dailyForecastDays, forecastIconCodes, type Forecast } from '../utils/forecast';
 import { getWeatherIcon } from '../utils/weatherIcons';
@@ -8,16 +9,14 @@ import { ComfortChip } from './FeelsLike';
 import './Forecast.css';
 
 interface ForecastCardProps {
+  request: Section<Forecast>;
   stationId: string;
   darkMode?: boolean;
 }
 
-type Result = { stationId: string; forecast?: Forecast; error?: string; unavailable?: boolean };
 
 // 7-day NWS forecast strip for the Today view: day high / night low, icon, precip chance.
-export default function ForecastCard({ stationId, darkMode = false }: ForecastCardProps) {
-  const [result, setResult] = useState<Result | null>(null);
-  const [attempt, setAttempt] = useState(0);
+export default function ForecastCard({ request, stationId, darkMode = false }: ForecastCardProps) {
   const [showHourly, setShowHourly] = useState(false);
   const [daytime, setDaytime] = useState<{ stationId: string; days: Record<string, ForecastDaytimeDay> } | null>(null);
 
@@ -36,19 +35,8 @@ export default function ForecastCard({ stationId, darkMode = false }: ForecastCa
     return () => { active = false; };
   }, [stationId]);
 
-  useEffect(() => {
-    let active = true;
-    getDailyForecast(stationId)
-      .then(forecast => { if (active) setResult({ stationId, forecast }); })
-      .catch(err => {
-        if (!active) return;
-        setResult({ stationId, error: err instanceof Error ? err.message : 'Forecast unavailable', unavailable: err instanceof ForecastUnavailableError });
-      });
-    return () => { active = false; };
-  }, [stationId, attempt]);
-
-  const current = result?.stationId === stationId ? result : null;
-  const days = current?.forecast ? dailyForecastDays(current.forecast.periods) : [];
+  const forecast = request.data;
+  const days = forecast ? dailyForecastDays(forecast.periods) : [];
   const amounts = Object.fromEntries(days.map(day => [day.date, precip?.stationId === stationId ? stripLabel(precip.days[day.date]) : null]));
   const anyAmount = Object.values(amounts).some(Boolean);
 
@@ -58,13 +46,8 @@ export default function ForecastCard({ stationId, darkMode = false }: ForecastCa
         <div className="section-label">7-DAY FORECAST</div>
         {days.length > 0 && <button type="button" className="forecast-hourly-button" onClick={() => setShowHourly(true)}>Hourly</button>}
       </div>
-      {!current && <div className="forecast-status">Loading forecast…</div>}
-      {current?.error && (
-        <div className="forecast-status">
-          {current.unavailable ? 'No NWS forecast is available for this station.' : 'Forecast temporarily unavailable.'}
-          {!current.unavailable && <button type="button" className="forecast-retry" onClick={() => { setResult(null); setAttempt(a => a + 1); }}>Retry</button>}
-        </div>
-      )}
+      <SectionStatus section={request} name="forecast"
+        unavailable={request.error instanceof ForecastUnavailableError ? 'No NWS forecast is available for this station.' : undefined} />
       {days.length > 0 && (
         <>
           <div className="forecast-strip" role="list">
@@ -95,8 +78,8 @@ export default function ForecastCard({ stationId, darkMode = false }: ForecastCa
             })}
           </div>
           <div className="forecast-footnote">
-            National Weather Service{current?.forecast?.office ? ` (${current.forecast.office})` : ''}
-            {current?.forecast?.stale ? ' · showing last available forecast' : ''}
+            National Weather Service{forecast?.office ? ` (${forecast.office})` : ''}
+            {forecast?.stale ? ' · showing last available forecast' : ''}
           </div>
         </>
       )}

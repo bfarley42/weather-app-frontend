@@ -9,7 +9,7 @@ export function fetchSnowfall(stationId: string, start: string, end: string = st
   const key = `${stationId}|${start}|${end}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < TTL_MS) return hit.value;
-  const value = fetch(`${API_URL}/api/stations/${encodeURIComponent(stationId)}/snowfall?start=${start}&end=${end}`)
+  const value = fetch(`${API_URL}/api/stations/${encodeURIComponent(stationId)}/snowfall?start=${start}&end=${end}`, { signal: AbortSignal.timeout(12000) })
     .then(async response => {
       if (!response.ok) throw new Error(`Snowfall request failed: ${response.status}`);
       return parseSnowfall(await response.json());

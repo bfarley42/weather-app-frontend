@@ -9,7 +9,7 @@ export function fetchRadarNow(stationId: string): Promise<RadarNow> {
   const hit = cache.get(stationId);
   if (hit && Date.now() - hit.at < TTL_MS) return hit.value;
   const unavailable: RadarNow = { status: 'unavailable', valid_at: null, precip_flag: null, precip_type: null, rate_mm_h: null };
-  const value = fetch(`${API_URL}/api/stations/${encodeURIComponent(stationId)}/radar-now`)
+  const value = fetch(`${API_URL}/api/stations/${encodeURIComponent(stationId)}/radar-now`, { signal: AbortSignal.timeout(12000) })
     .then(async response => (response.ok ? parseRadarNow(await response.json()) : unavailable))
     .catch(() => unavailable);
   cache.set(stationId, { at: Date.now(), value });

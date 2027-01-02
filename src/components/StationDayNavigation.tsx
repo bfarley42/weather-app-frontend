@@ -1,3 +1,4 @@
+import { resolvePastDay } from '../utils/pastDay';
 import { firstRecordDate } from '../utils/recordSource';
 import { useEffect, useState, type ReactNode } from 'react';
 import { API_URL } from '../config';
@@ -6,11 +7,12 @@ import DayCalendar from './DayCalendar';
 import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
 import './StationDayNavigation.css';
 import { fetchHistoricalDay, type HistoricalDay } from '../api/historicalDay';
-import { getDailyForecast } from '../api/forecast';
+import type { Forecast } from '../utils/forecast';
 import { dailyForecastDays } from '../utils/forecast';
 import { dayMode, lastForecastDate, nextDate, prevDate, resolveDate, shiftDate } from '../utils/dayNavigation';
 
-function HistoricalObservations({ stationId, date, render, nearby }: {
+function HistoricalObservations({ airportId, stationId, date, render, nearby }: {
+  airportId: string;
   nearby: boolean;
   stationId: string;
   date: string;
@@ -21,20 +23,27 @@ function HistoricalObservations({ stationId, date, render, nearby }: {
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let active = true;
-    fetchHistoricalDay(stationId, date).then(value => {
+    const history = fetchHistoricalDay(stationId, date);
+    const airport = airportId === stationId ? history : fetchHistoricalDay(airportId, date);
+    Promise.allSettled([history, airport]).then(([h, a]) => {
+      const value = resolvePastDay(h.status === 'fulfilled' ? h.value : undefined,
+        a.status === 'fulfilled' ? a.value : undefined);
+      if (!value.has_observations && (h.status === 'rejected' || a.status === 'rejected')) {
+        throw Error('Unable to load all observations. Please try again.');
+      }
       if (active) setDay(value);
     }).catch((reason: unknown) => {
       if (active) setError(reason instanceof Error ? reason.message : 'Unable to load historical observations');
     });
     return () => { active = false; };
-  }, [stationId, date, attempt]);
+  }, [airportId, stationId, date, attempt]);
   if (error) return <div className="station-day-placeholder" role="alert">
     <p>{error}</p>
     <button type="button" onClick={() => { setError(null); setAttempt(value => value + 1); }}>Retry</button>
   </div>;
   if (!day) return <div className="station-day-placeholder" role="status">Loading historical observations…</div>;
   return <>
-    {!day.has_observations && !nearby && <div className="summary-cards-wrapper"><p className="section-label history-card" role="status">No observations available for this date.</p></div>}
+    {!day.has_observations && !nearby && <div className="summary-cards-wrapper"><p className="section-label history-card" role="status">No daily temperature or rain report for this date.</p></div>}
     {render(day)}
   </>;
 }
@@ -47,8 +56,10 @@ function localDate(now: Date, timezone: string): string {
   return `${part('year')}-${part('month')}-${part('day')}`;
 }
 
-export default function StationDayNavigation({ timezone, darkMode, children, stationId, threadStart, renderHistorical, renderForecast, recentDays }: {
+export default function StationDayNavigation({ forecast, airportId, timezone, darkMode, children, stationId, threadStart, renderHistorical, renderForecast, recentDays }: {
+  forecast?: Forecast;
   recentDays?: import('../utils/recent').RecentDay[];
+  airportId: string;
   timezone: string | null;
   darkMode: boolean;
   children: ReactNode;
@@ -70,22 +81,10 @@ export default function StationDayNavigation({ timezone, darkMode, children, sta
     return () => { active = false; };
   }, [stationId, calendarOpen]);
 
-  // Dates on the NWS 7-day strip; "Next day" from Today walks through them.
-  const [forecastDates, setForecastDates] = useState<{ stationId: string; dates: string[] } | null>(null);
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 60_000);
     return () => clearInterval(timer);
   }, []);
-  const forecastEnabled = !!renderForecast;
-  useEffect(() => {
-    if (!forecastEnabled) return;
-    let active = true;
-    getDailyForecast(stationId)
-      .then(forecast => { if (active) setForecastDates({ stationId, dates: dailyForecastDays(forecast.periods).map(day => day.date) }); })
-      .catch(() => { if (active) setForecastDates({ stationId, dates: [] }); });
-    return () => { active = false; };
-  }, [stationId, forecastEnabled]);
-
   // Match the API's fallback when a station has no valid timezone.
   let today: string;
   try {
@@ -93,7 +92,7 @@ export default function StationDayNavigation({ timezone, darkMode, children, sta
   } catch {
     today = localDate(now, 'America/New_York');
   }
-  const lastForecast = renderForecast && forecastDates?.stationId === stationId ? lastForecastDate(forecastDates.dates, today) : null;
+  const lastForecast = renderForecast && forecast ? lastForecastDate(dailyForecastDays(forecast.periods).map(day => day.date), today) : null;
   const earliest = firstRecordDate(coverage?.stationId === stationId ? coverage.first : null, threadStart, today);
   const date = resolveDate(selectedDate, today, lastForecast, earliest);
   const mode = dayMode(date, today);
@@ -140,8 +139,8 @@ export default function StationDayNavigation({ timezone, darkMode, children, sta
           setSelectedDate(value === today ? null : value);
         }} />}
       {isToday ? children : mode === 'forecast' && renderForecast ? renderForecast(date) : (
-        <HistoricalObservations nearby={!!recentDays?.some(row => row.date === date &&
-          Object.values(row).some(field => field != null && typeof field === 'object' && 'status' in field && field.status === 'nearby' && field.value != null))} key={`${stationId}:${date}`} stationId={stationId} date={date} render={renderHistorical} />
+        <HistoricalObservations airportId={airportId} nearby={!!recentDays?.some(row => row.date === date &&
+          Object.values(row).some(field => field != null && typeof field === 'object' && 'status' in field && field.status === 'nearby' && field.value != null))} key={`${stationId}:${airportId}:${date}`} stationId={stationId} date={date} render={renderHistorical} />
       )}
     </section>
   );

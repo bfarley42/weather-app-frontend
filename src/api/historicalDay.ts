@@ -29,6 +29,10 @@ export type { DaytimeCondition } from '../utils/daytimeCondition';
 import type { DaytimeCondition } from '../utils/daytimeCondition';
 
 export interface HistoricalDay {
+  published_daily?: PublishedObservation['values'] & {
+    precip_is_trace?: boolean; snow_is_trace?: boolean; snow_source?: string | null;
+  } | null;
+  pastSources?: { published: string[]; calendar: string[]; historyName?: string | null };
   estimated?: Estimated | null;
   record_source?: RecordSource | null;
   evidence?: { precipitation: { partial: boolean; accumulation_period_verified: boolean; kind: string }; variable_coverage: Record<string, number> };
