@@ -27,15 +27,11 @@ export default function Weird() {
   const sample = useMemo(() => loadReport(test), [test])
   const report = place ? loaded : sample
 
-  function change(next: Place | null) {
+  function change(next: Place) {
     const url = new URL(location.href)
     url.searchParams.delete('case')
     url.searchParams.delete('window')
-    if (next) url.searchParams.set('place', next.key)
-    else {
-      url.searchParams.delete('place')
-      url.searchParams.set('case', 'sample')
-    }
+    url.searchParams.set('place', next.key)
     history.replaceState(history.state, '', url)
     setTest(null)
     setFailed(false)
@@ -81,7 +77,7 @@ export default function Weird() {
         <div className="wx-recovery">
           <p role="alert">We couldn’t load this weather report. Please try again.</p>
           <button onClick={() => { setFailed(false); setAttempt(n => n + 1) }}>Retry</button>
-          <button onClick={() => change(null)}>View Ann Arbor sample</button>
+
         </div> : <p role="status">Loading weather{place?.label ? ' for ' + place.label : ''}…</p>}
     </div>
   </main>

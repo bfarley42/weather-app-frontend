@@ -12,6 +12,7 @@ export type Frame = Omit<Original, 'main'> & {
 }
 export const pendingNote = 'Waiting for NOAA to confirm'
 export function levelLabel(frame: Frame) {
+  if (frame.key==='today' && frame.headline==='Too early to say.') return 'Too early to say'
   if (frame.record?.status === 'tie') return 'Ties the record (' + frame.record.year + ')'
   if (frame.record?.status === 'provisional') return 'Provisional record'
   return levels[frame.level]

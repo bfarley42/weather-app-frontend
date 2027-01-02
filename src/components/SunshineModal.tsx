@@ -31,6 +31,7 @@ interface HourlyData {
 }
 
 interface SunshineModalProps {
+  waitNote?: string;
   daylight?: Daylight | null;
   sunText?: ReturnType<typeof daylightText> | null;
   stationId: string;
@@ -52,7 +53,7 @@ interface SunshineModalProps {
 }
 
 export default function SunshineModal({
-  daylight, sunText,
+  daylight, sunText, waitNote,
   stationId,
   stationName,
   darkMode = false,
@@ -76,7 +77,7 @@ export default function SunshineModal({
   const loadedDay = useRef<string | undefined>(undefined);
   // Only legacy responses need a separate hourly fetch.
   useEffect(() => {
-    if (daylight || !isOpen || !stationId) return;
+    if (waitNote || daylight || !isOpen || !stationId) return;
     const controller = new AbortController();
 
     async function fetchData() {
@@ -122,7 +123,7 @@ export default function SunshineModal({
 
     fetchData();
     return () => controller.abort();
-  }, [daylight, isOpen, stationId, filterDate, historicalDay, attempt, windowDate, windowEnd]);
+  }, [waitNote, daylight, isOpen, stationId, filterDate, historicalDay, attempt, windowDate, windowEnd]);
 
   // Handle escape key
   useEffect(() => {
@@ -184,7 +185,12 @@ export default function SunshineModal({
         <div className="sunshine-modal-handle" />
 
         <div className="sunshine-modal-content">
-          {daylight && sunText ? (
+          {waitNote ? (
+            <div className="sunshine-summary daylight-summary" role="status">
+              <FaSun className="sunshine-icon" aria-hidden />
+              <strong>{waitNote}</strong>
+            </div>
+          ) : daylight && sunText ? (
             <>
               <div className="sunshine-header">
                 <h2 className="sunshine-title">{stationName}</h2>

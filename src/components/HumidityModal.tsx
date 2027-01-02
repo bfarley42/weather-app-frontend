@@ -34,6 +34,7 @@ interface HumidityModalProps {
   currentHumidity?: number | null;
   timezone?: string;
   onHistoricalData?: (rows: HourlyMoisture[]) => void;
+  firstHour?: boolean;
   stationDate?: string | null;
   filterDate?: string;  // NEW - optional date like "2026-02-08"
   forecast?: ForecastDetail;   // a forecast day: its NWS grid hours instead of observations
@@ -46,7 +47,7 @@ export default function HumidityModal({
   isOpen,
   onClose,
   currentHumidity,
-  stationDate,
+  firstHour, stationDate,
   filterDate,
   timezone,
   forecast,
@@ -192,7 +193,7 @@ export default function HumidityModal({
     return { label: 'Humid', color: '#8b5cf6' };
   };
 
-  const comfortValue = filterDate ? summary.highHumidity : summary.avgHumidity;
+  const comfortValue = firstHour ? currentHumidity : filterDate ? summary.highHumidity : summary.avgHumidity;
   const comfort = comfortValue == null ? { label: '--', color: '#666' } : getComfortLevel(comfortValue);
 
   const modalContent = (
@@ -245,10 +246,10 @@ export default function HumidityModal({
                 <div className="humidity-summary-card">
                   <Droplets size={20} className="humidity-card-icon" />
                   <div className="humidity-card-value">
-                    {summary.avgHumidity ?? '--'}
-                    <span className="humidity-card-unit">%</span>
+                    {firstHour ? "1 AM" : <>{summary.avgHumidity ?? '--'}
+                    <span className="humidity-card-unit">%</span></>}
                   </div>
-                  <div className="humidity-card-label">Average</div>
+                  <div className="humidity-card-label">{firstHour ? 'First average' : 'Average'}</div>
                 </div>
 
                 {/* Current */}
