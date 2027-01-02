@@ -82,7 +82,9 @@ function Results({ data, colors, dark }: { data: Comparison; colors: Record<Side
             const v = id === 'sun' ? sunshineValue(data.sunshine?.[s]) : climateValue(item?.[s]);
             return <span className={v == null ? 'cc-missing' : 'cc-number'} style={{ color: colors[s] }}
               title={data[s].label}>
-              {v == null ? (id === 'snow' && rare[s] ? snowMessage : missing) : id === 'sun' ? v + '%' : climateText(id, v).replace('°F', '°')}</span>;
+              {v == null ? (id === 'snow' && rare[s] ? snowMessage : missing) : id === 'sun' ? v + '%' : climateText(id, v).replace('°F', '°')}
+              {v != null && id === 'snow' && item?.[s].source?.label && <small>{item[s].source.label}</small>}
+            </span>;
           };
           return <button key={id} aria-pressed={metric === id} onClick={() => {
             setMetric(id);
@@ -108,7 +110,7 @@ function Results({ data, colors, dark }: { data: Comparison; colors: Record<Side
       <section ref={detail} className={card + ' cc-detail'} aria-label={labels[metric] + ' details'}>
         {metric !== 'sun' && sides.map(s => {
           const reading = active?.[s];
-          const note = [...new Set([publicNote(reading?.note), reading?.source?.label].filter(Boolean))].join(' ');
+          const note = publicNote(reading?.note);
           if (!note || climateValue(reading) == null) return null;
           const message = nearbyReading(metric, note);
           return <small className="cc-reading-source" key={s}>
