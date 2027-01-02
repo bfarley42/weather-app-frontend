@@ -66,7 +66,7 @@ import { currentSummaryPath, hourlyStationId, nowStationLabel, placeSource, stat
 import type { RadarNow } from '../utils/nowConditions';
 import { recentSnowCard, todaySnowCard, type SnowSoFar } from '../utils/snowSoFar';
 import { addDays, localDate, snowTotalText, snowAmount } from '../utils/snowfall';
-import { stationHour, todayHighLow, windText } from '../utils/todayRange';
+import { JUDGMENT_HOUR, stationHour, todayHighLow, windText } from '../utils/todayRange';
 // The animated sky (default; ?sky=0 turns it off) loads after the cards have painted.
 const SkyLayer = lazy(() => import('../sky/SkyLayer'));
 // Detail modals (and their charts) load on first open, keeping them out of the Today bundle.
@@ -1100,7 +1100,7 @@ useEffect(() => {
           ? (today.high_f + today.low_f) / 2 
           : null);
       const normalAvg = (today.normal_high_f + today.normal_low_f) / 2;
-      const waiting = !historicalDay && (nowHourLocal == null || nowHourLocal < 16);
+      const waiting = !historicalDay && (nowHourLocal == null || nowHourLocal < JUDGMENT_HOUR);
       const deviation = !waiting && actualAvg !== null ? Math.round(actualAvg - normalAvg) : null;
       const isWarmer = deviation !== null && deviation > 0;
       const isColder = deviation !== null && deviation < 0;

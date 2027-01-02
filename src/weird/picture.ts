@@ -33,7 +33,7 @@ export function picture(city:string, badge:string, frame:Frame) {
   add(frame.headline,59,700,'white')
   add(readingLine(frame),41,600,gold)
   add(frame.sentence,34,400,'#e0e9f7')
-  if (frame.record?.status==='provisional') add(pendingNote,29,600,gold)
+  if (frame.record?.status==='provisional' && !/until NOAA confirms/i.test(frame.sentence)) add(pendingNote,29,600,gold)
   add(title+'  /  '+badge,28,500,'#b5c8e1')
   canvas.height = Math.ceil(y+42)
   const bg = ctx.createLinearGradient(0,0,width,canvas.height)

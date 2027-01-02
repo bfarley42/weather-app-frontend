@@ -92,7 +92,7 @@ function ReportView({ report, dark }: { report: Report; dark: boolean }) {
   const [key, choose] = useState(()=>new URLSearchParams(location.search).get('window') || report.lead_window)
   const [message, setMessage] = useState('')
   const frame = report.windows.find(w => w.key === key) ?? report.windows.find(w=>w.key===report.lead_window) ?? report.windows[0]
-  const note = frame.record?.status === "provisional" ? pendingNote : ""
+  const note = frame.record?.status === "provisional" && !/until NOAA confirms/i.test(frame.sentence) ? pendingNote : ""
   const race = report.snow_race
   function selectWindow(next:string) {
     const url = new URL(location.href)
@@ -130,6 +130,7 @@ function ReportView({ report, dark }: { report: Report; dark: boolean }) {
           {report.windows.map(w => <button key={w.key} aria-pressed={frame === w}
             onClick={() => selectWindow(w.key)}>
             <span>{w.name}
+              {w.provisional && !w.record && <small>Provisional</small>}
               {w.start !== w.end && <small className="wx-dates">{dates(w)}</small>}
               {w.main && <small>{readingLine(w)}</small>}
             </span>
