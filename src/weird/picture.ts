@@ -1,6 +1,7 @@
+import { recordCopy } from './wording'
 import type {Frame} from './data'
 import { dates, readingLine } from './headline'
-import { levelLabel, pendingNote, title } from './data'
+import { levelLabel, title } from './data'
 
 // Render synchronously on tap so Safari still allows native sharing.
 export function picture(city:string, badge:string, frame:Frame) {
@@ -30,10 +31,10 @@ export function picture(city:string, badge:string, frame:Frame) {
   add(city,48,700,'white')
   add(frame.name+' · '+dates(frame),35,500,'#d2e2f7')
   add(label.toUpperCase(),34,700,gold)
-  add(frame.headline,59,700,'white')
+  const copy = recordCopy(frame)
+  add(copy.headline,59,700,'white')
   add(readingLine(frame),41,600,gold)
-  add(frame.sentence,34,400,'#e0e9f7')
-  if (frame.record?.status==='provisional' && !/until NOAA confirms/i.test(frame.sentence)) add(pendingNote,29,600,gold)
+  add(copy.sentence,34,400,'#e0e9f7')
   add(title+'  /  '+badge,28,500,'#b5c8e1')
   canvas.height = Math.ceil(y+42)
   const bg = ctx.createLinearGradient(0,0,width,canvas.height)

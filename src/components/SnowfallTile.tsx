@@ -4,6 +4,7 @@ import type { SnowCard } from '../utils/snowSoFar';
 import './Snowfall.css';
 
 interface Props {
+  summary?: React.ReactNode;
   source?: string | null;
   card: SnowCard;
   darkMode: boolean;
@@ -12,7 +13,7 @@ interface Props {
 
 /** The snowfall card: a title, the amount and at most one small tag. Everything else (range,
  *  depth, sources, the hour-by-hour estimate) is in the modal it opens. */
-export default function SnowfallTile({ source, card, darkMode, onOpen }: Props) {
+export default function SnowfallTile({ summary, source, card, darkMode, onOpen }: Props) {
   return (
     <div className={`summary-card snowfall-card ${darkMode ? 'dark' : ''}`}>
       <button type="button" className="snowfall-tile" onClick={onOpen} aria-haspopup="dialog"
@@ -30,6 +31,7 @@ export default function SnowfallTile({ source, card, darkMode, onOpen }: Props) 
           <div className="station-source">{card.stored ? 'NOAA snowfall analysis' : 'NOAA snowfall analysis and station observations'}</div>}
         {source && <div className="station-source">Snowfall near {source}</div>}
       </button>
+      {summary}
     </div>
   );
 }

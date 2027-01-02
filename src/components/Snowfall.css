@@ -316,3 +316,6 @@
 .snowfall-status { font-size: 1rem; font-weight: 600; line-height: 1.4; text-align: center; }
 
 .snowfall-chart-card:has(.amount-readout) { height: auto; }
+
+.snow-week {display:flex;align-items:center;flex-direction:column;gap:5px;padding:10px 14px 14px;text-align:center;font-size:14px;border-top:1px solid #8293ad44}
+.snow-week button {background:none;border:0;color:inherit;text-decoration:underline;font:inherit;cursor:pointer;padding:8px}
