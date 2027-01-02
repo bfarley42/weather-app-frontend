@@ -75,6 +75,7 @@ const ConditionSummary24HModal = lazy(() => import('./ConditionSummary24HModal')
 const SunshineModal = lazy(() => import('./SunshineModal'));
 const CloudCoverModal = lazy(() => import('./CloudCoverModal'));
 const HourlyPrecipModal = lazy(() => import('./HourlyPrecipModal'));
+const HighPanel = lazy(() => import('./HighPanel'));
 const MetarModal = lazy(() => import('./MetarModal'));
 const WindModal = lazy(() => import('./WindModal'));
 const HumidityModal = lazy(() => import('./HumidityModal'));
@@ -916,6 +917,11 @@ useEffect(() => {
         {!rain?.status && precipContext && <div className="freshness-warning">{precipContext}</div>}
         {notice && <div className="freshness-warning">{notice}</div>}
       </div>
+
+      {!historicalDay && recentKey && <Suspense fallback={null}>
+        <HighPanel key={recentKey} place={recentKey} date={summary.local_date}
+          high={high?.status ? reading(high) : todayRange.high} />
+      </Suspense>}
 
       {publishedSnow && historicalDay ? <div className={`summary-card snowfall-card ${darkMode ? 'dark' : ''}`}>
         <div className="snowfall-tile">
