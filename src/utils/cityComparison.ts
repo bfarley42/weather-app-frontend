@@ -47,6 +47,8 @@ export function monthRange(value?: string) {
 type StationLabel = { label: string; station_name: string; history_station: string; place: string };
 type Reading = {
   value: number | null; status: string; high?: number; low?: number; reason?: string; note?: string;
+  source?: { kind: string; station_id?: string | null; station_name?: string | null; distance_mi?: number | null } | null;
+  used_years?: number[];
   years_used: number; years_expected: number;
 };
 type Sun = {

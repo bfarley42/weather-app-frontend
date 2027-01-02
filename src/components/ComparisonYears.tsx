@@ -42,7 +42,7 @@ export default function ComparisonYears({ rare, metric, pair, years, data, histo
     return () => clearTimeout(timer);
   }, [playing, index, last]);
 
-  const missing = historyView || data?.legacyLink ? 'Not enough data' : 'No report';
+  const missing = historyView || data?.legacyLink ? 'Not enough data' : 'Not available yet.';
   const item = data?.elements.find(e => e.element === metric);
   const temp = metric === 'winter' || metric === 'summer';
   const theme = chartDesign(dark);
@@ -132,7 +132,7 @@ export default function ComparisonYears({ rare, metric, pair, years, data, histo
       <div className="cc-year"><b>{yearLabel(year, metric)}</b>
         {(historyView ? available : sides).map(s => {
           const v = pair[s][index];
-          return <span key={s} style={{ color: colors[s] }}>{names[s]} {v == null ? (metric === 'snow' && rare[s] ? snowMessage : historyView ? missing : 'No report') : historyView ? amount(metric, v) : climateText(metric, v)}
+          return <span key={s} style={{ color: colors[s] }}>{names[s]} {v == null ? (metric === 'snow' && rare[s] ? snowMessage : historyView ? missing : 'Not available yet.') : historyView ? amount(metric, v) : climateText(metric, v)}
             {v != null && historyView?.estimated.has(year) && ' (estimated)'}</span>;
         })}
       </div>

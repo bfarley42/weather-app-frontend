@@ -111,8 +111,8 @@ function Results({ data, colors, dark }: { data: Comparison; colors: Record<Side
           if (!note || climateValue(reading) == null) return null;
           const message = nearbyReading(metric, note);
           return <small className="cc-reading-source" key={s}>
-            <strong style={{ color: colors[s] }}>{names[s]} average</strong>
-            {message}{message !== note && ' The yearly chart uses ' + data[s].station_name + '.'}
+            <strong style={{ color: colors[s] }}>{names[s]}</strong>
+            {message}
           </small>;
         })}
         {metric === 'sun' ? <>

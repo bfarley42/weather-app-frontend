@@ -57,3 +57,16 @@ test('daily evidence and complete seasons have separate start years, with real s
   assert.equal(starts('snow').a,1995)
   assert.equal(starts('coldest').a,null)
 })
+
+import { seriesStation } from '../src/utils/cityYears.ts'
+test('yearly data follows the average, never a different local station', async t => {
+  const station = r => seriesStation('', 'HOME', r, new AbortController().signal)
+  assert.equal(await station({source:{kind:'nearby',station_id:'SOURCE'}}),'SOURCE')
+  assert.equal(await station({source:{kind:'area'}}),null)
+  const note = '13 years, so this uses Springfield Water Treatment Plant, 20 miles away.'
+  const rows = [{station_name:'SPRINGFIELD WATER TREATMENT PLANT',station_id:'USC00337935'}]
+  t.mock.method(globalThis,'fetch',async()=>Response.json(rows))
+  assert.equal(await station({note}),'USC00337935')
+  rows.push({...rows[0],station_id:'OTHER'})
+  assert.equal(await station({note}),null)
+})
