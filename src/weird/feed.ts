@@ -58,8 +58,9 @@ export async function fetchReport(endpoint: string, place: string, signal: Abort
   }
   const windows = data.windows.map(w => {
     if (!w.measures?.length) return w
-    const main = headlineChart(w.measures, w.level, w.name)
-    if (w.main && w.main.measure === main?.measure) return w
+    const main = headlineChart(w.measures, w.level, w.name, w.lead_measure)
+    if (!main) return w
+    if (w.main?.measure === main.measure) return { ...w, main }
     return { ...w, main, fact: '', extra_chart: null }
   })
   if (!windows.every(validFrame)) throw Error('Invalid chart')

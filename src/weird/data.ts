@@ -6,6 +6,7 @@ export const levels = ['Normal', 'A bit off', 'Strange', 'Rare', 'Record']
 type Original = typeof sample.windows[number]
 export type Frame = Omit<Original, 'main'> & {
   main: (Omit<Original['main'], 'normal'> & { normal: number | null }) | null
+  lead_measure?: string
   measures?: Parameters<typeof import('./headline').headlineChart>[0]
   record?: { status: 'tie'; year: number } | { status: 'provisional' }
 }

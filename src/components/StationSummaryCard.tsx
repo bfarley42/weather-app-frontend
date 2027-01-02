@@ -729,6 +729,10 @@ useEffect(() => {
   // Render - Two Cards
   // ----------------------------------------------------------------
   const thread = records?.station_id === stationId ? threadedRecord(records.record_source) : null;
+  const sameStation = !historicalDay && !fallback && observation && hourlyId === stationId && records?.station_id === hourlyId;
+  const credit = sameStation
+    ? observation.replace(/^Observed at /, 'Weather and records from ').replace('Burbank Glendale Pasadena (KBUR)', 'Burbank (KBUR)')
+    : observation;
   const badge = historicalDay && dayRecordBadge(historicalDay.record_source, historicalDay.local_date);
   const dashboard = (
     <div className={`summary-cards-wrapper ${darkMode ? 'dark' : ''}`}
@@ -759,7 +763,7 @@ useEffect(() => {
             {!!past.calendar.length && <div className="station-source">From {historyLabel} for {past.calendar.join(', ')}.</div>}
             <div className="station-source">{snowDay?.source === 'station' ? 'Snowfall, records' : 'Records'} and normals from {historyLabel}.</div>
           </>}
-          {!past && !badge && (fallbackSource ? <div className="station-source">{nowStationLabel(fallbackSource)}</div> : observation ? <div className="station-source">{observation}</div> : nowLabel && <div className="now-station-note" style={{ fontSize: '0.8em', opacity: 0.8 }}>{nowLabel}</div>)}
+          {!past && !badge && (fallbackSource ? <div className="station-source">{nowStationLabel(fallbackSource)}</div> : credit ? <div className="station-source">{credit}</div> : nowLabel && <div className="now-station-note" style={{ fontSize: '0.8em', opacity: 0.8 }}>{nowLabel}</div>)}
           {sources?.(effectiveDay, fallbackSource ?? nowStation ?? summary.now_station)}
           {(note || recentKey) && <small className="station-source recent-note">{note}</small>}
         </div>
@@ -1323,11 +1327,11 @@ useEffect(() => {
 <SectionStatus cardTheme={darkMode} section={recordsRequest} name="records" />
 {thread && (
   <div className="records-source">
-    <strong>{thread.title}</strong>
+    <strong>{sameStation && thread.start ? 'Area records since '+thread.start.slice(0,4) : thread.title}</strong>
     <small>{thread.info}</small>
   </div>
 )}
-{!thread && records && source && records.station_id === stationId &&
+{!sameStation && !thread && records && source && records.station_id === stationId &&
   <div className="station-source records-station">Records from {source}</div>}
 {/* Records Cards Row */}
 {records?.note ? <p role="status">{records.note}</p> : records?.daily && records.monthly && (

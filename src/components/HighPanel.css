@@ -10,3 +10,9 @@
 .high-panel>a {border-top:1px solid #58657f;text-decoration:none;color:#d8e3f4;display:flex;gap:10px;align-items:center}
 .high-panel>a:hover,.high-panel>a:focus-visible {background:#233451}
 .high-panel svg {flex:none;color:#7cc4ff}
+
+.high-panel:empty {display:none}
+.high-panel>a:first-child {border-top:0}
+.high-panel>a+div {border-top:1px solid #58657f}
+.high-panel>a small {margin:0 0 6px}
+.high-panel>a .lucide-trophy {color:#ffd271}
