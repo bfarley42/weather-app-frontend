@@ -25,12 +25,15 @@ export async function fetchForecast(stationId: string, kind: 'daily' | 'hourly',
 // the day navigation both need it), reused for 5 minutes; failures aren't kept.
 const DAILY_TTL_MS = 5 * 60 * 1000;
 const dailyCache = new Map<string, { expires: number; promise: Promise<Forecast> }>();
-export function getDailyForecast(stationId: string): Promise<Forecast> {
+export function getDailyForecast(stationId: string, signal?: AbortSignal): Promise<Forecast> {
   const hit = dailyCache.get(stationId);
   if (hit && hit.expires > Date.now()) return hit.promise;
-  const promise = fetchForecast(stationId, 'daily');
+  const promise = fetchForecast(stationId, 'daily', signal);
+  // An immediate remount (including Strict Mode) must not inherit an aborted request.
+  const evict = () => { if (dailyCache.get(stationId)?.promise === promise) dailyCache.delete(stationId); };
+  signal?.addEventListener('abort', evict, { once: true });
   dailyCache.set(stationId, { expires: Date.now() + DAILY_TTL_MS, promise });
-  promise.catch(() => { if (dailyCache.get(stationId)?.promise === promise) dailyCache.delete(stationId); });
+  promise.then(() => signal?.removeEventListener('abort', evict), evict);
   return promise;
 }
 
@@ -57,7 +60,7 @@ const daytimeCache = new Map<string, { expires: number; promise: Promise<Record<
 export function getForecastDaytime(stationId: string): Promise<Record<string, ForecastDaytimeDay>> {
   const hit = daytimeCache.get(stationId);
   if (hit && hit.expires > Date.now()) return hit.promise;
-  const promise = fetch(`${API_URL}/api/stations/${encodeURIComponent(stationId)}/forecast-daytime`).then(async response => {
+  const promise = fetch(`${API_URL}/api/stations/${encodeURIComponent(stationId)}/forecast-daytime`, { signal: AbortSignal.timeout(12000) }).then(async response => {
     if (!response.ok) throw new Error(`Forecast request failed: ${response.status}`);
     const body = await response.json() as { days?: Record<string, unknown> };
     const days: Record<string, ForecastDaytimeDay> = {};
@@ -81,7 +84,7 @@ const precipCache = new Map<string, { expires: number; promise: Promise<Record<s
 export function getForecastPrecip(stationId: string): Promise<Record<string, ForecastPrecipDay>> {
   const hit = precipCache.get(stationId);
   if (hit && hit.expires > Date.now()) return hit.promise;
-  const promise = fetch(`${API_URL}/api/stations/${encodeURIComponent(stationId)}/forecast-precip`).then(async response => {
+  const promise = fetch(`${API_URL}/api/stations/${encodeURIComponent(stationId)}/forecast-precip`, { signal: AbortSignal.timeout(12000) }).then(async response => {
     if (!response.ok) throw new Error(`Forecast request failed: ${response.status}`);
     return parseForecastPrecip(await response.json());
   });
@@ -97,7 +100,7 @@ export function getForecastDetail(stationId: string, date: string): Promise<Fore
   const key = `${stationId}|${date}`;
   const hit = detailCache.get(key);
   if (hit && hit.expires > Date.now()) return hit.promise;
-  const promise = fetch(`${API_URL}/api/stations/${encodeURIComponent(stationId)}/forecast-hours?date=${date}`).then(async response => {
+  const promise = fetch(`${API_URL}/api/stations/${encodeURIComponent(stationId)}/forecast-hours?date=${date}`, { signal: AbortSignal.timeout(12000) }).then(async response => {
     if (await nwsNotFound(response)) throw new ForecastUnavailableError('No NWS forecast for this date');
     if (!response.ok) throw new Error(`Forecast request failed: ${response.status}`);
     return parseForecastDetail(await response.json(), stationId, date);

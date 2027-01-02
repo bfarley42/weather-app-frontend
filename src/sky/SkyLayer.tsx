@@ -68,7 +68,7 @@ function stationMinutes(ms: number, timezone: string | null) {
 }
 
 const getJson = (url: string, signal: AbortSignal) =>
-  fetch(url, { signal }).then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))));
+  fetch(url, { signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]) }).then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))));
 
 // Sun and moon for a station-day (/sky): the moon's track, sun times and civil twilight
 // (the Daylight ribbon). `sun` stays null when /sky fails, so the ribbon estimates.
@@ -105,21 +105,24 @@ function useDayRows(stationId: string, date: string, observed: boolean, forecast
   useEffect(() => {
     const controller = new AbortController();
     const id = encodeURIComponent(stationId);
-    Promise.allSettled([
-      observed ? getJson(`${API_URL}/api/weather/hourly-day?station=${id}&date=${date}`, controller.signal) : Promise.resolve(null),
-      forecast ? getJson(`${API_URL}/api/stations/${id}/forecast-hours?date=${date}`, controller.signal) : Promise.resolve(null),
-    ]).then(([obs, fc]) => {
-      if (controller.signal.aborted) return;
-      const obsRows = obs.status === 'fulfilled' && Array.isArray(obs.value) ? completeHourRows(obs.value as Row[]) : null;
-      const fcBody = fc.status === 'fulfilled' ? fc.value as { hours?: unknown; sunrise?: string | null; sunset?: string | null; amounts_shown?: boolean | null } | null : null;
-      // The day's amount horizon rides on each hour (the hour line shows chance, not amounts, beyond it).
-      const amountsShown = typeof fcBody?.amounts_shown === 'boolean' ? fcBody.amounts_shown : null;
-      setRows({
-        key, observed: obsRows,
-        forecast: Array.isArray(fcBody?.hours) ? (fcBody.hours as Row[]).map(row => ({ ...row, amounts_shown: amountsShown })) : null,
-        sunrise: fcBody?.sunrise ?? null, sunset: fcBody?.sunset ?? null,
+    // Either half of today's timeline can paint while the other is in flight.
+    const empty = { key, observed: null, forecast: null, sunrise: null, sunset: null };
+    if (observed) getJson(`${API_URL}/api/weather/hourly-day?station=${id}&date=${date}`, controller.signal)
+      .catch(() => null).then(body => {
+        if (controller.signal.aborted) return;
+        const hours = Array.isArray(body) ? completeHourRows(body as Row[]) : null;
+        setRows(previous => ({ ...(previous?.key === key ? previous : empty), observed: hours }));
       });
-    });
+    if (forecast) getJson(`${API_URL}/api/stations/${id}/forecast-hours?date=${date}`, controller.signal)
+      .catch(() => null).then(body => {
+        if (controller.signal.aborted) return;
+        const amountsShown = typeof body?.amounts_shown === 'boolean' ? body.amounts_shown : null;
+        const hours = Array.isArray(body?.hours) ? (body.hours as Row[]).map(row => ({ ...row, amountsShown })) : null;
+        setRows(previous => ({
+          ...(previous?.key === key ? previous : empty), forecast: hours,
+          sunrise: body?.sunrise ?? null, sunset: body?.sunset ?? null,
+        }));
+      });
     return () => controller.abort();
   }, [key, stationId, date, observed, forecast]);
   return rows?.key === key ? rows : null;
