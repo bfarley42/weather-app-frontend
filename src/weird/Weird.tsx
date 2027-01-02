@@ -123,7 +123,7 @@ function ReportView({ report, dark }: { report: Report; dark: boolean }) {
           {report.windows.map(w => <button key={w.key} aria-pressed={frame === w}
             onClick={() => { choose(w.key); setMessage('') }}>
             <span>{w.name}
-              {w.main && <small>{degrees(w.main,w.main.value).replace('°F','°')} high{!w.final && ' so far'}, {degrees(w.main,w.main.normal).replace('°F','°')} is normal</small>}
+              {w.main && <small>{degrees(w.main,w.main.value).replace('°F','°')} {({ high_f:'high', low_f:'low', rain_in:'rain', snow_in:'snow' } as Record<string,string>)[w.main.measure]}{!w.final && ' so far'}{w.main.normal != null && ', ' + degrees(w.main,w.main.normal).replace('°F','°') + ' is normal'}</small>}
             </span>
             <span className={w.level ? 'wx-accent' : ''}>{levelLabel(w)}</span>
           </button>)}
