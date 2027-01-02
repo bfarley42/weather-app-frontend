@@ -19,9 +19,9 @@ export function distribution(points: {value: number; year: number}[], axis: numb
   }
   const spacing = Math.min(15, 72 / Math.max(1,...placed.map(p => Math.ceil(p.row/2))))
   const dots = placed.map(p => ({...p, offset: p.row === 0 ? 0 : (p.row % 2 ? 1 : -1) * Math.ceil(p.row/2) * spacing}))
-  const step = Math.max(1, Math.ceil((hi-lo) / 35) * 5)
+  const step = hi-lo < 10 ? Math.ceil((hi-lo)*2)/10 : Math.ceil((hi-lo) / 35) * 5
   const ticks = []
-  for (let t = Math.ceil(lo / step) * step; t <= hi; t += step) ticks.push(t)
+  for (let t = Math.ceil(lo / step) * step; t <= hi; t += step) ticks.push(Number(t.toFixed(2)))
   return { x, path, dots, ticks }
 }
 

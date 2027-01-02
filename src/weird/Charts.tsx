@@ -20,13 +20,13 @@ export function Ranks({ frame }: {frame: Frame}) {
 }
 
 export function Violin({ frame }: {frame: Frame}) {
-  const m = frame.main
+  const m = frame.main!
   const points = m.years.filter(p => Number.isFinite(p.value)).sort((a,b) => a.year-b.year)
   const current = Number(frame.end.slice(0,4))
   const [index, select] = useState(() => Math.max(0,points.findIndex(p => p.year === current)))
   const selected = points[index]
   const {x, path, dots, ticks} = distribution(points,m.axis,current)
-  const now = x(m.value), normal = x(m.normal)
+  const now = x(m.value), normal = x(m.normal ?? m.value)
   const value = degrees(m,selected.value) + (selected.year === current && !frame.final ? ' so far' : '')
   const flip = now < normal
   const labelLeft = now > 79 || (flip && now > 21)
@@ -37,15 +37,15 @@ export function Violin({ frame }: {frame: Frame}) {
       <svg viewBox="0 0 100 166" preserveAspectRatio="none">
         <path d={path} fill="var(--density)" stroke="var(--line)" vectorEffect="non-scaling-stroke"/>
       </svg>
-      <div className="wx-guide" style={{left:normal+'%'}}/>
+      {m.normal != null && <div className="wx-guide" style={{left:normal+'%'}}/>}
       <div className="wx-guide wx-now" style={{left:now+'%'}}/>
-      <span className="wx-tag" style={{left:'clamp(0px, '+normal+'% - '+(flip ? '-8px' : '65px')+', 100% - 57px)',textAlign:flip?'left':'right'}}>Normal<br/>{degrees(m,m.normal)}</span>
+      {m.normal != null && <span className="wx-tag" style={{left:'clamp(0px, '+normal+'% - '+(flip ? '-8px' : '65px')+', 100% - 57px)',textAlign:flip?'left':'right'}}>Normal<br/>{degrees(m,m.normal)}</span>}
       <b className="wx-tag wx-accent" style={{left:'clamp(0px, '+now+'% - '+(labelLeft ? '65px' : '-8px')+', 100% - 57px)',textAlign:labelLeft?'right':'left'}}>{current}<br/>{degrees(m,m.value)}</b>
       {dots.map(p => <i key={p.year} className={(p.year === current ? 'current ' : '') + (p.year === selected.year ? 'selected' : '')}
         style={{left:p.pos+'%',bottom:83+p.offset}}/>)}
-      {ticks.map(t => <span className="wx-tick" key={t} style={{left:x(t)+'%'}}>{t}°</span>)}
+      {ticks.map(t => <span className="wx-tick" key={t} style={{left:x(t)+'%'}}>{t}{m.unit === "°F" ? "°" : ""}</span>)}
     </div>
-    <small className="wx-axis">{m.title.startsWith("Average") ? "Average high" : "High temperature"} ({m.unit})</small>
+    <small className="wx-axis">{m.title.includes(" · ") ? m.title.split(" · ")[0] : m.title.startsWith("Average") ? "Average high" : "High temperature"} ({m.unit})</small>
     <input aria-label={m.title + ', choose year'} type="range" min={0} max={points.length-1}
       value={index} aria-valuetext={selected.year + ', ' + value} onChange={e => select(+e.target.value)}/>
     <div className="wx-row"><b>{selected.year}</b><b>{value}</b></div>

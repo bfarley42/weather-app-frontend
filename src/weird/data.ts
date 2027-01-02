@@ -3,7 +3,10 @@ import sample from './sample.json'
 
 export const title = 'How Weird Is It?'
 export const levels = ['Normal', 'A bit off', 'Strange', 'Rare', 'Record']
-export type Frame = typeof sample.windows[number] & {
+type Original = typeof sample.windows[number]
+export type Frame = Omit<Original, 'main'> & {
+  main: (Omit<Original['main'], 'normal'> & { normal: number | null }) | null
+  measures?: Parameters<typeof import('./headline').headlineChart>[0]
   record?: { status: 'tie'; year: number } | { status: 'provisional' }
 }
 export const pendingNote = 'Waiting for NOAA to confirm'
@@ -20,6 +23,6 @@ export function loadReport(id: string | null) {
   const windows: Frame[] = report.windows
   return { ...report, windows, badge: test ? 'Test data' : 'Sample data', normalNote: test ? 'Test data includes invented readings.' : 'Normal is the average for the same dates from 1996 to 2025.', snowNote: 'Past winters use month-end totals.' }
 }
-export function degrees(m: Frame['main'], value: number) {
-  return value.toFixed(m.decimals) + m.unit
+export function degrees(m: NonNullable<Frame['main']>, value: number) {
+  return value.toFixed(m.decimals) + (m.unit === "in" ? "″" : m.unit)
 }
