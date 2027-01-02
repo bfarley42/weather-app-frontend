@@ -77,7 +77,7 @@ function Results({ data, colors, dark }: { data: Comparison; colors: Record<Side
       <section className={card + ' cc-score'} aria-label="Climate scoreboard">
         {rows.map(id => {
           const item = data.elements.find(e => e.element === id);
-          const counts = id !== 'sun' && history ? score(history.series[id]) : null;
+          const counts = id !== 'sun' && item?.difference !== null && history ? score(history.series[id]) : null;
           const text = (s: Side) => {
             const v = id === 'sun' ? sunshineValue(data.sunshine?.[s]) : climateValue(item?.[s]);
             return <span className={v == null ? 'cc-missing' : 'cc-number'} style={{ color: colors[s] }}
@@ -98,7 +98,7 @@ function Results({ data, colors, dark }: { data: Comparison; colors: Record<Side
                     {counts.a > 0 && <i style={{ background: colors.a, flex: counts.a }} />}
                     {counts.tied > 0 && <i style={{ background: 'var(--muted)', flex: counts.tied }} />}
                     {counts.b > 0 && <i style={{ background: colors.b, flex: counts.b }} />}
-                  </span> : <small>{history ? 'No shared record' : 'Loading…'}</small>}
+                  </span> : <small>{item?.difference === null ? 'Separate averages' : history ? 'No shared record' : 'Loading…'}</small>}
             </span>
             {text('b')}
           </button>;
@@ -108,7 +108,7 @@ function Results({ data, colors, dark }: { data: Comparison; colors: Record<Side
       <section ref={detail} className={card + ' cc-detail'} aria-label={labels[metric] + ' details'}>
         {metric !== 'sun' && sides.map(s => {
           const reading = active?.[s];
-          const note = publicNote(reading?.note);
+          const note = [...new Set([publicNote(reading?.note), reading?.source?.label].filter(Boolean))].join(' ');
           if (!note || climateValue(reading) == null) return null;
           const message = nearbyReading(metric, note);
           return <small className="cc-reading-source" key={s}>
@@ -130,7 +130,7 @@ function Results({ data, colors, dark }: { data: Comparison; colors: Record<Side
           })}
           <small>{[...sources].join('. ').replaceAll('..', '.')}</small>
         </> : history ? <>
-          <ComparisonYears rare={rare} key={metric} metric={metric} pair={history.series[metric]} years={years} data={data}
+          <ComparisonYears rare={rare} key={metric} metric={metric} pair={history.series[metric]} years={history.axes[metric]} data={data}
             dark={dark} colors={colors} names={names} />
         </> : <p role="status">Loading yearly records…</p>}
         {history?.failed && metric !== 'sun' && <div role="alert">Some yearly records couldn’t load.
