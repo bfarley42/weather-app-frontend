@@ -15,6 +15,7 @@ export interface Report {
 export type Unavailable = Pick<Report, 'place' | 'badge'> & { reason: string }
 
 type ResponseBody = Pick<Report, 'place' | 'lead_window' | 'windows' | 'snow_race'> & {
+  updated_at?: string
   ready?: boolean
   reason?: { code: string; text: string }
   sample: boolean
@@ -57,14 +58,22 @@ export async function fetchReport(endpoint: string, place: string, signal: Abort
     throw Error('Invalid report')
   }
   const windows = data.windows.map(w => {
+    // updated_at includes the station's local offset. Never rank a partial first hour.
+    if (w.key==='today' && data.updated_at?.startsWith(w.end+'T00:')) {
+      return { ...w, level:0, record:undefined, main:null, ranks:[], fact:'', extra_chart:null,
+        headline:'Too early to say.', sentence:'Check back after the first hour of the day.' }
+    }
     if (!w.measures?.length) return w
-    const main = headlineChart(w.measures, w.level, w.name)
-    if (w.main && w.main.measure === main?.measure) return w
+    const main = headlineChart(w.measures, w.level, w.name, w.lead_measure)
+    if (!main) return w
+    if (w.main?.measure === main.measure) return { ...w, main }
     return { ...w, main, fact: '', extra_chart: null }
   })
   if (!windows.every(validFrame)) throw Error('Invalid chart')
   return {
-    place: data.place, windows, lead_window: data.lead_window, snow_race: race,
+    place: data.place, windows, snow_race: race,
+    lead_window: data.lead_window==='today' && windows.find(w=>w.key==='today')?.main===null
+      ? windows.reduce((a,b)=>b.level>a.level ? b : a).key : data.lead_window,
     badge: data.sample ? 'Sample data' : 'Live data',
     normalNote: data.sample ? data.sample_note : data.normal_note,
     snowNote: data.snow_note, note: data.note,

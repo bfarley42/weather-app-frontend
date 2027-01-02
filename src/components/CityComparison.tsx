@@ -1,3 +1,5 @@
+import { selectSearchResult } from '../utils/locationSelection';
+import CityNav, {lastCity} from './CityNav';
 import { publicNote } from '../utils/thenNow';
 import ReportDisclaimer from './ReportDisclaimer';
 import ComparisonHeader from './ComparisonHeader';
@@ -6,7 +8,7 @@ import { ArrowLeftRight, Sun } from 'lucide-react';
 import { API_URL } from '../config';
 import { chartDesign, chartDuration, gradient } from '../utils/chartDesign';
 import { climateText, climateValue, comparisonLink, loadComparison, monthRange,
-  placeFor, sunshineValue, type Comparison, type Place } from '../utils/cityComparison';
+  nearbyReading, comparisonReason, placeFor, sunshineValue, type Comparison, type Place } from '../utils/cityComparison';
 import ModalChart from './ModalChart';
 import StationSearch from './StationSearch';
 import './Snowfall.css';
@@ -66,6 +68,7 @@ function Results({ data, colors, dark }: { data: Comparison; colors: Record<Side
   const { title, sentence } = story(data, names);
   const card = 'snowfall-chart-card cc-card' + (dark ? ' dark' : '');
   const sources = new Set(sides.flatMap(s => [data.sunshine?.[s]?.source, publicNote(data.sunshine?.[s]?.note)]).filter(Boolean));
+  const missing = data.legacyLink ? 'Not enough data' : 'No average available';
   const active = data.elements.find(item => item.element === metric);
   const rows = [...seasons, 'sun'] as const;
   return <>
@@ -79,7 +82,7 @@ function Results({ data, colors, dark }: { data: Comparison; colors: Record<Side
             const v = id === 'sun' ? sunshineValue(data.sunshine?.[s]) : climateValue(item?.[s]);
             return <span className={v == null ? 'cc-missing' : 'cc-number'} style={{ color: colors[s] }}
               title={data[s].label}>
-              {v == null ? (id === 'snow' && rare[s] ? snowMessage : 'Not enough data') : id === 'sun' ? v + '%' : climateText(id, v).replace('°F', '°')}</span>;
+              {v == null ? (id === 'snow' && rare[s] ? snowMessage : missing) : id === 'sun' ? v + '%' : climateText(id, v).replace('°F', '°')}</span>;
           };
           return <button key={id} aria-pressed={metric === id} onClick={() => {
             setMetric(id);
@@ -103,12 +106,22 @@ function Results({ data, colors, dark }: { data: Comparison; colors: Record<Side
         <small>Bars show how often each city came out higher in years with data for both. Gray marks ties. Tap a row for details.</small>
       </section>
       <section ref={detail} className={card + ' cc-detail'} aria-label={labels[metric] + ' details'}>
+        {metric !== 'sun' && sides.map(s => {
+          const reading = active?.[s];
+          const note = publicNote(reading?.note);
+          if (!note || climateValue(reading) == null) return null;
+          const message = nearbyReading(metric, note);
+          return <small className="cc-reading-source" key={s}>
+            <strong style={{ color: colors[s] }}>{names[s]}</strong>
+            {message}
+          </small>;
+        })}
         {metric === 'sun' ? <>
           <div className="cc-detail-head"><div><h2><Sun size={21} />Sunshine</h2><small>Estimated, 12 months</small></div></div>
           {sides.map(s => {
             const sun = data.sunshine?.[s], value = sunshineValue(sun);
             return <div className="cc-row" key={s}>
-              <div><strong style={{ color: colors[s] }}>{names[s]}</strong>{value == null ? <span>Not enough data</span> :
+              <div><strong style={{ color: colors[s] }}>{names[s]}</strong>{value == null ? <span>{data.legacyLink ? 'Not enough data' : 'No estimate'}</span> :
                 <b title={sun?.cloud_pct != null ? sun.cloud_pct + '% daylight cloud cover' : undefined}>{value}% of daylight</b>}</div>
               <Bar value={value} min={0} max={100} dark={dark} color={colors[s]} />
               <small>{value == null ? 'No sunshine estimate for ' + data[s].label :
@@ -119,8 +132,6 @@ function Results({ data, colors, dark }: { data: Comparison; colors: Record<Side
         </> : history ? <>
           <ComparisonYears rare={rare} key={metric} metric={metric} pair={history.series[metric]} years={years} data={data}
             dark={dark} colors={colors} names={names} />
-          {sides.map(s => publicNote(active?.[s]?.note) && active && climateValue(active[s]) != null &&
-            <small key={s}>{names[s]} · {publicNote(active[s].note)}</small>)}
         </> : <p role="status">Loading yearly records…</p>}
         {history?.failed && metric !== 'sun' && <div role="alert">Some yearly records couldn’t load.
           <button onClick={() => { setHistory(undefined); setAttempt(attempt + 1); }}>Retry</button></div>}
@@ -132,9 +143,10 @@ function Results({ data, colors, dark }: { data: Comparison; colors: Record<Side
   </>;
 }
 
-export default function CityComparison({ current, initialDark, onBack }: {
+export default function CityComparison({ current: fromApp, initialDark, onBack }: {
   current: Place | null; initialDark: boolean; onBack: () => void;
 }) {
+  const [current] = useState(() => fromApp ?? lastCity());
   const [records, setRecords] = useState(() => new URLSearchParams(location.search).get('tab') === 'records');
   const [shared, setShared] = useState(() => new URLSearchParams(location.search).get('shared') === '1');
   function tabLink(url: string, showRecords: boolean, common: boolean) {
@@ -151,11 +163,19 @@ export default function CityComparison({ current, initialDark, onBack }: {
     history.replaceState(history.state, '', tabLink(location.href, showRecords, common));
   }
   const [dark, setDark] = useState(initialDark);
+  const [legacyLink, setLegacyLink] = useState(() => {
+    const query = new URLSearchParams(location.search);
+    return !query.has('compareVersion') && !!(query.get('a') && query.get('b'));
+  });
   const [places, setPlaces] = useState(() => {
     const query = new URLSearchParams(location.search);
     const place = (side: Side) => {
       const key = query.get(side) || '';
-      return key && key === current?.key ? current : { key, label: '' };
+      if (key && key === current?.key) {
+        if (!query.get('b') && current.ready_to_compare === false) return { key: '', label: '' };
+        return current;
+      }
+      return { key, label: '' };
     };
     return { a: place('a'), b: place('b') };
   });
@@ -174,24 +194,30 @@ export default function CityComparison({ current, initialDark, onBack }: {
     const { signal } = controller;
     loadComparison(API_URL, a, b, signal).then(result => {
       if (signal.aborted) return;
-      setData(result);
+      setData({ ...result, legacyLink });
       setPlaces({ a: { key: a, label: result.a.label }, b: { key: b, label: result.b.label } });
     }).catch(e => {
       if (!signal.aborted) setError(e instanceof TypeError ? "Couldn't load the comparison." : e.message);
     });
     return () => controller.abort();
-  }, [a, b, ready, retry]);
+  }, [a, b, ready, retry, legacyLink]);
 
   function update(next: typeof places) {
     if (a === next.a.key && b === next.b.key) return;
+    if (a !== next.b.key || b !== next.a.key) setLegacyLink(false);
     setData(undefined);
     setError('');
     setPlaces(next);
     history.replaceState(history.state, '', comparisonLink(location.href, next.a.key, next.b.key));
   }
 
+  const alternative = current?.nearest_ready_city;
+  const suggestion = alternative?.result_type === 'city' && alternative.ready_to_compare !== false &&
+    alternative.selected_location?.kind === 'city' ? placeFor(selectSearchResult(alternative)) : null;
+
   return <main className={'cc-page' + (dark ? ' dark' : '')}>
     <div className="cc-shell">
+      <CityNav active="Compare" place={places.a} exclude={b} select={s => update({...places,a:placeFor(s)})} />
       <ComparisonHeader key={JSON.stringify([a,b,records,shared])} title="City vs. City" dark={dark} setDark={setDark} onBack={onBack}
         url={data ? tabLink(comparisonLink(location.origin + location.pathname, a, b), records, shared) : ''} />
       <div className="cc-pickers">
@@ -200,7 +226,7 @@ export default function CityComparison({ current, initialDark, onBack }: {
           {places[s].label.includes(', ') && <span aria-hidden="true" className="cc-place-label">
             <b>{places[s].label.split(', ')[0]}</b><small>{places[s].label.split(', ').slice(1).join(', ')}</small>
           </span>}
-          <StationSearch comparison={{ label: places[s].label, name: s === 'a' ? 'Search for the first place' : 'Search for the second place',
+          <StationSearch comparison={{ readyOnly: true, label: places[s].label, name: s === 'a' ? 'Search for the first place' : 'Search for the second place',
             exclude: places[s === 'a' ? 'b' : 'a'].key }}
             onSelectStation={station => update({ ...places, [s]: placeFor(station) })} />
         </div>)}
@@ -211,6 +237,11 @@ export default function CityComparison({ current, initialDark, onBack }: {
         <button aria-pressed={!records} onClick={() => view(false, shared)}>Averages</button>
         <button aria-pressed={records} onClick={() => view(true, shared)}>Records</button>
       </nav>
+      {current?.ready_to_compare === false && !a && <div className="cc-unavailable">
+        <p role="status">{comparisonReason(current, current.label)}</p>
+        {suggestion && suggestion.key !== b && suggestion.key !== current.key &&
+          <button onClick={() => update({ ...places, a: suggestion })}>Try {suggestion.label}</button>}
+      </div>}
       {!ready ? <p role="status">Choose two different places to compare their climate.</p> :
         error ? <div role="alert">{error}<button onClick={() => { setError(''); setRetry(retry + 1); }}>Try again</button></div> :
         data && records ? <CityRecords data={data} colors={colors} dark={dark} shared={shared} onShared={next => view(true,next)} /> :

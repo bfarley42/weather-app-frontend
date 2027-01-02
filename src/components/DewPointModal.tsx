@@ -35,6 +35,7 @@ interface DewPointModalProps {
   currentDewPoint?: number | null;
   timezone?: string;
   onHistoricalData?: (rows: HourlyMoisture[]) => void;
+  firstHour?: boolean;
   stationDate?: string | null;
   filterDate?: string;  // NEW - optional date like "2026-02-08"
   forecast?: ForecastDetail;   // a forecast day: its NWS grid hours instead of observations
@@ -47,7 +48,7 @@ export default function DewPointModal({
   isOpen,
   onClose,
   currentDewPoint,
-  stationDate,
+  firstHour, stationDate,
   filterDate,
   timezone,
   forecast,
@@ -189,7 +190,7 @@ export default function DewPointModal({
     ? summary.highDewPoint == null ? { label: '--', color: '#666', description: '' } : getComfortLevel(summary.highDewPoint)
     : currentDewPoint !== null && currentDewPoint !== undefined
     ? getComfortLevel(currentDewPoint) 
-    : summary.avgDewPoint == null ? { label: '--', color: '#666', description: '' } : getComfortLevel(summary.avgDewPoint);
+    : firstHour || summary.avgDewPoint == null ? { label: '--', color: '#666', description: '' } : getComfortLevel(summary.avgDewPoint);
 
   const modalContent = (
     <div 
@@ -241,10 +242,10 @@ export default function DewPointModal({
                 <div className="dewpoint-summary-card">
                   <Thermometer size={20} className="dewpoint-card-icon" />
                   <div className="dewpoint-card-value">
-                    {summary.avgDewPoint ?? '--'}
-                    <span className="dewpoint-card-unit">°F</span>
+                    {firstHour ? "1 AM" : <>{summary.avgDewPoint ?? '--'}
+                    <span className="dewpoint-card-unit">°F</span></>}
                   </div>
-                  <div className="dewpoint-card-label">Average</div>
+                  <div className="dewpoint-card-label">{firstHour ? 'First average' : 'Average'}</div>
                 </div>
 
                 {/* Current */}

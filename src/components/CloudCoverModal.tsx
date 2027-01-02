@@ -39,6 +39,7 @@ interface CloudCoverModalProps {
   // The tile's 8 AM-6 PM window: its station-local date, end hour, value and wording.
   windowDate?: string | null;
   windowEnd?: number;
+  waiting?: boolean;
   windowCloudPct?: number | null;
   windowLabel?: string;
 }
@@ -54,7 +55,7 @@ export default function CloudCoverModal({
   forecast,
   windowDate,
   windowEnd = WINDOW_END_HOUR,
-  windowCloudPct,
+  waiting, windowCloudPct,
   windowLabel,
 }: CloudCoverModalProps) {
   const [hourlyData, setHourlyData] = useState<HourlyData[]>([]);
@@ -201,7 +202,7 @@ export default function CloudCoverModal({
         <div className="cloudcover-modal-handle" />
 
         <div className="cloudcover-modal-content">
-          {loading ? (
+          {waiting ? <p role="status">Cloud cover is averaged from 8 AM. Check back after 9 AM.</p> : loading ? (
             <div className="cloudcover-modal-loading">
               <div className="loading-spinner" />
               <span>Loading cloud data...</span>

@@ -110,6 +110,25 @@ function reportYears(station: Station, key: Daily) {
     .map(r => r.year));
 }
 
+// Use the same evidence and closed periods as each record, not the first
+// row of an unrelated measure or an earlier station in a threaded history.
+export function recordStarts(stations: Stations, metric: Metric, today: string, shared: boolean) {
+  function years(station: Station) {
+    return daily.some(d => d === metric) ? reportYears(station, metric as Daily)
+      : new Set(bySeason(station.rows, metric as Season, today).keys());
+  }
+  function first(values: Set<number>) {
+    if (!values.size) return null;
+    const year = Math.min(...values);
+    // Winter and snow seasons are indexed by the year in which they end.
+    return metric === 'snow' || metric === 'winter' ? year - 1 : year;
+  }
+  const a = years(stations.a), b = years(stations.b);
+  if (!shared) return { a: first(a), b: first(b) };
+  const start = first(new Set([...a].filter(year => b.has(year))));
+  return { a: start, b: start };
+}
+
 export function sharedYears(stations: Stations, key: Daily) {
   const a = reportYears(stations.a, key), b = reportYears(stations.b, key);
   return [...a].filter(y => b.has(y)).sort((x,y) => x - y);

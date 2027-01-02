@@ -1,3 +1,4 @@
+import { stationHour } from '../utils/todayRange';
 import type { TodayScope } from '../utils/todayForecast';
 import TodayPlot from './TodayPlot';
 // src/components/HourlyChartSimple.tsx
@@ -265,9 +266,12 @@ export default function HourlyChartSimple({
   const lastFeelsLike = findLastValidIndex(feelsLike);
 
   // Calculate period stats for summary cards
+  const hour = todayScope && todayDate ? stationHour(todayScope.now, todayScope.timezone) : null;
+  const firstHour = hour === 0;
+  const waitForComparison = hour != null && hour < 16;
   const periodStats = (() => {
     const validTempsForStats = temps.filter((t): t is number => t !== null);
-    const avgTemp = validTempsForStats.length > 0
+    const avgTemp = !firstHour && validTempsForStats.length > 0
       ? validTempsForStats.reduce((a, b) => a + b, 0) / validTempsForStats.length
       : null;
     const minTemp = validTempsForStats.length > 0 ? Math.min(...validTempsForStats) : null;
@@ -306,7 +310,7 @@ export default function HourlyChartSimple({
       ? (avgNormalHigh + avgNormalLow) / 2
       : null;
 
-    const deviation = avgTemp !== null && normalAvg !== null
+    const deviation = !waitForComparison && avgTemp !== null && normalAvg !== null
       ? Math.round(avgTemp - normalAvg)
       : null;
 
@@ -960,9 +964,9 @@ markPoint: lastFeelsLike ? {
 
       {todayDate && <p className="today-period-caption">{formatDayLabel(todayDate)}</p>}
       {todayDate ? <div className={`today-temperature-cards ${darkMode ? 'dark' : ''}`}>
-        <button type="button" className="today-temperature-card" aria-pressed={showAvgLine} onClick={() => setShowAvgLine(v => !v)}>
+        <button type="button" className="today-temperature-card" disabled={firstHour} aria-pressed={showAvgLine} onClick={() => setShowAvgLine(v => !v)}>
           <span className="today-card-heading"><WiThermometer aria-hidden="true" size={18} />Average Temp</span>
-          <span className="today-card-value">{periodStats.avgTemp !== null ? `${Math.round(periodStats.avgTemp)}\u00b0` : '--'}</span>
+          <span className="today-card-value">{firstHour ? "After 1 AM" : periodStats.avgTemp !== null ? `${Math.round(periodStats.avgTemp)}\u00b0` : '--'}</span>
           <span className="today-card-support" aria-hidden="true" />
           <span className="today-card-divider" />
           <span className="today-card-label">Daily Min/Max</span>
@@ -970,8 +974,8 @@ markPoint: lastFeelsLike ? {
         </button>
         <button type="button" className="today-temperature-card" aria-pressed={showNormals} onClick={() => setShowNormals(v => !v)}>
           <span className="today-card-heading"><LuTrendingUp aria-hidden="true" size={14} style={{ color: periodStats.deviation === null ? undefined : periodStats.deviation > 0 ? (darkMode ? '#f97316' : '#9c2626') : periodStats.deviation < 0 ? '#3b82f6' : '#22c55e' }} />Averages</span>
-          <span className={`today-card-value ${periodStats.deviation === null ? '' : periodStats.deviation > 0 ? 'warmer' : periodStats.deviation < 0 ? 'colder' : 'normal'}`}>{periodStats.deviation !== null ? `${periodStats.deviation > 0 ? '+' : ''}${periodStats.deviation}\u00b0` : '--'}</span>
-          <span className="today-card-support">{periodStats.deviation === null ? 'Normal unavailable' : periodStats.deviation > 0 ? 'above average' : periodStats.deviation < 0 ? 'below average' : 'on average'}</span>
+          <span className={`today-card-value ${periodStats.deviation === null ? '' : periodStats.deviation > 0 ? 'warmer' : periodStats.deviation < 0 ? 'colder' : 'normal'}`}>{waitForComparison && periodStats.normalAvg!=null ? Math.round(periodStats.normalAvg)+"°" : periodStats.deviation !== null ? `${periodStats.deviation > 0 ? '+' : ''}${periodStats.deviation}\u00b0` : '--'}</span>
+          <span className="today-card-support">{waitForComparison && periodStats.normalAvg!=null ? 'Normal average' : periodStats.deviation === null ? 'Normal unavailable' : periodStats.deviation > 0 ? 'above average' : periodStats.deviation < 0 ? 'below average' : 'on average'}</span>
           <span className="today-card-divider" />
           <span className="today-card-label">Daily Normals</span>
           <span className="today-card-extrema"><span>H: {periodStats.avgNormalHigh !== null ? `${Math.round(periodStats.avgNormalHigh)}\u00b0` : '--'}</span><span>L: {periodStats.avgNormalLow !== null ? `${Math.round(periodStats.avgNormalLow)}\u00b0` : '--'}</span></span>

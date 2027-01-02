@@ -1,0 +1,19 @@
+.city-nav {position:relative;z-index:20;width:100%;max-width:900px;margin:0 auto 14px;color:#edf4ff;font:500 15px Inter,system-ui,sans-serif}
+.city-field,.city-nav nav,.city-guess {background:#262c38ed;border:1px solid #566072;border-radius:16px;display:flex;align-items:center;padding:4px;gap:4px}
+.city-field {background:#343b49f5;padding-left:14px}
+.city-field .station-search {flex:1;min-width:0;margin:0;position:relative}
+.city-field .station-search input.search-input {font:600 17px Inter,system-ui,sans-serif;width:100%;padding:8px;background:transparent;border:0;color:white;box-shadow:none;text-align:left}
+.city-field input::placeholder {color:#c9d4e5}
+.city-field:focus-within {outline:2px solid #7cc4ff}
+.city-nav .city-field button,.city-guess button {border:0;cursor:pointer;color:#7cc4ff;min-width:44px;min-height:44px;background:none;display:grid;place-items:center;padding:0}
+.city-field .station-search .search-results {position:absolute;top:100%;left:-34px;width:calc(100% + 76px);background:#252e3c;color:white;overflow:auto;max-height:45vh;border-radius:12px}
+.city-nav .city-field .search-results button {color:white;width:100%;display:block;text-align:left;padding:10px 15px;font:inherit}
+.city-nav .city-field button[aria-selected=true],.city-nav .city-field button:hover {background:#455265}
+.city-nav nav {margin-top:10px;display:grid;grid-template-columns:repeat(4,1fr)}
+.city-nav nav a {color:#d5dde9;font-size:clamp(11px,3.28vw,14px);min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;border-radius:13px;text-decoration:none}
+.city-nav nav a:hover,.city-nav nav a[aria-current] {background:#435169;color:white}
+.city-nav nav a svg {color:#7cc4ff}
+.city-nav nav a:nth-child(odd) svg {color:#ffb74d}
+.city-guess {padding:6px 12px;margin-top:10px;justify-content:space-between}
+.city-guess button {background:#7cc4ff;color:#122337;font:600 14px Inter,system-ui,sans-serif;border-radius:12px;white-space:nowrap;padding:0 10px}
+.city-nav>[role=status] {background:#262c38;border-radius:8px;padding:8px}

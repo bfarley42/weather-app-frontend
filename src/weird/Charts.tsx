@@ -1,3 +1,4 @@
+import { dates } from './headline'
 import { ChevronDown } from 'lucide-react'
 import { useState, useSyncExternalStore } from 'react'
 import ModalChart from '../components/ModalChart'
@@ -27,11 +28,11 @@ export function Violin({ frame }: {frame: Frame}) {
   const selected = points[index]
   const {x, path, dots, ticks} = distribution(points,m.axis,current)
   const now = x(m.value), normal = x(m.normal ?? m.value)
-  const value = degrees(m,selected.value) + (selected.year === current && !frame.final ? ' so far' : '')
+  const value = degrees(m,selected.value) + (selected.year === current && frame.key==='today' && !frame.final ? ' so far' : '')
   const flip = now < normal
   const labelLeft = now > 79 || (flip && now > 21)
   return <section className="wx-violin">
-    <h2>{m.title}</h2>
+    <h2>{m.title.split(" · ")[0]}</h2><small className="wx-dates">{dates(frame)}</small>
     <small>Each dot is one of {points.length} years with data since {points[0].year}. Wider means more common.</small>
     <div className="wx-plot" aria-hidden="true">
       <svg viewBox="0 0 100 166" preserveAspectRatio="none">

@@ -6,11 +6,13 @@ export const levels = ['Normal', 'A bit off', 'Strange', 'Rare', 'Record']
 type Original = typeof sample.windows[number]
 export type Frame = Omit<Original, 'main'> & {
   main: (Omit<Original['main'], 'normal'> & { normal: number | null }) | null
+  lead_measure?: string
   measures?: Parameters<typeof import('./headline').headlineChart>[0]
   record?: { status: 'tie'; year: number } | { status: 'provisional' }
 }
 export const pendingNote = 'Waiting for NOAA to confirm'
 export function levelLabel(frame: Frame) {
+  if (frame.key==='today' && frame.headline==='Too early to say.') return 'Too early to say'
   if (frame.record?.status === 'tie') return 'Ties the record (' + frame.record.year + ')'
   if (frame.record?.status === 'provisional') return 'Provisional record'
   return levels[frame.level]

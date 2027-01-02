@@ -1,0 +1,18 @@
+.high-panel {box-sizing:border-box;width:100%;max-width:300px;margin-inline:auto;background:#1b2338;color:#f1f5f9;border:1px solid #58657f;border-radius:16px;overflow:hidden;text-align:left;font:400 15px/1.4 Inter,system-ui,sans-serif}
+.high-panel>div,.high-panel>a {padding:16px}
+.high-panel strong {display:block;font-size:18px;line-height:1.35;letter-spacing:-.01em;color:white;margin-bottom:8px}
+.high-labels {display:flex;justify-content:space-between;font-size:14px}
+.high-track {position:relative;background:#526078;height:8px;border-radius:8px;margin:13px 6px}
+.high-track i {position:absolute;height:100%;border-radius:8px}
+.high-track i:nth-child(2) {background:#fff;width:3px;height:20px;top:-6px;transform:translateX(-50%)}
+.high-track i:last-child {height:14px;width:14px;border-radius:50%;top:-3px;transform:translateX(-50%);outline:2px solid #1b2338}
+.high-panel small {display:block;color:#c3cddb;margin-top:6px}
+.high-panel>a {border-top:1px solid #58657f;text-decoration:none;color:#d8e3f4;display:flex;gap:10px;align-items:center}
+.high-panel>a:hover,.high-panel>a:focus-visible {background:#233451}
+.high-panel svg {flex:none;color:#7cc4ff}
+
+.high-panel:empty {display:none}
+.high-panel>a:first-child {border-top:0}
+.high-panel>a+div {border-top:1px solid #58657f}
+.high-panel>a small {margin:0 0 6px}
+.high-panel>a .lucide-trophy {color:#ffd271}

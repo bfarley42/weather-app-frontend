@@ -6,7 +6,7 @@ import { yearsIn } from '../utils/cityYears';
 import { NOAA_AREA, amount, estimatedYears, contextLines, matchingOriginal, coverageNote, estimateNote, available, publicNote, stationLine, comparable, measureNames, periodLabel, summary, thenLink, timeline, type Report } from '../utils/thenNow';
 import ComparisonHeader from './ComparisonHeader';
 import ComparisonYears from './ComparisonYears';
-import StationSearch from './StationSearch';
+import CityNav from './CityNav';
 import './Snowfall.css';
 import './CityComparison.css';
 import './ThenNow.css';
@@ -125,7 +125,7 @@ export default function ThenNow({ current, initialDark, onBack }: {
   const [data, setData] = useState<Report>();
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
-  const [editing, setEditing] = useState(!place);
+
   function change(next: string) {
     history.replaceState(history.state, '', next);
     setUrl(next);
@@ -147,19 +147,8 @@ export default function ThenNow({ current, initialDark, onBack }: {
 
   return <main className={'cc-page tn' + (dark ? ' dark' : '')}>
     <div className="cc-shell">
+      <CityNav active="Then vs. now" place={{key:place,label:data?.place.label || (current?.key === place && current.label) || ""}} select={s=>{ const next=placeFor(s).key; if(next!==place){setData(undefined); change(thenLink(next))} }} />
       <ComparisonHeader key={url} title="Then vs. Now" url={data ? url : ''} dark={dark} setDark={setDark} onBack={onBack} />
-      <div className="cc-picker tn-place">
-        {editing ? <div className="tn-search">
-          <StationSearch comparison={{ name: 'Search for a place', autoFocus: true, exclude: '', label: '' }} onSelectStation={station => {
-            const next = placeFor(station).key;
-            if (next !== place) { setData(undefined); change(thenLink(next)); }
-            setEditing(false);
-          }} />
-          {place && <button onClick={() => setEditing(false)}>Cancel</button>}
-        </div> : <button onClick={() => setEditing(true)}>
-          <strong>{data?.place.label || (current?.key === place && current.label) || place}</strong>Change
-        </button>}
-      </div>
       {data ? <History data={data} dark={dark} params={params} change={change} /> :
         failed ? <div role="alert">Couldn’t load this history.<button onClick={() => setRetry(n => n+1)}>Try again</button></div> :
         place && <p role="status">Loading history…</p>}

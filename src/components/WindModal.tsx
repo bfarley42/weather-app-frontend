@@ -29,6 +29,7 @@ interface HourlyData {
 }
 
 interface WindModalProps {
+  firstHour?: boolean;
   todayScope?: TodayScope;
   stationId: string;
   stationName: string;
@@ -44,7 +45,7 @@ interface WindModalProps {
 }
 
 export default function WindModal({
-  todayScope,
+  firstHour, todayScope,
   stationId,
   stationName,
   darkMode = false,
@@ -241,10 +242,10 @@ export default function WindModal({
                 <div className="wind-summary-card">
                   <Wind size={20} className="wind-card-icon" />
                   <div className="wind-card-value">
-                    {(filterDate || todayScope) && !historicalWinds.length ? '--' : summary.avgWind}
-                    <span className="wind-card-unit">mph</span>
+                    {firstHour ? "1 AM" : <>{(filterDate || todayScope) && !historicalWinds.length ? '--' : summary.avgWind}
+                    <span className="wind-card-unit">mph</span></>}
                   </div>
-                  <div className="wind-card-label">Average</div>
+                  <div className="wind-card-label">{firstHour ? 'First average' : 'Average'}</div>
                 </div>
 
                 {/* Current Wind */}
@@ -272,7 +273,7 @@ export default function WindModal({
               </div>
 
               {/* Breakdown */}
-              <div className="wind-breakdown">
+              {!firstHour && <div className="wind-breakdown">
                 <div className="wind-breakdown-item">
                   <span className="wind-breakdown-value">{summary.calmHours}</span>
                   <span className="wind-breakdown-label">calm hrs</span>
@@ -287,7 +288,7 @@ export default function WindModal({
                   <span className="wind-breakdown-value">{summary.windyHours}</span>
                   <span className="wind-breakdown-label">windy</span>
                 </div>
-              </div>
+              </div>}
 
               {/* Chart */}
               <WindChart todayScope={todayScope}

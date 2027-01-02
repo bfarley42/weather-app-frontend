@@ -64,3 +64,23 @@ test('unready station keys can be lowercase even when the picker sent an airport
   }))
   assert.equal((await fetchReport('/report','station:KBDU',signal)).reason, reason.text)
 })
+
+test('midnight in the feed location hides today’s rank and promotes a completed day', async t => {
+  const body = structuredClone(sample)
+  const today = body.windows[0]
+  body.updated_at = today.end+'T00:30:00-09:00'
+  body.lead_window = today.key
+  today.level = 4
+  today.record = {status:'provisional'}
+  body.windows[1].level = 3
+  t.mock.method(globalThis,'fetch',async()=>Response.json(body))
+  const report = await load()
+  assert.equal(report.windows[0].headline,'Too early to say.')
+  assert.equal(report.windows[0].record,undefined)
+  assert.equal(report.windows[0].main,null)
+  assert.deepEqual(report.windows[0].ranks,[])
+  assert.notEqual(report.lead_window,'today')
+  assert.deepEqual(report.windows[1],body.windows[1])
+  body.updated_at = today.end+'T01:00:00-09:00'
+  assert.deepEqual((await load()).windows[0],today)
+})

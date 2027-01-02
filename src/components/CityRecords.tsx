@@ -4,7 +4,7 @@ import { API_URL } from '../config';
 import type { Comparison } from '../utils/cityComparison';
 import { sides, type Side } from '../utils/cityYears';
 import { categories, displayExtreme, loadRecords, loadSources, moreExtreme, rareSnow,
-  recordLabels, sharedPeriodCount, since, snowMinimum, snowMessage, type Metric, type Results, type Source } from '../utils/cityRecords';
+  recordStarts, recordLabels, sharedPeriodCount, since, snowMinimum, snowMessage, type Metric, type Results, type Source } from '../utils/cityRecords';
 import './CityRecords.css';
 
 type Props = {
@@ -43,12 +43,15 @@ function Facts({ source, results, data, dark, colors, shared }: Omit<Props, 'onS
   const icons = { Temperature: Thermometer, Snow: Snowflake, Precipitation: CloudRain };
   function row(key: Metric) {
     const pair = results[key];
+    const starts = recordStarts(stations, key, today, shared);
+    const showStarts = !shared && (starts.a !== starts.b || sides.some(s => starts[s] !== since(stations[s])));
     const uncertain = key === 'snow' && incomplete;
     const leader = uncertain ? null : moreExtreme(key, pair);
     const tied = !uncertain && pair.a && pair.b && !leader;
     const count = shared ? sharedPeriodCount(stations, key, today) : null;
     return <div key={key} className="cr-row" role="group" aria-label={recordLabels[key]}>
       <div className="cr-label">{recordLabels[key]}{tied && <small>Tie</small>}
+        {shared && starts.a != null && <small>Since {starts.a}</small>}
         {count != null && <small>{count} shared {count === 1 ? 'year' : 'years'}</small>}</div>
       {sides.map(s => {
         const item = pair[s];
@@ -64,7 +67,8 @@ function Facts({ source, results, data, dark, colors, shared }: Omit<Props, 'onS
             <b>{leader === s && <Trophy size={15} aria-label="More extreme" role="img" />}
               {displayExtreme(key, item.value)}</b>
             <small>{item.date}</small>
-          </> : <span>{snow && rare[s] ? snowMessage : 'Not enough data'}</span>}
+          </> : <span>{snow && rare[s] ? snowMessage : data.legacyLink ? 'Not enough data' : count === 0 ? 'No shared years' : 'No record available'}</span>}
+          {showStarts && starts[s] != null && <small>Since {starts[s]}</small>}
         </div>;
       })}
     </div>;

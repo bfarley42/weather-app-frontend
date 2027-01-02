@@ -7,9 +7,10 @@ type Props = {
   open: boolean;
   list?: HTMLAttributes<HTMLDivElement>;
   children: ReactNode;
+  guidance?: string;
 };
 
-export default function SearchMenu({ request, open, list, children }: Props) {
+export default function SearchMenu({ request, open, list, children, guidance }: Props) {
   const { phase, results, retry } = request;
   const failed = phase === 'failed' || phase === 'timeout';
   const visible = open && phase !== 'idle';
@@ -18,14 +19,15 @@ export default function SearchMenu({ request, open, list, children }: Props) {
     : phase === 'failed' ? 'Search failed. Please try again.'
     : phase === 'timeout' ? 'Search took too long. Please try again.'
     : results.length ? results.length + (results.length === 1 ? ' match found.' : ' matches found.')
-    : 'No matching places. Check the spelling or try another name.';
+    : guidance || 'No matching places. Check the spelling or try another name.';
 
   return <>
     <span className="search-announcement" role="status" aria-live="polite" aria-atomic="true">
-      {visible ? message : ''}
+      {visible ? (guidance && results.length ? guidance + ' ' : '') + message : ''}
     </span>
     {visible && <div className={list ? 'search-results' : 'search-dropdown'}
       {...(results.length ? list : { id: list?.id })}>
+      {guidance && results.length > 0 && <div role="presentation" className="search-feedback">{guidance}</div>}
       {results.length ? children : <div className="search-feedback">
         <span aria-hidden="true">{message}</span>
         {failed && <button type="button" className="search-retry"
