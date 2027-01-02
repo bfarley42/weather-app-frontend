@@ -1,3 +1,4 @@
+import { headlineChart } from './headline.ts'
 import type { Frame, Race } from './data'
 
 export interface Report {
@@ -27,7 +28,7 @@ function validFrame(w: Frame) {
   if (!w?.key || !w.name || !w.headline || !w.end || !Number.isInteger(w.level) ||
       w.level < 0 || w.level > 4) return false
   const m = w.main
-  if (m && (!Number.isFinite(m.value) || !Number.isFinite(m.normal) ||
+  if (m && (!Number.isFinite(m.value) || (m.normal != null && !Number.isFinite(m.normal)) ||
       !Number.isInteger(m.decimals) || m.decimals < 0 || m.decimals > 10 ||
       !Array.isArray(m.axis) || m.axis.length !== 2 || !m.axis.every(Number.isFinite) ||
       !Array.isArray(m.years) || !m.years.every(p => Number.isInteger(p?.year)))) return false
@@ -55,8 +56,15 @@ export async function fetchReport(endpoint: string, place: string, signal: Abort
         Array.isArray(w?.points) && w.points.every(p => p?.date && Number.isFinite(p.total)))))) {
     throw Error('Invalid report')
   }
+  const windows = data.windows.map(w => {
+    if (!w.measures?.length) return w
+    const main = headlineChart(w.measures, w.level, w.name)
+    if (w.main && w.main.measure === main?.measure) return w
+    return { ...w, main, fact: '', extra_chart: null }
+  })
+  if (!windows.every(validFrame)) throw Error('Invalid chart')
   return {
-    place: data.place, windows: data.windows, lead_window: data.lead_window, snow_race: race,
+    place: data.place, windows, lead_window: data.lead_window, snow_race: race,
     badge: data.sample ? 'Sample data' : 'Live data',
     normalNote: data.sample ? data.sample_note : data.normal_note,
     snowNote: data.snow_note, note: data.note,
