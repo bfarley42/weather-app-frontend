@@ -69,7 +69,9 @@ export default function CityNav({active,place,select,exclude=''}:Props) {
   useEffect(()=>{
     if (!label || !key) return
     document.title = label+' · '+active
-    try { localStorage.setItem(storage,JSON.stringify(place?.ready_to_compare===false ? place : {key,label})) } catch { /* private mode */ }
+    const previous = lastCity()
+    const saved = active !== 'Today' && previous?.key === key ? previous : place
+    try { localStorage.setItem(storage,JSON.stringify(saved?.ready_to_compare===false ? saved : {key,label})) } catch { /* private mode */ }
   },[key,label,active])
 
   useEffect(()=>{
@@ -90,6 +92,11 @@ export default function CityNav({active,place,select,exclude=''}:Props) {
     token.current++
     setGuess(false)
     setMessage('')
+    if (active === 'Compare' && station.ready_to_compare === false) {
+      const near = station.nearest_ready_city
+      setMessage([station.comparison_reason || 'This city is not ready to compare.', near && 'Try '+near.display_name+'.'].filter(Boolean).join(' '))
+      return
+    }
     select(station)
   }
   async function useLocation() {

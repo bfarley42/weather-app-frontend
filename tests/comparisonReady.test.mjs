@@ -70,3 +70,18 @@ test('yearly data follows the average, never a different local station', async t
   rows.push({...rows[0],station_id:'OTHER'})
   assert.equal(await station({note}),null)
 })
+
+import { getHistory } from '../src/utils/cityYears.ts'
+import { headline } from '../src/utils/cityComparison.ts'
+test('Census towns keep signed city IDs',()=>{
+  assert.equal(placeFor(selectSearchResult(city('-123','Town',true))).key,'city:-123')
+})
+test('Embedded older winters preserve gaps and measured zero without joining different records',async()=>{
+  const a={status:'shown',value:1,yearly:[{year:1980,value:0},{year:1982,value:2}]}
+  const item={element:'snow',a,b:{...a,yearly:[]},difference:null,sentence:'Invalid winner'}
+  const result=await getHistory('',{elements:[item]},[2025,2026],new AbortController().signal)
+  assert.equal(result.failed,false)
+  assert.deepEqual(result.axes.snow,[1980,1981,1982])
+  assert.deepEqual(result.series.snow,{a:[0,null,2],b:[null,null,null]})
+  assert.equal(headline(item),null)
+})
