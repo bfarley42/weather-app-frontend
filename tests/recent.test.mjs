@@ -69,3 +69,32 @@ test('sunshine retains the reported percentage without inventing a zero for miss
   assert.equal(sunshineDetail({...missing, percent:0}), '');
   assert.equal(sunshineDetail({...nearby(1), coverage:'partial', percent:80}), 'Partial coverage');
 });
+
+test('dashboard retry replaces a failed nearby request immediately', async t => {
+  const date = '2027-01-01'
+  const data = { local_date: date, today: { date }, days: [] }
+  let calls = 0
+  t.mock.method(globalThis, 'fetch', async () =>
+    ++calls === 1 ? new Response(null, {status:503}) : Response.json(data))
+  const request = () => loadRecent('https://example.org','city:5557293', new AbortController().signal)
+  await assert.rejects(request(), /unavailable/)
+  assert.deepEqual(await request(), data)
+  assert.equal(calls, 2)
+})
+
+test('aborted nearby requests cannot replace or evict a successful retry', async t => {
+  let rejectFirst
+  const date = '2027-01-01'
+  const data = { local_date: date, today: { date }, days: [] }
+  const fetch = t.mock.method(globalThis, 'fetch', async () => rejectFirst
+    ? Response.json(data) : new Promise((_,reject) => { rejectFirst = reject }))
+  const request = controller => loadRecent('https://example.org','station:PASI',controller.signal)
+  const first = new AbortController()
+  const pending = request(first)
+  first.abort()
+  assert.deepEqual(await request(new AbortController()), data)
+  rejectFirst(Error('aborted'))
+  await assert.rejects(pending)
+  assert.deepEqual(await request(new AbortController()), data)
+  assert.equal(fetch.mock.callCount(), 2)
+})

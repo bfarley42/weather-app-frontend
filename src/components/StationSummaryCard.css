@@ -927,6 +927,7 @@
    ============================================================================ */
 
 .summary-card-loading {
+  margin-inline: auto;
   display: flex;
   justify-content: center;
   align-items: center;
@@ -2435,4 +2436,18 @@ button.today-temperature-entry {
   min-height: 108px;
   display: grid;
   align-items: center;
+}
+
+.weather-progress {
+  display:flex; justify-content:center; align-items:center; flex-wrap:wrap;
+  margin: 12px auto; gap: 10px; text-align:center; font-size: .9rem;
+}
+.summary-cards-wrapper > .weather-progress {
+  box-sizing:border-box; width:100%; max-width:400px; padding:16px; margin:0 auto;
+}
+.weather-progress .pulse-circle { width:20px; height:20px; flex:none; }
+.dark .weather-progress { color: #e2e8f0; }
+
+@media (max-width:640px) {
+  .summary-cards-wrapper > .weather-progress, .summary-card-loading { max-width:300px; }
 }

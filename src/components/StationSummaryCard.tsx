@@ -1,6 +1,7 @@
+import { useWeatherSection, SectionStatus } from './WeatherSection';
 import { EstimateLabel } from './EstimateLabel';
 import { sources as estimateSources, snowGaps, type HistoryNotes, type Estimated } from '../utils/estimates';
-import { displayField, loadRecent, nearbyNote, reading, sunshineDetail, type Recent, type RecentDay } from '../utils/recent';
+import { displayField, loadRecent, nearbyNote, reading, sunshineDetail, type RecentDay } from '../utils/recent';
 // src/components/StationSummaryCard.tsx
 /**
  * Apple Weather-inspired summary cards showing current conditions
@@ -16,13 +17,13 @@ import { sunshineHeadline } from '../utils/sunshineDisplay';
 import { windowPhrase } from '../utils/skyWindow';
 import ForecastCard from './ForecastCard';
 import ForecastDayView from './ForecastDayCard';
-import { fetchLatestObservation, getDailyForecast, getForecastDaytime, getForecastDetail } from '../api/forecast';
+import { fetchLatestObservation, getDailyForecast, getForecastDetail } from '../api/forecast';
 import type { ForecastDetail } from '../utils/forecastRows';
 import { estLabel } from '../utils/estimated';
 import { historicalTileDetails, precipitationContext, stationNotice } from '../utils/historicalTileDetails';
 import { daylightText, selectDaylight } from '../utils/daylight';
 import { hourlyNotice, currentGust, weekPrecip } from '../utils/hourlyNotice';
-import { heroWind, type LatestObservation } from '../utils/forecast';
+import { heroWind } from '../utils/forecast';
 import { estimateNow, heroFooter } from '../utils/currentEstimate';
 import { nowConditions, preferLiveReport, skyLabel, stationLocalIso, stationReport, stationReportTime } from '../utils/nowConditions';
 import { gridCoverAt, metarSkySensorLimited, SKY_ANALYSIS_NOTE, skyNoteFor, withAllLevelSky } from '../utils/allLevelSky';
@@ -346,7 +347,32 @@ export default function StationSummaryCard({
   // Today's hourly data (hero, last 24 hours, hourly strip, sky, radar and the hourly modals)
   // comes from hourlyId; daily history, normals, records, snowfall and the forecast from stationId.
   const hourlyId = historicalDay?.station_id ?? hourlyStationId(stationId, nowStation, false);
-  const [liveSummary, setSummary] = useState<StationSummary | null>(null);
+  const enabled = !historicalDay && !!stationId;
+  const summaryRequest = useWeatherSection(useCallback(async (signal: AbortSignal) => {
+    const response = await fetch(API_URL + currentSummaryPath(stationId, hourlyId), { signal });
+    if (!response.ok) throw Error('Summary unavailable');
+    const data: StationSummary = await response.json();
+    if (!data?.current || !data.last_24h || !Array.isArray(data.hourly_history)) throw Error('Invalid summary');
+    return data;
+  }, [stationId, hourlyId]), enabled, 300000);
+  const recordsRequest = useWeatherSection(useCallback(async (signal: AbortSignal) => {
+    const response = await fetch(API_URL + '/api/stations/' + encodeURIComponent(stationId) + '/records', { signal });
+    if (!response.ok) throw Error('Records unavailable');
+    const data: StationRecords = await response.json();
+    if (!data?.note && !(data?.daily && data.monthly)) throw Error('Invalid records');
+    return data;
+  }, [stationId]), enabled, 300000);
+  const observationRequest = useWeatherSection(useCallback((signal: AbortSignal) =>
+    fetchLatestObservation(hourlyId, signal), [hourlyId]), enabled, 300000);
+  const forecastRequest = useWeatherSection(useCallback((signal: AbortSignal) =>
+    getDailyForecast(stationId, signal), [stationId]), enabled);
+  const recentRequest = useWeatherSection(useCallback(async (signal: AbortSignal) => {
+    return recentKey ? loadRecent(API_URL, recentKey, signal) : null;
+  }, [recentKey]), enabled && !!recentKey, 600000);
+  const recent = recentRequest.data;
+  const records = recordsRequest.data;
+  const liveSummary = summaryRequest.data;
+  const hasSummary = !!historicalDay || !!liveSummary;
   const [moistureRows, setMoistureRows] = useState<HourlyMoisture[]>([]);
   const [moistureError, setMoistureError] = useState<string | null>(null);
   const receiveMoisture = useCallback((rows: HourlyMoisture[]) => {
@@ -365,27 +391,24 @@ export default function StationSummaryCard({
     });
     return () => controller.abort();
   }, [hourlyId, historicalDay?.local_date, historicalDay, receiveMoisture]);
-  const summary: StationSummary | null = historicalDay ? {
-    station_id: historicalDay.station_id, station_name: historicalDay.station_name,
-    timezone: historicalDay.timezone,
+  const summary: StationSummary = liveSummary ?? {
+    station_id: historicalDay?.station_id ?? stationId, station_name: historicalDay?.station_name ?? stationName ?? null,
+    timezone: historicalDay?.timezone ?? recent?.timezone ?? forecastRequest.data?.timezone ?? null,
     current: {
       temp_f: null, feels_like_f: null, humidity_pct: null, wind_mph: null,
       wind_gust_mph: null, condition: null, sky_code: null, wx_code: null,
       observed_at: null, hours_ago: null,
     },
     last_24h: {
-      high_f: historicalDay.high_f, low_f: historicalDay.low_f, avg_temp_f: null,
-      precip_in: historicalDay.precip_in, avg_wind_mph: historicalDay.avg_wind_mph,
+      high_f: historicalDay?.high_f ?? null, low_f: historicalDay?.low_f ?? null, avg_temp_f: null,
+      precip_in: historicalDay?.precip_in ?? null, avg_wind_mph: historicalDay?.avg_wind_mph ?? null,
       avg_humidity_pct: moistureStatistics(moistureRows, 'relh_pct').average, max_gust_mph: null, dominant_condition: null,
-      condition_hours: null, observation_count: historicalDay.coverage.hourly_observation_count,
+      condition_hours: null, observation_count: historicalDay?.coverage.hourly_observation_count ?? 0,
       avg_dewpoint_f: moistureStatistics(moistureRows, 'dwpf').average,
     },
     hourly_history: [], vs_yesterday: null, vs_normal: null,
     data_freshness_minutes: null, generated_at: '', sun_times: null,
-  } : liveSummary;
-  const [loading, setLoading] = useState(!historicalDay);
-  const [error, setError] = useState<string | null>(null);
-  const [records, setRecords] = useState<StationRecords | null>(null);
+  };
   const [showSnowRecords, setShowSnowRecords] = useState(false);
   const hourlyScrollRef = useRef<HTMLDivElement>(null);
   const [showHourlyChart, setShowHourlyChart] = useState(false);
@@ -431,57 +454,7 @@ useEffect(() => {
   }
 }, [summary?.hourly_history]);
   
-useEffect(() => {
-  if (historicalDay || !stationId) return;
-  let active = true;
-
-  // Start everything the Today view needs at once. The card renders as soon as the
-  // summary arrives; records fill in when they land. The forecast strip and its
-  // daytime icons reuse these shared cached requests when they mount.
-  getDailyForecast(stationId).catch(() => {});
-  getForecastDaytime(stationId).catch(() => {});
-
-  const loadRecords = () => fetch(`${API_URL}/api/stations/${stationId}/records`)
-    .then(async response => {
-      if (!response.ok) throw new Error(`Failed to load records: ${response.status}`);
-      const data = await response.json();
-      if (active) setRecords(data);
-    })
-    .catch(err => {
-      if (active) setRecords(null);
-      console.error(err);
-    });
-
-  async function fetchSummary(initial: boolean) {
-    // A refresh keeps showing the current card instead of the loading state.
-    if (initial) {
-      setLoading(true);
-      setRecords(null);
-    }
-    setError(null);
-    const recordsDone = loadRecords();
-    try {
-      const response = await fetch(`${API_URL}${currentSummaryPath(stationId, hourlyId)}`);
-      if (!response.ok) {
-        throw new Error(`Failed to fetch summary: ${response.status}`);
-      }
-      const data = await response.json();
-      if (active) setSummary(data);
-    } catch (err) {
-      if (active) setError(err instanceof Error ? err.message : 'Failed to load summary');
-    } finally {
-      if (active) setLoading(false);
-    }
-    await recordsDone;
-  }
-
-  fetchSummary(true);
-
-  // Refresh every 5 minutes
-  const interval = setInterval(() => fetchSummary(false), 5 * 60 * 1000);
-  return () => { active = false; clearInterval(interval); };
-}, [stationId, hourlyId, historicalDay]);
-
+  const loading = !hasSummary && !observationRequest.data && !recent?.today.now?.value;
   // Sky on: mount the sky once the card has painted; past days scrub the hero temperature.
   const sky = skyFlag();
   const [skyReady, setSkyReady] = useState(false);
@@ -489,7 +462,6 @@ useEffect(() => {
   useEffect(() => (sky.on && !loading ? afterPaint(() => setSkyReady(true)) : undefined), [sky.on, loading]);
 
   // Live NWS observation for the Today hero (H/L and the day tiles stay on our data).
-  const [liveObs, setLiveObs] = useState<{ stationId: string; obs: LatestObservation } | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   // Radar at the station's grid cell (NOAA MRMS); it only adjusts the one "now" below.
   const [radarNow, setRadarNow] = useState<{ stationId: string; radar: RadarNow } | null>(null);
@@ -499,31 +471,14 @@ useEffect(() => {
     const loadRadar = () => fetchRadarNow(hourlyId).then(radar => { if (active) setRadarNow({ stationId: hourlyId, radar }); });
     loadRadar();
     const radarRefresh = setInterval(loadRadar, 2 * 60 * 1000);
-    const load = () => fetchLatestObservation(hourlyId)
-      .then(obs => { if (active) setLiveObs({ stationId: hourlyId, obs }); })
-      .catch(() => { if (active) setLiveObs(null); });
-    load();
-    const refresh = setInterval(load, 5 * 60 * 1000);
     const tick = setInterval(() => setNowMs(Date.now()), 60 * 1000);
-    return () => { active = false; clearInterval(refresh); clearInterval(tick); clearInterval(radarRefresh); };
+    return () => { active = false; clearInterval(tick); clearInterval(radarRefresh); };
   }, [hourlyId, historicalDay]);
 
   // Snowfall (nearby observers + NOAA analysis) for the past day shown, or for yesterday on Today.
   const todayDate = !historicalDay && summary?.timezone ? localDate(summary.timezone) : null;
-  const [recent, setRecent] = useState<Recent | null>();
-  useEffect(() => {
-    if (!todayDate || !recentKey) return;
-    let active = true;
-    const refresh = () => loadRecent(API_URL, recentKey).then(data => {
-      if (active) setRecent(data);
-    });
-    // The normal summary paints first, even on a cache hit.
-    const cancel = afterPaint(() => { void refresh(); });
-    const timer = window.setInterval(refresh, 600000);
-    return () => { active = false; cancel(); window.clearInterval(timer); };
-  }, [recentKey, todayDate]);
   const combined = recent?.local_date === todayDate ? recent : null;
-  const recentPending = !!recentKey && recent === undefined;
+  const recentPending = !!recentKey && recent === undefined && recentRequest.phase !== 'failed';
   // Combined readings can fill gaps, but never replace the selected day's observations.
   const shown = historicalDay && recentDay ? {
     ...recentDay,
@@ -591,31 +546,6 @@ useEffect(() => {
   const todaySoFar = soFarToday?.station_id === stationId && soFarToday.date === todayDate ? soFarToday : null;
 
   
-  // ----------------------------------------------------------------
-  // Loading state
-  // ----------------------------------------------------------------
-  if (loading && !(locationCalendarView && summary)) {
-    return (
-      <div className={`summary-card summary-card-loading ${darkMode ? 'dark' : ''}`}>
-        <div className="loading-pulse">
-          <div className="pulse-circle"></div>
-          <span>Loading conditions...</span>
-        </div>
-      </div>
-    );
-  }
-  
-  // ----------------------------------------------------------------
-  // Error state
-  // ----------------------------------------------------------------
-  if (!summary || (error && !locationCalendarView)) {
-    return (
-      <div className={`summary-card summary-card-error ${darkMode ? 'dark' : ''}`}>
-        <span>⚠️ {error || 'Unable to load weather summary'}</span>
-      </div>
-    );
-  }
-  
   const { current, last_24h } = summary;
   const displayName = place?.label || stationName || summary.station_name || stationId;
   const station = historicalDay ? historicalDay.station_name : stationName || summary.station_name;
@@ -665,7 +595,7 @@ useEffect(() => {
   const dayDewPoint = historicalDay ? last_24h.avg_dewpoint_f : todayAverages.dewpointF;  // Hero source: the live NWS observation when it is current, else our latest row.
   // One "now" for Today: the hero, the scrubber's Now hour, the sky and the snowfall card all read
   // this one report (the live NWS one unless our own latest report is newer). Same report, same time.
-  const liveCandidate = !historicalDay && liveObs?.stationId === hourlyId ? liveObs.obs : null;
+  const liveCandidate = observationRequest.data ?? null;
   const live = liveCandidate && preferLiveReport(liveCandidate, current, nowMs) ? liveCandidate : null;
   const radar = radarNow?.stationId === hourlyId ? radarNow.radar : null;
   // NWS grid sky cover (all levels) for the current hour, from the live observation's context: an
@@ -804,9 +734,6 @@ useEffect(() => {
         if (event.target instanceof Element && event.target.closest('.reading-est, .sources-open, .weather-sources, .sky-scrubber, .sky-motion, .snowfall-tile, .snowfall-modal-overlay, .feels-meter-value, [data-historical-modal], .condition-modal-overlay, .metar-modal-overlay, .hourly-modal-overlay, .wind-modal-overlay, .precip-modal-overlay, .cloudcover-modal-overlay, .humidity-modal-overlay, .dewpoint-modal-overlay, .sunshine-modal-overlay')) return;
         if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); }
       } : undefined}>
-      {error && locationCalendarView && <div className={`summary-card summary-card-error ${darkMode ? 'dark' : ''}`} role="alert">
-        Current weather could not refresh; showing previous observations.
-      </div>}
       {historicalDay && moistureError && <p className="section-label" role="alert">
         Humidity and dew point could not be loaded: {moistureError}. Open either statistic to retry.
       </p>}
@@ -831,8 +758,9 @@ useEffect(() => {
           {(note || recentKey) && <small className="station-source recent-note">{note}</small>}
         </div>
         
+        {!historicalDay && <SectionStatus section={observationRequest} name="live conditions" quiet={!noReading} />}
         {/* Current conditions: Temp + Icon side by side */}
-        {reportingNotice && hourHero?.tempF == null ? (
+        {!hasSummary && noReading ? null : reportingNotice && hourHero?.tempF == null ? (
           <p className="day-no-observations">{reportingNotice}</p>
         ) : (
         <div className="current-content">
@@ -921,11 +849,11 @@ useEffect(() => {
         
         )}
         {/* Feels-like thermometer: Today always (follows the scrubber), past days for a scrubbed hour. */}
-        {(!historicalDay || hourHero) && <FeelsLikeMeter feelsLikeF={hourHero ? hourHero.feelsLikeF : heroFeels}
+        {(hasSummary || !noReading) && (!historicalDay || hourHero) && <FeelsLikeMeter feelsLikeF={hourHero ? hourHero.feelsLikeF : heroFeels}
           onOpen={() => openTemperatureModal(true)} openTitle="View feels-like through the day" />}
 
         {/* Hidden, not removed, while another hour is scrubbed so the card keeps its height. */}
-        {!historicalDay && <div className="observed-time" style={hourHero ? { visibility: 'hidden' } : undefined}
+        {!historicalDay && (hasSummary || !noReading) && <div className="observed-time" style={hourHero ? { visibility: 'hidden' } : undefined}
           aria-hidden={hourHero ? true : undefined}>
           {observedLine}
         </div>}
@@ -942,6 +870,9 @@ useEffect(() => {
               style={sky.style} onScrub={setScrub} />}
       </Suspense>}
 
+      {!historicalDay && <SectionStatus cardTheme={darkMode} section={summaryRequest} name="daily details" />}
+      {enabled && recentKey && <SectionStatus cardTheme={darkMode} name="nearby readings" section={recentRequest} quiet />}
+      {(hasSummary || combined) && <>
       {/* The shown calendar day only (Today: midnight to now), straight under the scrubber. */}
       <div className={`summary-card history-card day-tiles-card ${darkMode ? 'dark' : ''}`}>
         <div className="stats-scroll-container">
@@ -1021,9 +952,11 @@ useEffect(() => {
           snow_in: forecastSnow }}
         preliminary={!!historicalDay.is_preliminary} darkMode={darkMode} />}
 
+      </>}
       {/* NWS 7-day forecast (Today only) */}
-      {!historicalDay && <ForecastCard stationId={stationId} darkMode={darkMode} />}
+      {!historicalDay && <ForecastCard request={forecastRequest} stationId={stationId} darkMode={darkMode} />}
 
+      {hasSummary && <>
       <div className={`summary-card history-card day-tiles-card ${darkMode ? 'dark' : ''}`}>
         <div className="stats-scroll-container">
           <div className="stats-row-horizontal">
@@ -1104,7 +1037,7 @@ useEffect(() => {
         {getWeatherIcon(hour.sky_code, hour.wx_code, 24, isDay, "hourly-icon")}
       </div>
       <span className={`hourly-temp${hour.estimated ? ' hourly-estimated' : ''}`} title={hour.estimated ? 'Estimated from the hours before and after (no report this hour)' : undefined}>
-        {hour.temp_f !== null ? estLabel(`${Math.round(hour.temp_f)}°`, hour.estimated) : '--'}
+        {hour.temp_f != null ? estLabel(`${Math.round(hour.temp_f)}°`, hour.estimated) : '--'}
       </span>
     </div>
   );
@@ -1135,7 +1068,7 @@ useEffect(() => {
       }
       
       const actualAvg = today.avg_temp_f ?? 
-        (today.high_f !== null && today.low_f !== null 
+        (today.high_f != null && today.low_f != null
           ? (today.high_f + today.low_f) / 2 
           : null);
       const normalAvg = (today.normal_high_f + today.normal_low_f) / 2;
@@ -1296,8 +1229,8 @@ useEffect(() => {
       </div>
 
       <div className="wind-speed-main">
-        {wind.mph !== null && Math.round(wind.mph) <= 0 ? 'Calm'
-          : wind.mph !== null ? (
+        {wind.mph != null && Math.round(wind.mph) <= 0 ? 'Calm'
+          : wind.mph != null ? (
           <>
             {Math.round(wind.mph)}
             <span className="wind-unit">mph</span>
@@ -1368,11 +1301,12 @@ useEffect(() => {
   );
 })()}
 
-{/* ============================================================================
-   CARDS 9 & 10: Records - Temperature & Precipitation/Snow
-   Add after the Snow/Wind cards row
-   ============================================================================ */}
+</>}
+</>}
 
+{/* Records load independently of the summary. */}
+{!historicalDay && <>
+<SectionStatus cardTheme={darkMode} section={recordsRequest} name="records" />
 {thread && (
   <div className="records-source">
     <strong>{thread.title}</strong>
@@ -1720,7 +1654,7 @@ useEffect(() => {
     
   );
   if (historicalDay) return dashboard;
-  return <StationDayNavigation airportId={hourlyId} timezone={summary.timezone} darkMode={darkMode}
+  return <StationDayNavigation forecast={forecastRequest.data} airportId={hourlyId} timezone={summary.timezone} darkMode={darkMode}
     stationId={historicalStationId || stationId}
     threadStart={!historicalStationId || historicalStationId === stationId ? thread?.start ?? null : null}
     renderForecast={date => <ForecastDayView source={source} key={date} stationId={stationId} date={date} stationName={displayName} darkMode={darkMode} />}

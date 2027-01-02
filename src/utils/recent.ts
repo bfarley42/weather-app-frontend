@@ -35,7 +35,7 @@ export type RecentDay = {
   wind_mph?: Field;
   sunshine?: Field;
 };
-export type Recent = { local_date: string; today: RecentDay; days: RecentDay[] };
+export type Recent = { timezone?: string; local_date: string; today: RecentDay; days: RecentDay[] };
 
 export function sourceName(source: NowStation) {
   const caption = stationCaption(source.station_id, source.name).replace(/ \([^()]+\)$/, '')
@@ -91,20 +91,28 @@ export function nearbyNote(day: RecentDay) {
   return (range ? 'High and low' : borrowed[0].label) + ' from ' + sourceName(source);
 }
 
-// One request per place per ten minutes, including disabled and failed responses.
+// One request per place per ten minutes, including disabled responses. A failed dashboard request can retry.
 const requests = new Map<string, { expires: number; data: Promise<Recent | null> }>();
-export function loadRecent(api: string, place: string) {
+export function loadRecent(api: string, place: string, signal?: AbortSignal) {
   const key = api + '/api/combined/recent?' + new URLSearchParams({ place, days: '6' });
   const now = Date.now();
   for (const [k, entry] of requests) if (entry.expires <= now) requests.delete(k);
   const cached = requests.get(key);
   if (cached) return cached.data;
-  const data = fetch(key).then(async response => {
+  const data = fetch(key, { signal }).then(async response => {
+    if (signal && !response.ok && response.status !== 404) throw Error('Nearby readings unavailable');
     if (!response.ok) return null;
     const result = await response.json();
     if (!result?.today?.date || result.local_date !== result.today.date || !Array.isArray(result.days)) return null;
     return result as Recent;
-  }).catch(() => null);
+  }).catch(error => {
+    if (!signal) return null;
+    if (requests.get(key)?.data === data) requests.delete(key);
+    throw error;
+  });
+  signal?.addEventListener('abort', () => {
+    if (requests.get(key)?.data === data) requests.delete(key);
+  }, { once: true });
   requests.set(key, { expires: now + 600000, data });
   return data;
 }

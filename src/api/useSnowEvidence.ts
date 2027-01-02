@@ -29,10 +29,15 @@ export function useSnowEvidence(station: string, hourlyStation: string, start?: 
         const query = new URLSearchParams({station: hourlyStation, start: live && from < week ? week : from, end: to});
         const [snow, hours] = await Promise.allSettled([
           rainHistory ? undefined : fetchSnowfall(station, from, to).catch(error => {
-            if (signal.aborted) throw error;
+            if (signal.aborted || live) throw error;
             return fetchSnowfall(station, from, to);
+          }).then(report => {
+            // Snow is independent of the optional hourly trace check.
+            if (live && !signal.aborted && report.station_id === station)
+              setResult({ key, snowfall: report, precipTraces: new Set() });
+            return report;
           }),
-          live || rainHistory ? fetch(API_URL + '/api/weather/hourly?' + query, { signal }).then(async r => r.ok ? await r.json() as Hour[] : []) : [],
+          live || rainHistory ? fetch(API_URL + '/api/weather/hourly?' + query, { signal: live ? AbortSignal.any([signal, AbortSignal.timeout(12000)]) : signal }).then(async r => r.ok ? await r.json() as Hour[] : []) : [],
         ]);
         if (signal.aborted) return;
         if (snow.status === 'fulfilled' && snow.value?.station_id === station) {

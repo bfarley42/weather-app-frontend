@@ -7,7 +7,7 @@ import DayCalendar from './DayCalendar';
 import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
 import './StationDayNavigation.css';
 import { fetchHistoricalDay, type HistoricalDay } from '../api/historicalDay';
-import { getDailyForecast } from '../api/forecast';
+import type { Forecast } from '../utils/forecast';
 import { dailyForecastDays } from '../utils/forecast';
 import { dayMode, lastForecastDate, nextDate, prevDate, resolveDate, shiftDate } from '../utils/dayNavigation';
 
@@ -56,7 +56,8 @@ function localDate(now: Date, timezone: string): string {
   return `${part('year')}-${part('month')}-${part('day')}`;
 }
 
-export default function StationDayNavigation({ airportId, timezone, darkMode, children, stationId, threadStart, renderHistorical, renderForecast, recentDays }: {
+export default function StationDayNavigation({ forecast, airportId, timezone, darkMode, children, stationId, threadStart, renderHistorical, renderForecast, recentDays }: {
+  forecast?: Forecast;
   recentDays?: import('../utils/recent').RecentDay[];
   airportId: string;
   timezone: string | null;
@@ -80,22 +81,10 @@ export default function StationDayNavigation({ airportId, timezone, darkMode, ch
     return () => { active = false; };
   }, [stationId, calendarOpen]);
 
-  // Dates on the NWS 7-day strip; "Next day" from Today walks through them.
-  const [forecastDates, setForecastDates] = useState<{ stationId: string; dates: string[] } | null>(null);
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 60_000);
     return () => clearInterval(timer);
   }, []);
-  const forecastEnabled = !!renderForecast;
-  useEffect(() => {
-    if (!forecastEnabled) return;
-    let active = true;
-    getDailyForecast(stationId)
-      .then(forecast => { if (active) setForecastDates({ stationId, dates: dailyForecastDays(forecast.periods).map(day => day.date) }); })
-      .catch(() => { if (active) setForecastDates({ stationId, dates: [] }); });
-    return () => { active = false; };
-  }, [stationId, forecastEnabled]);
-
   // Match the API's fallback when a station has no valid timezone.
   let today: string;
   try {
@@ -103,7 +92,7 @@ export default function StationDayNavigation({ airportId, timezone, darkMode, ch
   } catch {
     today = localDate(now, 'America/New_York');
   }
-  const lastForecast = renderForecast && forecastDates?.stationId === stationId ? lastForecastDate(forecastDates.dates, today) : null;
+  const lastForecast = renderForecast && forecast ? lastForecastDate(dailyForecastDays(forecast.periods).map(day => day.date), today) : null;
   const earliest = firstRecordDate(coverage?.stationId === stationId ? coverage.first : null, threadStart, today);
   const date = resolveDate(selectedDate, today, lastForecast, earliest);
   const mode = dayMode(date, today);

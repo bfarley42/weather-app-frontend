@@ -10,7 +10,7 @@ export function fetchSnowSoFar(stationId: string, date?: string): Promise<SnowSo
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < TTL_MS) return hit.value;
   const query = date ? `?date=${date}` : '';
-  const value = fetch(`${API_URL}/api/stations/${encodeURIComponent(stationId)}/snowfall/so-far${query}`)
+  const value = fetch(`${API_URL}/api/stations/${encodeURIComponent(stationId)}/snowfall/so-far${query}`, { signal: AbortSignal.timeout(12000) })
     .then(async response => {
       if (!response.ok) throw new Error(`Snow so far request failed: ${response.status}`);
       return parseSnowSoFar(await response.json());
