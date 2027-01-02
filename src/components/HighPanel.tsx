@@ -19,7 +19,7 @@ export default function HighPanel({place,high,date}: {place:string; high:number|
   if (!today || (date && date!==today.end) || high==null || !Number.isFinite(high)) return null
   const measures = (today as {measures?:Measure[]}).measures
   const m = measures?.find(row=>row.measure==='high_f') ?? (today.main?.measure==='high_f' ? today.main : null)
-  if (!m || !Number.isFinite(m.normal) || !Array.isArray(m.years)) return null
+  if (!m || m.normal == null || !Number.isFinite(m.normal) || !Array.isArray(m.years)) return null
   const past = m.years.filter(p=>p && p.year>=1996 && p.year<Number(today.end.slice(0,4)) && Number.isFinite(p.value))
     .sort((a,b)=>a.value!-b.value!)
   if (!past.length) return null
