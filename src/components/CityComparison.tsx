@@ -1,4 +1,5 @@
 import { selectSearchResult } from '../utils/locationSelection';
+import CityNav, {lastCity} from './CityNav';
 import { publicNote } from '../utils/thenNow';
 import ReportDisclaimer from './ReportDisclaimer';
 import ComparisonHeader from './ComparisonHeader';
@@ -142,9 +143,10 @@ function Results({ data, colors, dark }: { data: Comparison; colors: Record<Side
   </>;
 }
 
-export default function CityComparison({ current, initialDark, onBack }: {
+export default function CityComparison({ current: fromApp, initialDark, onBack }: {
   current: Place | null; initialDark: boolean; onBack: () => void;
 }) {
+  const [current] = useState(() => fromApp ?? lastCity());
   const [records, setRecords] = useState(() => new URLSearchParams(location.search).get('tab') === 'records');
   const [shared, setShared] = useState(() => new URLSearchParams(location.search).get('shared') === '1');
   function tabLink(url: string, showRecords: boolean, common: boolean) {
@@ -215,6 +217,7 @@ export default function CityComparison({ current, initialDark, onBack }: {
 
   return <main className={'cc-page' + (dark ? ' dark' : '')}>
     <div className="cc-shell">
+      <CityNav active="Compare" place={places.a} exclude={b} select={s => update({...places,a:placeFor(s)})} />
       <ComparisonHeader key={JSON.stringify([a,b,records,shared])} title="City vs. City" dark={dark} setDark={setDark} onBack={onBack}
         url={data ? tabLink(comparisonLink(location.origin + location.pathname, a, b), records, shared) : ''} />
       <div className="cc-pickers">

@@ -1,6 +1,5 @@
 import { calendarDate, localDay } from './utils/calendarDate.ts';
-import { thenLink } from './utils/thenNow';
-import { comparisonLink, placeFor } from './utils/cityComparison';
+import { placeFor } from './utils/cityComparison';
 // src/App.tsx
 import { lazy, Suspense, useEffect, useState } from 'react';
 import type { SelectedStation as Station } from './utils/locationSelection';
@@ -41,7 +40,7 @@ const cardFallback = (
     <div className="loading-pulse"><div className="pulse-circle"></div><span>Loading conditions...</span></div>
   </div>
 );
-import WeatherLandingPage from './components/WeatherLandingPage';
+import CityNav from './components/CityNav';
 import { Thermometer, CloudRain, Clock, Trophy, Map, Moon, GitCompare, Snowflake, TrendingUp, BarChart3 } from 'lucide-react';
 import { MessageCircle } from 'lucide-react';  // Add MessageCircle to your lucide imports
 
@@ -178,6 +177,9 @@ function App() {
   };
 
   const handleStationSelect = (station: Station) => {
+    const url = new URL(location.href);
+    url.searchParams.set('place', placeFor(station).key);
+    history.replaceState(null, '', url);
     setOriginal(station);
     setSelectedStation(station);
     fetchWeatherData(station);
@@ -319,7 +321,7 @@ const handleDateRangeChange = (range: string) => {
   };
 
   const handleBackToSearch = () => {
-    setCurrentView('landing');
+    window.location.assign('/');
   };
 
   const [thenNow, setThenNow] = useState(() => new URLSearchParams(location.search).has('then-now'));
@@ -348,16 +350,6 @@ const handleDateRangeChange = (range: string) => {
     </Suspense>;
   }
 
-  // Landing page renders full-screen (outside normal app layout)
-  if (currentView === 'landing') {
-    return (
-      <WeatherLandingPage
-        onStationSelect={handleStationSelect}
-        apiBaseUrl={API_URL}
-      />
-    );
-  }
-
   // Animated sky behind the day view (dark glass cards) unless ?sky=0; off = unchanged.
   const sky = skyFlag().on;
   const skyView = sky && currentView === 'chart';
@@ -374,33 +366,12 @@ const handleDateRangeChange = (range: string) => {
         <div className="video-overlay" />
       </div>}
 
-      <header className="app-header">
-        <h1 onClick={() => setCurrentView('landing')} style={{ cursor: 'pointer' }}>
-          🌤️ Historical Weather Viewer
-        </h1>
-        <p>Explore weather patterns from thousands of stations</p>
-      </header>
+
 
       <main className="app-main">
-        {currentView === 'chart' && selectedStation ? (
+        <CityNav active="Today" place={original && placeFor(original)} select={handleStationSelect} />
+        {currentView !== "landing" && (currentView === 'chart' && selectedStation ? (
           <>
-            <div className="chart-top-controls glass-header">
-              <button onClick={handleBackToSearch} className="back-button">← Home</button>
-              <button className="back-button" onClick={() => {
-                history.pushState({ fromWeather: true }, '', comparisonLink(location.href, placeFor(selectedStation).key, ''));
-                setCompare(true);
-                window.scrollTo(0, 0);
-              }}>City vs. City</button>
-              <button className="back-button" onClick={() => {
-                history.pushState({ fromWeather: true }, '', thenLink(placeFor(selectedStation).key));
-                setThenNow(true);
-                window.scrollTo(0, 0);
-              }}>Then vs. Now</button>
-            </div>
-            <div className="station-search-box glass-header">
-              <label>Change <br/> Location</label>
-              <StationSearch onSelectStation={handleStationSelect} />
-            </div>
             <Suspense fallback={cardFallback}>
               <LocationWeatherCard
                 key={placeFor(selectedStation).key + ':' + selectedStation.station_id}
@@ -734,9 +705,7 @@ const handleDateRangeChange = (range: string) => {
               </>
             )}
           </>
-        )}
-
-        
+        ))}
       </main>
     </div>
 
