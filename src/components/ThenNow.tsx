@@ -111,10 +111,9 @@ function History({ data, dark, params, change }: {
   </>;
 }
 
-export default function ThenNow({ current, initialDark, onBack }: {
-  current: Place | null; initialDark: boolean; onBack: () => void;
+export default function ThenNow({ current, dark, setDark }: {
+  current: Place | null; dark: boolean; setDark: (next: boolean) => void;
 }) {
-  const [dark, setDark] = useState(initialDark);
   const [url, setUrl] = useState(() => {
     const query = new URLSearchParams(location.search);
     return thenLink(query.get('then-now') || '', query.get('measure') || undefined,
@@ -148,7 +147,7 @@ export default function ThenNow({ current, initialDark, onBack }: {
   return <main className={'cc-page tn' + (dark ? ' dark' : '')}>
     <div className="cc-shell">
       <CityNav active="Then vs. now" place={{key:place,label:data?.place.label || (current?.key === place && current.label) || ""}} select={s=>{ const next=placeFor(s).key; if(next!==place){setData(undefined); change(thenLink(next))} }} />
-      <ComparisonHeader key={url} title="Then vs. Now" url={data ? url : ''} dark={dark} setDark={setDark} onBack={onBack} />
+      <ComparisonHeader key={url} title="Then vs. Now" url={data ? url : ''} dark={dark} setDark={setDark} />
       {data ? <History data={data} dark={dark} params={params} change={change} /> :
         failed ? <div role="alert">Couldn’t load this history.<button onClick={() => setRetry(n => n+1)}>Try again</button></div> :
         place && <p role="status">Loading history…</p>}

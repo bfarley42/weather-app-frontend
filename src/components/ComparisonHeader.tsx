@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { ArrowLeft, Moon, Share2, Sun } from 'lucide-react';
+import { Moon, Share2, Sun } from 'lucide-react';
 
-export default function ComparisonHeader({ title, url, dark, setDark, onBack }: {
-  title: string; url: string; dark: boolean; setDark: (dark: boolean) => void; onBack: () => void;
+export default function ComparisonHeader({ title, url, dark, setDark }: {
+  title: string; url: string; dark: boolean; setDark: (dark: boolean) => void;
 }) {
   const [share, setShare] = useState('');
   async function shareLink() {
@@ -16,8 +16,7 @@ export default function ComparisonHeader({ title, url, dark, setDark, onBack }: 
 
   return <>
       <header>
-        <button aria-label="Back to weather" onClick={onBack}><ArrowLeft size={19}/></button>
-        <h1>{title}</h1>
+        <h1 className="view-heading">{title}</h1>
         <button aria-label={dark ? 'Light mode' : 'Dark mode'} onClick={() => setDark(!dark)}>
           {dark ? <Sun size={18}/> : <Moon size={18}/>}
         </button>
