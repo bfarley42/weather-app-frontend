@@ -35,19 +35,34 @@ export function yearlyValues(rows: Row[], years: number[], season: Season): Seri
   });
 }
 
+// Older comparisons name a borrowed station in prose. Require an unambiguous
+// exact match and never show another station when the lookup fails.
+export async function seriesStation(api: string, home: string, reading: Comparison['elements'][number]['a'], signal: AbortSignal) {
+  if (reading.source) return reading.source.station_id || (reading.source.kind === 'own' ? home : null);
+  const name = reading.note?.match(/so this uses (.+?), [\d.]+ miles? away/i)?.[1];
+  if (!name) return home;
+  const response = await fetch(api + '/api/stations/search?' + new URLSearchParams({ q:name, limit:'50' }), { signal });
+  if (!response.ok) throw Error('Station lookup unavailable');
+  const rows: {station_id:string; station_name:string}[] = await response.json();
+  const matches = new Set(rows.filter(r => r.station_name?.trim().toLowerCase() === name.trim().toLowerCase()).map(r => r.station_id));
+  return matches.size === 1 ? [...matches][0] : null;
+}
+
 export async function getHistory(api: string, data: Comparison, years: number[], signal: AbortSignal) {
   let failed = false;
   async function load(s: Side, metric: Season) {
-    const station = data[s].history_station;
-    if (!station || !years.length || climateValue(data.elements.find(e => e.element === metric)?.[s]) == null)
-      return years.map(() => null);
-    const query = new URLSearchParams({ station, from: String(years[0]), to: String(years.at(-1)), period: period[metric] });
+    const reading = data.elements.find(e => e.element === metric)?.[s];
+    if (!reading || !years.length || climateValue(reading) == null) return years.map(() => null);
     try {
+      const station = await seriesStation(api, data[s].history_station, reading, signal);
+      if (!station) return years.map(() => null);
+      const query = new URLSearchParams({ station, from: String(years[0]), to: String(years.at(-1)), period: period[metric] });
       const res = await fetch(api + '/api/climate/summary?' + query, { signal });
       if (!res.ok) throw Error('Summary request failed');
       const body = await res.json();
       if (body.station_id !== station || !Array.isArray(body.rows)) throw Error('Invalid station history');
-      return yearlyValues(body.rows, years, metric);
+      return yearlyValues(body.rows, years, metric).map((value, i) =>
+        reading.used_years?.length && !reading.used_years.includes(years[i]) ? null : value);
     } catch (error) {
       if (signal.aborted) throw error;
       failed = true;

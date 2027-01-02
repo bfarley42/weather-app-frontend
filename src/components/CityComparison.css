@@ -117,3 +117,16 @@
   line-height:1.55;
 }
 .tn .cc-disclaimer { margin-top:0; }
+
+.cc-shell .cc-reading-source {
+  padding: 10px 12px;
+  background: #8295ad16;
+  border-radius: 10px;
+  color: var(--ink);
+  font-size: 14px;
+}
+.cc-picker .search-feedback { color: var(--muted); padding: 10px; text-align: left; }
+.cc-unavailable { margin: 12px 0; text-align: center; }
+.cc-unavailable button { margin-inline: auto; }
+
+.cc-reading-source strong { margin-bottom: 3px; }

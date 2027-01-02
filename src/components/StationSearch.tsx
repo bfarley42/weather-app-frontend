@@ -1,3 +1,4 @@
+import { comparisonChoices } from '../utils/cityComparison';
 import SearchMenu from './SearchMenu';
 import { useWeatherSearch } from '../utils/useWeatherSearch';
 import { locationLabel } from '../utils/locationResults';
@@ -9,7 +10,7 @@ import './StationSearch.css';
 import { API_URL } from '../config';
 
 interface StationSearchProps {
-  comparison?: { label: string; exclude: string; name: string; autoFocus?: boolean };
+  comparison?: { readyOnly?: boolean; label: string; exclude: string; name: string; autoFocus?: boolean };
   onSelectStation: (station: Station) => void;
 }
 
@@ -17,7 +18,9 @@ export default function StationSearch({ onSelectStation, comparison }: StationSe
   const cityInput = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [showResults, setShowResults] = useState(false);
-  const request = useLocationSearch(API_URL, query, comparison?.exclude);
+  const raw = useLocationSearch(API_URL, query, comparison?.exclude);
+  const choices = comparison?.readyOnly ? comparisonChoices(raw.results, comparison.exclude) : undefined;
+  const request = choices ? { ...raw, results: choices.results } : raw;
   const { results, loading: isLoading } = request;
 
   const handleSelect = (result: SearchResult) => {
@@ -42,10 +45,10 @@ export default function StationSearch({ onSelectStation, comparison }: StationSe
       <input ref={cityInput} autoFocus={comparison.autoFocus} {...search.input} className="search-input" value={showResults ? query : comparison.label}
         onFocus={() => setShowResults(true)}
         onChange={e => { setShowResults(true); setQuery(e.target.value); }} />
-      <SearchMenu request={request} open={open} list={search.list}>
+      <SearchMenu request={request} open={open} list={search.list} guidance={choices?.reason}>
         {results.map((r,i) =>
           <button {...search.option(i)} key={i} type="button" onMouseDown={e => e.preventDefault()} onClick={() => handleSelect(r)}>
-            {locationLabel(r)}
+            <span>{locationLabel(r)}{i === 0 && choices?.hint && <small>{choices.hint}</small>}</span>
           </button>)}
       </SearchMenu>
     </div>;

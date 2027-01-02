@@ -1,6 +1,6 @@
-import type { SelectedStation, LocationSearchResult } from './locationSelection';
+import type { ComparisonAvailability, SelectedStation, LocationSearchResult } from './locationSelection';
 
-export type Place = { key: string; label: string };
+export type Place = ComparisonAvailability & { key: string; label: string };
 type Station = Pick<SelectedStation, 'selected_location' | 'station_id'>;
 
 export function placeKey(s: Station) {
@@ -11,7 +11,9 @@ export function placeKey(s: Station) {
 }
 
 export function placeFor(s: SelectedStation): Place {
-  return { key: placeKey(s), label: s.selected_location?.label || s.name };
+  const place = { key: placeKey(s), label: s.selected_location?.label || s.name };
+  return s.ready_to_compare === false ? { ...place, ready_to_compare: false,
+    comparison_reason: s.comparison_reason, nearest_ready_city: s.nearest_ready_city } : place;
 }
 
 export function uniquePlaces<T extends LocationSearchResult>(items: T[], exclude: string) {
@@ -27,6 +29,7 @@ export function uniquePlaces<T extends LocationSearchResult>(items: T[], exclude
 export function comparisonLink(url: string, a: string, b: string) {
   const link = new URL(url);
   link.searchParams.set('compare', '1');
+  link.searchParams.set('compareVersion', '2');
   for (const [name, key] of [['a', a], ['b', b]]) {
     if (key) link.searchParams.set(name, key);
     else link.searchParams.delete(name);
@@ -44,6 +47,8 @@ export function monthRange(value?: string) {
 type StationLabel = { label: string; station_name: string; history_station: string; place: string };
 type Reading = {
   value: number | null; status: string; high?: number; low?: number; reason?: string; note?: string;
+  source?: { kind: string; station_id?: string | null; station_name?: string | null; distance_mi?: number | null } | null;
+  used_years?: number[];
   years_used: number; years_expected: number;
 };
 type Sun = {
@@ -52,6 +57,7 @@ type Sun = {
 export const metrics = ['winter','summer','rain','snow'] as const;
 type Element = { element: typeof metrics[number]; label: string; sentence: string | null; a: Reading; b: Reading };
 export type Comparison = {
+  legacyLink?: boolean;
   a: StationLabel; b: StationLabel; years: string; elements: Element[];
   sunshine?: { a: Sun | null; b: Sun | null };
 };
@@ -86,4 +92,33 @@ export async function loadComparison(api: string, a: string, b: string, signal: 
   const data = await response.json();
   if (!data?.a?.label || !data?.b?.label || !Array.isArray(data.elements)) throw Error("Couldn't load the comparison.");
   return data;
+}
+
+export function comparisonReason(city: ComparisonAvailability, name: string) {
+  const reason = typeof city.comparison_reason === 'string' && city.comparison_reason.trim();
+  return name + ' · ' + (reason || 'This place isn’t ready to compare yet.');
+}
+
+export function comparisonChoices(rows: LocationSearchResult[], exclude: string) {
+  // Older servers do not send readiness. Never infer it from a station's status.
+  if (!rows.some(r => typeof r.ready_to_compare === 'boolean')) return { results: rows };
+  const ready = rows.filter(r => r.ready_to_compare === true);
+  const blocked = rows[0]?.ready_to_compare === false ? rows[0] : undefined;
+  if (!blocked) return { results: ready };
+  const suggestion = blocked.nearest_ready_city;
+  const nearest = suggestion && suggestion.result_type === 'city' && suggestion.ready_to_compare !== false &&
+    suggestion.selected_location?.kind === 'city' && placeKey(suggestion) !== exclude &&
+    !rows.some(r => r.ready_to_compare === false && placeKey(r) === placeKey(suggestion)) ? suggestion : null;
+  const reason = comparisonReason(blocked, blocked.selected_location?.label || blocked.display_name);
+  if (!nearest) return { results: ready, reason };
+  const distance = nearest.distance_mi;
+  const hint = 'Nearest ready city' + (distance != null ? ' · ' + Math.round(distance) + ' mi away' : '');
+  return { results: uniquePlaces([nearest, ...ready], exclude), reason, hint };
+}
+
+export function nearbyReading(metric: typeof metrics[number], note: string) {
+  // Summarize only the explicit alternate-station clause. Keep other notes intact.
+  const source = note.match(/\bso this uses (.+?, [\d.]+ miles? away)\.?$/i);
+  const label = { winter: 'Winter temperatures', summer: 'Summer temperatures', rain: 'Rain', snow: 'Snowfall' };
+  return source ? label[metric] + ' measured at ' + source[1] + '.' : note;
 }

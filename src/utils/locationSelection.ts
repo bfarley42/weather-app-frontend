@@ -15,7 +15,14 @@ export interface NowStation {
   distance_mi: number | null;
 }
 
-export interface SelectedStation {
+// Provisional city search fields. Only City vs. City acts on them.
+export interface ComparisonAvailability {
+  ready_to_compare?: boolean;
+  comparison_reason?: string;
+  nearest_ready_city?: LocationSearchResult | null;
+}
+
+export interface SelectedStation extends ComparisonAvailability {
   place?: Place;
   now_station?: NowStation | null;
   history_only?: boolean | null;
@@ -28,7 +35,7 @@ export interface SelectedStation {
   selected_location?: SelectedLocation | null;
 }
 
-export interface LocationSearchResult {
+export interface LocationSearchResult extends ComparisonAvailability {
   distance_mi?: number | null;
   result_type: 'city' | 'zipcode' | 'station';
   display_name: string;
@@ -50,6 +57,11 @@ export function selectSearchResult(result: LocationSearchResult, nearby = false)
     ...(label && { place: { label, stationId: result.station_id, distanceMi: result.distance_mi } }),
     station_id: result.station_id, name: result.station_name || result.station_id,
     state: result.state || '', lat: result.lat, lon: result.lon,
+    ...(typeof result.ready_to_compare === 'boolean' && {
+      ready_to_compare: result.ready_to_compare,
+      comparison_reason: result.comparison_reason,
+      nearest_ready_city: result.nearest_ready_city,
+    }),
     now_station: result.now_station ?? null,
     history_only: result.history_only,
     complete_station: result.complete_station,
