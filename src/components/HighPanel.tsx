@@ -1,3 +1,4 @@
+import { JUDGMENT_HOUR } from '../utils/todayRange'
 import { highForPanel } from '../utils/earlyDay'
 import { dates, readingLine } from '../weird/headline'
 import { useEffect, useState } from 'react'
@@ -30,7 +31,7 @@ export default function HighPanel({place,date,...values}: HighProps & {place:str
     if (w.key!=='today') return true
     if (!hour) return false
     // The optional story must not repeat a morning high as a full-day comparison.
-    if (w.main?.measure==='high_f' && hour<16) {
+    if (w.main?.measure==='high_f' && hour < JUDGMENT_HOUR) {
       return w.main.normal!=null && w.main.value>w.main.normal && high!=null && high>w.main.normal
     }
     return true

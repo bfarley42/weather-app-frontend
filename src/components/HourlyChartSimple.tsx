@@ -1,4 +1,4 @@
-import { stationHour } from '../utils/todayRange';
+import { JUDGMENT_HOUR, stationHour } from '../utils/todayRange';
 import type { TodayScope } from '../utils/todayForecast';
 import TodayPlot from './TodayPlot';
 // src/components/HourlyChartSimple.tsx
@@ -268,7 +268,7 @@ export default function HourlyChartSimple({
   // Calculate period stats for summary cards
   const hour = todayScope && todayDate ? stationHour(todayScope.now, todayScope.timezone) : null;
   const firstHour = hour === 0;
-  const waitForComparison = hour != null && hour < 16;
+  const waitForComparison = hour != null && hour < JUDGMENT_HOUR;
   const periodStats = (() => {
     const validTempsForStats = temps.filter((t): t is number => t !== null);
     const avgTemp = !firstHour && validTempsForStats.length > 0

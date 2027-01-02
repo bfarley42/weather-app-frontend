@@ -63,6 +63,12 @@ export async function fetchReport(endpoint: string, place: string, signal: Abort
       return { ...w, level:0, record:undefined, main:null, ranks:[], fact:'', extra_chart:null,
         headline:'Too early to say.', sentence:'Check back after the first hour of the day.' }
     }
+    // #119 sends the winning chart and its history. Only older feeds need
+    // the client to reconstruct the winning measure from a high-only chart.
+    if (typeof w.provisional === 'boolean') {
+      if (w.key==='today' && w.headline==='Too early to say.') return {...w, ranks:[]}
+      if (w.main) return w
+    }
     if (!w.measures?.length) return w
     const main = headlineChart(w.measures, w.level, w.name, w.lead_measure)
     if (!main) return w

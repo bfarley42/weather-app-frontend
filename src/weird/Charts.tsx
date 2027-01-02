@@ -27,12 +27,14 @@ export function Violin({ frame }: {frame: Frame}) {
   const [index, select] = useState(() => Math.max(0,points.findIndex(p => p.year === current)))
   const selected = points[index]
   const {x, path, dots, ticks} = distribution(points,m.axis,current)
+  const measure = frame.measures?.find(row=>row.measure===m.measure)
+  const axisName = measure?.label || ({high_f:'High temperature', low_f:'Low temperature', rain_in:'Rain and melted snow', snow_in:'Snowfall'} as Record<string,string>)[m.measure] || m.title
   const now = x(m.value), normal = x(m.normal ?? m.value)
   const value = degrees(m,selected.value) + (selected.year === current && frame.key==='today' && !frame.final ? ' so far' : '')
   const flip = now < normal
   const labelLeft = now > 79 || (flip && now > 21)
   return <section className="wx-violin">
-    <h2>{m.title.split(" · ")[0]}</h2><small className="wx-dates">{dates(frame)}</small>
+    <h2>{axisName}</h2><small className="wx-dates">{dates(frame)}</small>
     <small>Each dot is one of {points.length} years with data since {points[0].year}. Wider means more common.</small>
     <div className="wx-plot" aria-hidden="true">
       <svg viewBox="0 0 100 166" preserveAspectRatio="none">
@@ -46,7 +48,7 @@ export function Violin({ frame }: {frame: Frame}) {
         style={{left:p.pos+'%',bottom:83+p.offset}}/>)}
       {ticks.map(t => <span className="wx-tick" key={t} style={{left:x(t)+'%'}}>{t}{m.unit === "°F" ? "°" : ""}</span>)}
     </div>
-    <small className="wx-axis">{m.title.includes(" · ") ? m.title.split(" · ")[0] : m.title.startsWith("Average") ? "Average high" : "High temperature"} ({m.unit})</small>
+    <small className="wx-axis">{axisName} ({m.unit})</small>
     <input aria-label={m.title + ', choose year'} type="range" min={0} max={points.length-1}
       value={index} aria-valuetext={selected.year + ', ' + value} onChange={e => select(+e.target.value)}/>
     <div className="wx-row"><b>{selected.year}</b><b>{value}</b></div>
