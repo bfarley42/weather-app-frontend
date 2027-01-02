@@ -1,3 +1,4 @@
+import { useWeatherTheme } from './utils/useWeatherTheme';
 import { calendarDate, localDay } from './utils/calendarDate.ts';
 import { placeFor } from './utils/cityComparison';
 // src/App.tsx
@@ -86,7 +87,7 @@ function App() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [chartView, setChartView] = useState<'temperature' | 'precipitation' | 'snow' | 'hourly' | 'map' | 'top10' | 'compare' | 'scatter' | 'rank' | 'chat'>('temperature');
-  const [darkMode, setDarkMode] = useState(false);
+  const [darkMode, setDarkMode] = useWeatherTheme();
   const [currentView, setCurrentView] = useState<'landing' | 'search' | 'chart'>('landing');
   // const [showCompare, setShowCompare] = useState(false);
 
@@ -339,11 +340,7 @@ const handleDateRangeChange = (range: string) => {
   if (compare || thenNow) {
     const props = {
       current: selectedStation ? placeFor(selectedStation) : null,
-      initialDark: darkMode || skyFlag().on,
-      onBack: () => {
-        if (history.state?.fromWeather) history.back();
-        else { history.replaceState(null, '', location.pathname); setCompare(false); setThenNow(false); }
-      },
+      dark: darkMode, setDark: setDarkMode,
     };
     return <Suspense fallback={cardFallback}>
       {thenNow ? <ThenNow {...props} /> : <CityComparison {...props} />}
@@ -356,7 +353,7 @@ const handleDateRangeChange = (range: string) => {
 
   // Search and Chart views use normal app layout
   return (
-    <div className={`app${skyView ? ' sky-on' : ''}`}>
+    <div className={`app${(skyView ? ' sky-on' : '') + (darkMode ? '' : ' weather-light')}`}>
       {/* Video background, only where the canvas sky doesn't replace it: rendering it hidden
           still downloaded the 7.6 MB clouds.mp4 on every day view. */}
       {!skyView && <div className="app-video-bg">
@@ -376,12 +373,12 @@ const handleDateRangeChange = (range: string) => {
               <LocationWeatherCard
                 key={placeFor(selectedStation).key + ':' + selectedStation.station_id}
                 sources={(day, current) => <WeatherSources day={day} current={current} original={original ?? selectedStation} selected={selectedStation}
-                  dark={darkMode || sky} onChoose={station => {
+                  dark={darkMode} onChoose={station => {
                     setSelectedStation(station);
                     fetchWeatherData(station);
                   }} />}
                 station={selectedStation}
-                darkMode={darkMode || sky}
+                darkMode={darkMode}
               />
             </Suspense>
             <div className="dark-mode-footer">
@@ -394,7 +391,7 @@ const handleDateRangeChange = (range: string) => {
                 <span>{darkMode ? 'Light Mode' : 'Dark Mode'}</span>
               </button>
             </div>
-            <div className={'weather-report-end' + (darkMode || sky ? ' dark' : '')}><ReportDisclaimer /></div>
+            <div className={'weather-report-end' + (darkMode ? ' dark' : '')}><ReportDisclaimer /></div>
           </>
         ) : currentView === 'search' ? (
           // SEARCH VIEW

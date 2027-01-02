@@ -143,8 +143,8 @@ function Results({ data, colors, dark }: { data: Comparison; colors: Record<Side
   </>;
 }
 
-export default function CityComparison({ current: fromApp, initialDark, onBack }: {
-  current: Place | null; initialDark: boolean; onBack: () => void;
+export default function CityComparison({ current: fromApp, dark, setDark }: {
+  current: Place | null; dark: boolean; setDark: (next: boolean) => void;
 }) {
   const [current] = useState(() => fromApp ?? lastCity());
   const [records, setRecords] = useState(() => new URLSearchParams(location.search).get('tab') === 'records');
@@ -162,7 +162,6 @@ export default function CityComparison({ current: fromApp, initialDark, onBack }
     setShared(common);
     history.replaceState(history.state, '', tabLink(location.href, showRecords, common));
   }
-  const [dark, setDark] = useState(initialDark);
   const [legacyLink, setLegacyLink] = useState(() => {
     const query = new URLSearchParams(location.search);
     return !query.has('compareVersion') && !!(query.get('a') && query.get('b'));
@@ -218,7 +217,7 @@ export default function CityComparison({ current: fromApp, initialDark, onBack }
   return <main className={'cc-page' + (dark ? ' dark' : '')}>
     <div className="cc-shell">
       <CityNav active="Compare" place={places.a} exclude={b} select={s => update({...places,a:placeFor(s)})} />
-      <ComparisonHeader key={JSON.stringify([a,b,records,shared])} title="City vs. City" dark={dark} setDark={setDark} onBack={onBack}
+      <ComparisonHeader key={JSON.stringify([a,b,records,shared])} title="City vs. City" dark={dark} setDark={setDark}
         url={data ? tabLink(comparisonLink(location.origin + location.pathname, a, b), records, shared) : ''} />
       <div className="cc-pickers">
         {sides.map(s => <div className="cc-picker" key={s} style={{ color: colors[s] }}>

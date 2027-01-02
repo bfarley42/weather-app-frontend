@@ -17,3 +17,17 @@
 .city-guess {padding:6px 12px;margin-top:10px;justify-content:space-between}
 .city-guess button {background:#7cc4ff;color:#122337;font:600 14px Inter,system-ui,sans-serif;border-radius:12px;white-space:nowrap;padding:0 10px}
 .city-nav>[role=status] {background:#262c38;border-radius:8px;padding:8px}
+
+/* Align the other views with the weather page without resizing their charts. */
+.weird .wx-wrap, .cc-page .cc-shell {padding-top:53px}
+.weird .wx-wrap .city-nav, .cc-page .cc-shell .city-nav {max-width:900px;margin-inline:auto}
+.weird .wx-wrap header, .cc-page .cc-shell header {justify-content:flex-end}
+.view-heading {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+:is(.weather-light,.weird.day,.cc-page:not(.dark)) .city-nav nav {background:#f4f8feee;border-radius:13px}
+:is(.weather-light,.weird.day,.cc-page:not(.dark)) .city-nav nav a {color:#233951}
+:is(.weather-light,.weird.day,.cc-page:not(.dark)) .city-nav nav a:is(:hover,[aria-current]) {background:#d1e6fa}
+:is(.weather-light,.weird.day,.cc-page:not(.dark)) .city-nav nav a svg {color:#17619a}
+@media(max-width:590px){
+  .weird .wx-wrap, .cc-page.tn .cc-shell, .cc-page .cc-shell {padding-top:16px}
+  .weird .wx-wrap .city-nav, .cc-page .cc-shell .city-nav {width:calc(100vw - 16px);position:relative;left:50%;transform:translateX(-50%)}
+}
