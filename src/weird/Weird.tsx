@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { API_URL } from '../config'
-import StationSearch from '../components/StationSearch'
+import CityNav from '../components/CityNav'
 import { placeFor, type Place } from '../utils/cityComparison'
 import { fetchReport, type Report, type Unavailable } from './feed'
 import { ArrowLeft, Sun, Moon } from 'lucide-react'
@@ -19,7 +19,6 @@ export default function Weird() {
     const home = loadReport(null).place
     return { key: home.place, label: home.label }
   })
-  const [editing, setEditing] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [loaded, setLoaded] = useState<Report | Unavailable>()
   const [failed, setFailed] = useState(false)
@@ -36,7 +35,6 @@ export default function Weird() {
     }
     history.replaceState(history.state, '', url)
     setTest(null)
-    setEditing(false)
     setFailed(false)
     setLoaded(undefined)
     setPlace(next)
@@ -63,6 +61,7 @@ export default function Weird() {
 
   return <main className={'weird ' + (dark ? 'night' : 'day')}>
     <div className="wx-wrap">
+      <CityNav active="Weird?" place={report ? {key:report.place.place,label:report.place.label} : place} select={s=>change(placeFor(s))}/>
       <header><a href="/" aria-label="Back to weather"><ArrowLeft size={18}/></a>
         <strong>{title}</strong>
         <button aria-label={dark ? 'Light mode' : 'Dark mode'} onClick={() => setDark(!dark)}>
@@ -70,19 +69,11 @@ export default function Weird() {
         </button>
       </header>
       <div className="wx-picker">
-        {editing ? <>
-          <StationSearch comparison={{ name: 'Search for a place', autoFocus: true, exclude: '', label: '' }}
-            onSelectStation={station => change(placeFor(station))} />
-          <button onClick={() => setEditing(false)}>Cancel</button>
-        </> : <button className="wx-place" onClick={() => setEditing(true)}>
-          <b>{report?.place.label || place?.label || 'Choose a place'}</b>
-          <span>Change</span>
-        </button>}
         {report && <small className="wx-badge">{report.badge}</small>}
       </div>
       {report && 'reason' in report ? <div className="wx-recovery">
         <p role="status">{report.reason}</p>
-        <button onClick={() => setEditing(true)}>Choose another place</button>
+        <button onClick={() => document.querySelector<HTMLInputElement>('.city-nav input')?.focus()}>Choose another place</button>
       </div> : report ? <ReportView report={report} dark={dark}/> : failed ?
         <div className="wx-recovery">
           <p role="alert">We couldn’t load this weather report. Please try again.</p>

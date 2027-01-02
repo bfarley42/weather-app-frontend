@@ -1,3 +1,4 @@
+import CityNav, {lastCity} from './CityNav';
 import { publicNote } from '../utils/thenNow';
 import ReportDisclaimer from './ReportDisclaimer';
 import ComparisonHeader from './ComparisonHeader';
@@ -155,7 +156,8 @@ export default function CityComparison({ current, initialDark, onBack }: {
     const query = new URLSearchParams(location.search);
     const place = (side: Side) => {
       const key = query.get(side) || '';
-      return key && key === current?.key ? current : { key, label: '' };
+      const saved = current ?? lastCity();
+      return key && key === saved?.key ? saved : { key, label: '' };
     };
     return { a: place('a'), b: place('b') };
   });
@@ -192,6 +194,7 @@ export default function CityComparison({ current, initialDark, onBack }: {
 
   return <main className={'cc-page' + (dark ? ' dark' : '')}>
     <div className="cc-shell">
+      <CityNav active="Compare" place={places.a} exclude={b} select={s => update({...places,a:placeFor(s)})} />
       <ComparisonHeader key={JSON.stringify([a,b,records,shared])} title="City vs. City" dark={dark} setDark={setDark} onBack={onBack}
         url={data ? tabLink(comparisonLink(location.origin + location.pathname, a, b), records, shared) : ''} />
       <div className="cc-pickers">
