@@ -19,7 +19,7 @@
 .city-nav>[role=status] {background:#262c38;border-radius:8px;padding:8px}
 
 /* Align the other views with the weather page without resizing their charts. */
-.weird .wx-wrap, .cc-page .cc-shell {padding-top:53px}
+.weird .wx-wrap, .cc-page.tn .cc-shell, .cc-page .cc-shell {padding-top:53px}
 .weird .wx-wrap .city-nav, .cc-page .cc-shell .city-nav {max-width:900px;margin-inline:auto}
 .weird .wx-wrap header, .cc-page .cc-shell header {justify-content:flex-end}
 .view-heading {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
