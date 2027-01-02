@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { fetchCities, fetchReport } from '../src/weird/feed.ts'
+import { fetchReport } from '../src/weird/feed.ts'
 
 const sample = JSON.parse(readFileSync(new URL('../src/weird/sample.json', import.meta.url)))
 const signal = new AbortController().signal
@@ -38,15 +38,29 @@ test('reject wrong city, unknown provenance and missing chart data', async t => 
   }
 })
 
-test('picker uses the supported cities from the report endpoint', async t => {
-  t.mock.method(globalThis, 'fetch', async url => {
-    assert.equal(url, '/api/weird/places')
-    return Response.json({ places: [sample.place] })
+for (const code of ['short_history','stopped','no_station']) {
+  test(code + ' shows the feed explanation even without a station label', async t => {
+    const text = 'The station has 17 years of readings.'
+    const body = { place: { ...sample.place, label: '' }, ready: false, sample: false,
+      reason: { code, text }, windows: [], lead_window: null, snow_race: null }
+    t.mock.method(globalThis, 'fetch', async () => Response.json(body))
+    const result = await load()
+    assert.equal(result.reason, text)
+    assert.equal(result.badge, 'Live data')
+    assert.equal(result.windows, undefined)
   })
-  assert.deepEqual(await fetchCities('/api/weird', signal), [sample.place])
+}
+
+test('a reason for a different place cannot replace the selected report', async t => {
+  const body = { ready: false, place: { place: 'station:OTHER' }, sample: false, reason: { text: 'Unavailable' } }
+  t.mock.method(globalThis, 'fetch', async () => Response.json(body))
+  await assert.rejects(load(), /Invalid report/)
 })
 
-test('empty list can be retried instead of exposing unsupported cities', async t => {
-  t.mock.method(globalThis, 'fetch', async () => Response.json({ places: [] }))
-  await assert.rejects(fetchCities('/api/weird', signal), /Invalid city list/)
+test('unready station keys can be lowercase even when the picker sent an airport code', async t => {
+  const reason = { code: 'short_history', text: 'The station has 1 year.' }
+  t.mock.method(globalThis, 'fetch', async () => Response.json({
+    place: { place:'station:kbdu', label:'Boulder' }, sample:false, ready:false, reason
+  }))
+  assert.equal((await fetchReport('/report','station:KBDU',signal)).reason, reason.text)
 })

@@ -11,7 +11,11 @@ export interface Report {
   snowNote?: string
 }
 
+export type Unavailable = Pick<Report, 'place' | 'badge'> & { reason: string }
+
 type ResponseBody = Pick<Report, 'place' | 'lead_window' | 'windows' | 'snow_race'> & {
+  ready?: boolean
+  reason?: { code: string; text: string }
   sample: boolean
   note?: string
   sample_note?: string
@@ -32,12 +36,19 @@ function validFrame(w: Frame) {
   return !extra || (Array.isArray(extra.days) && extra.days.every(d => d?.date && Number.isFinite(d.value)))
 }
 
-export async function fetchReport(endpoint: string, place: string, signal: AbortSignal): Promise<Report> {
+export async function fetchReport(endpoint: string, place: string, signal: AbortSignal): Promise<Report | Unavailable> {
   const response = await fetch(endpoint + '?' + new URLSearchParams({ place }), { signal })
   if (!response.ok) throw Error('Report unavailable')
   const data: ResponseBody = await response.json()
+  // Unready station replies echo a lowercase key. Ready replies use the station ID.
+  const matches = typeof data?.place?.place === 'string' && data.place.place.toLowerCase() === place.toLowerCase()
+  // A valid place can have no history yet. Its label may be empty for no_station.
+  if (data?.ready === false && matches && data.sample === false &&
+      typeof data.reason?.text === 'string' && data.reason.text.trim()) {
+    return { place: data.place, badge: 'Live data', reason: data.reason.text }
+  }
   const race = data?.snow_race
-  if (data?.place?.place !== place || !data.place.label || typeof data.sample !== 'boolean' ||
+  if (data?.ready === false || !matches || !data.place.label || typeof data.sample !== 'boolean' ||
       !Array.isArray(data.windows) || !data.windows.some(w => w?.key === data.lead_window) ||
       !data.windows.every(validFrame) ||
       (race?.show && (!Array.isArray(race.winters) || !race.winters.every(w =>
@@ -50,16 +61,4 @@ export async function fetchReport(endpoint: string, place: string, signal: Abort
     normalNote: data.sample ? data.sample_note : data.normal_note,
     snowNote: data.snow_note, note: data.note,
   }
-}
-
-export type City = Report['place']
-
-export async function fetchCities(endpoint: string, signal: AbortSignal): Promise<City[]> {
-  const response = await fetch(endpoint + '/places', { signal })
-  if (!response.ok) throw Error('Cities unavailable')
-  const { places } = await response.json()
-  if (!Array.isArray(places) || !places.length || !places.every(c =>
-    typeof c?.place === 'string' && c.place.startsWith('city:') &&
-    typeof c.label === 'string' && c.label.trim())) throw Error('Invalid city list')
-  return places
 }

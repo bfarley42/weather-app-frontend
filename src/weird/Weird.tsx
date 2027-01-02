@@ -1,61 +1,39 @@
 import { useEffect, useMemo, useState } from 'react'
 import { API_URL } from '../config'
-import { fetchCities, type City, fetchReport, type Report } from './feed'
+import StationSearch from '../components/StationSearch'
+import { placeFor, type Place } from '../utils/cityComparison'
+import { fetchReport, type Report, type Unavailable } from './feed'
 import { ArrowLeft, Sun, Moon } from 'lucide-react'
 import { degrees, levelLabel, pendingNote, loadReport, title } from './data'
 import { Ranks, Violin, ExtraChart, Snow } from './Charts'
 import ReportDisclaimer from '../components/ReportDisclaimer'
 import './weird.css'
 
-const endpoint = import.meta.env.VITE_WEIRD_ENDPOINT || API_URL + '/api/weird'
-
-function CityPicker({ onPick }: { onPick: (city: City) => void }) {
-  const [cities, setCities] = useState<City[]>()
-  const [attempt, retry] = useState(0)
-  useEffect(() => {
-    const controller = new AbortController()
-    const timer = setTimeout(() => { controller.abort(); setCities([]) }, 20000)
-    fetchCities(endpoint, controller.signal).then(list => {
-      if (!controller.signal.aborted) setCities(list)
-    }).catch(() => {
-      if (!controller.signal.aborted) setCities([])
-    }).finally(() => clearTimeout(timer))
-    return () => { clearTimeout(timer); controller.abort() }
-  }, [attempt])
-  if (!cities) return <span role="status">Loading cities…</span>
-  if (!cities.length) return <>
-    <span role="alert">Couldn’t load available cities.</span>
-    <button onClick={() => { setCities(undefined); retry(n => n + 1) }}>Retry</button>
-  </>
-  return <select aria-label="Choose a city for live data" autoFocus defaultValue=""
-    onChange={event => {
-      const city = cities.find(c => c.place === event.target.value)
-      if (city) onPick(city)
-    }}>
-    <option disabled value="">Choose a city for live data</option>
-    {cities.map(c => <option key={c.place} value={c.place}>{c.label}</option>)}
-  </select>
-}
-
 export default function Weird() {
   const [dark, setDark] = useState(() => !matchMedia('(prefers-color-scheme: light)').matches)
   const [test, setTest] = useState(() => new URLSearchParams(location.search).get('case'))
-  const [place, setPlace] = useState<City | null>(() => {
+  const [place, setPlace] = useState<Place | null>(() => {
     const key = new URLSearchParams(location.search).get('place')
-    return key && !test ? { place: key, label: '' } : null
+    if (test) return null
+    if (key) return { key, label: '' }
+    const home = loadReport(null).place
+    return { key: home.place, label: home.label }
   })
   const [editing, setEditing] = useState(false)
   const [attempt, setAttempt] = useState(0)
-  const [loaded, setLoaded] = useState<Report>()
+  const [loaded, setLoaded] = useState<Report | Unavailable>()
   const [failed, setFailed] = useState(false)
   const sample = useMemo(() => loadReport(test), [test])
   const report = place ? loaded : sample
 
-  function change(next: City | null) {
+  function change(next: Place | null) {
     const url = new URL(location.href)
     url.searchParams.delete('case')
-    if (next) url.searchParams.set('place', next.place)
-    else url.searchParams.delete('place')
+    if (next) url.searchParams.set('place', next.key)
+    else {
+      url.searchParams.delete('place')
+      url.searchParams.set('case', 'sample')
+    }
     history.replaceState(history.state, '', url)
     setTest(null)
     setEditing(false)
@@ -71,7 +49,8 @@ export default function Weird() {
       controller.abort()
       setFailed(true)
     }, 20000)
-    fetchReport(endpoint, place.place, controller.signal).then(result => {
+    const endpoint = import.meta.env.VITE_WEIRD_ENDPOINT || API_URL + '/api/climate/weird'
+    fetchReport(endpoint, place.key, controller.signal).then(result => {
       if (!controller.signal.aborted) setLoaded(result)
     }).catch(() => {
       if (!controller.signal.aborted) setFailed(true)
@@ -92,7 +71,8 @@ export default function Weird() {
       </header>
       <div className="wx-picker">
         {editing ? <>
-          <CityPicker onPick={change} />
+          <StationSearch comparison={{ name: 'Search for a place', autoFocus: true, exclude: '', label: '' }}
+            onSelectStation={station => change(placeFor(station))} />
           <button onClick={() => setEditing(false)}>Cancel</button>
         </> : <button className="wx-place" onClick={() => setEditing(true)}>
           <b>{report?.place.label || place?.label || 'Choose a place'}</b>
@@ -100,7 +80,10 @@ export default function Weird() {
         </button>}
         {report && <small className="wx-badge">{report.badge}</small>}
       </div>
-      {report ? <ReportView report={report} dark={dark}/> : failed ?
+      {report && 'reason' in report ? <div className="wx-recovery">
+        <p role="status">{report.reason}</p>
+        <button onClick={() => setEditing(true)}>Choose another place</button>
+      </div> : report ? <ReportView report={report} dark={dark}/> : failed ?
         <div className="wx-recovery">
           <p role="alert">We couldn’t load this weather report. Please try again.</p>
           <button onClick={() => { setFailed(false); setAttempt(n => n + 1) }}>Retry</button>
