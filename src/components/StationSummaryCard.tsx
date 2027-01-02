@@ -62,7 +62,7 @@ import ForecastVsMeasuredTile from './ForecastVsMeasuredTile';
 import { useSnowEvidence } from '../api/useSnowEvidence';
 import { fetchSnowSoFar } from '../api/snowSoFar';
 import { fetchRadarNow } from '../api/radarNow';
-import { currentSummaryPath, hourlyStationId, nowStationLabel, placeSource, stationCaption, type Place, type NowStation } from '../utils/locationSelection';
+import { currentSummaryPath, hourlyStationId, nowStationLabel, placeSource, stationCaption, stationCredit, type Place, type NowStation } from '../utils/locationSelection';
 import type { RadarNow } from '../utils/nowConditions';
 import { recentSnowCard, todaySnowCard, type SnowSoFar } from '../utils/snowSoFar';
 import { addDays, localDate, snowTotalText, snowAmount } from '../utils/snowfall';
@@ -553,8 +553,8 @@ useEffect(() => {
   const displayName = place?.label || stationName || summary.station_name || stationId;
   const station = historicalDay ? historicalDay.station_name : stationName || summary.station_name;
   const past = historicalDay?.pastSources;
-  const historyLabel = stationCaption(stationId, past?.historyName ?? stationName);
-  const source = historicalDay ? historyLabel : place ? stationCaption(stationId, station) : null;
+  const historyLabel = stationCredit(stationCaption(stationId, past?.historyName ?? stationName), stationId);
+  const source = historicalDay ? historyLabel : place ? stationCredit(stationCaption(stationId, station), stationId) : null;
   const liveSource = nowStation?.station_id === hourlyId ? nowStation : null;
   const observation = place && placeSource(place, hourlyId,
     liveSource?.name || (hourlyId === stationId ? station : summary.now_station?.name),
@@ -599,7 +599,6 @@ useEffect(() => {
     ...(firstHour && {wind_mph: undefined, humidity_pct: undefined}),
     ...((sunWait || !hasSummary) && {sunshine: undefined}),
   };
-  const note = effectiveDay && nearbyNote(effectiveDay);
   const reportingNotice = historicalDay && !historicalDay.has_observations && !storedSnow && pastTiles && reading(high) == null && reading(low) == null && stationNotice(historicalDay, pastTiles.noTemperature);
   const precipText = pastTiles ? pastTiles.precipText
     : precipLabel(today?.precip_in, !!todayDate && evidence?.precipTraces.has(todayDate));
@@ -745,6 +744,26 @@ useEffect(() => {
     ? observation.replace(/^Observed at /, 'Weather and records from ').replace('Burbank Glendale Pasadena (KBUR)', 'Burbank (KBUR)')
     : observation;
   const badge = historicalDay && dayRecordBadge(historicalDay.record_source, historicalDay.local_date);
+  const hasSnowYesterday = !!snowDay?.trace || (snowDay?.snowfall_in ?? 0) > 0;
+  const weekStart = snowEnd && addDays(snowEnd, -6);
+  const gaps = evidence && weekStart && snowEnd ? snowGaps(snowfall?.days ?? [], summary.daily_history ?? [], weekStart, snowEnd) : [];
+  const showSnowCard = (showObservedSnow || snowfall?.days.some(d => d.date >= (weekStart ?? "") && (d.trace || (d.snowfall_in ?? 0) > 0))) && (!!snowCard || !!labelledSnow || gaps.length > 0 ||
+    (!!snowRow?.estimated?.snow && hasSnowYesterday));
+  const weekDays = [...(snowfall?.days ?? []), ...gaps.map(d => ({ date: d.date, trace: false, snowfall_in: d.snow_in }))];
+  const weekSnow = weekStart && snowEnd && weekDays.length ? snowTotalText(weekDays, weekStart, snowEnd, true) : 'Not reported yet';
+  const yesterdayAmount = !storedSnow && snowCard && snowCard.day === 'yesterday' && snowCard.estimate
+    ? snowCard.amount + ' est.' : snowDay ? snowAmount(snowDay) : 'No report';
+
+  const note = effectiveDay && nearbyNote(effectiveDay, fallbackSource?.station_id ?? (credit || past ? hourlyId : undefined));
+  const snowName = historyLabel;
+  const includeYesterday = (!snowCard || snowCard.day !== 'yesterday' || preferReport) &&
+    (!labelledSnow || (snowCard && snowCard.day === 'today'));
+  const weekSummary = !historicalDay && showSnowCard && <div className="snow-week">
+    {includeYesterday && <span>Yesterday · {labelledSnow && snowRow?.snow_in != null ? snowRow.snow_in.toFixed(2)+'″' : yesterdayAmount}<EstimateLabel source={labelledSnow}/></span>}
+    <span>Past 7 days · {weekSnow}<EstimateLabel source={estimateSources(gaps, 'snow')}/></span>
+    {snowName && <small>Station · {snowName}</small>}
+    {snowCard && <button type="button" onClick={() => setShowSnowfallModal(true)}>Snowfall details</button>}
+  </div>;
   const dashboard = (
     <div className={`summary-cards-wrapper ${darkMode ? 'dark' : ''}`}
       data-recent={recentKey ? true : undefined}
@@ -769,12 +788,12 @@ useEffect(() => {
           {badge && <span className="day-record-source">{badge}</span>}
           {past && <>
             {!samePastStation && historicalDay?.has_observations && (!publishedFields?.length || hourlyId !== stationId || historicalDay.coverage.hourly_observation_count > 0) &&
-              <div className="station-source">Observations from {stationCaption(hourlyId, station)}.</div>}
+              <div className="station-source">Observations from {stationCredit(stationCaption(hourlyId, station), hourlyId)}.</div>}
             {!!publishedFields?.length && <div className="station-source">24-hour reading from {historyLabel} for {publishedFields.join(', ')}.</div>}
             {!!past.calendar.length && <div className="station-source">From {historyLabel} for {past.calendar.join(', ')}.</div>}
             <div className="station-source">{samePastStation ? 'Weather, records' : snowDay?.source === 'station' ? 'Snowfall, records' : 'Records'} and normals from {historyLabel}.</div>
           </>}
-          {!past && !badge && (fallbackSource ? <div className="station-source">{nowStationLabel(fallbackSource)}</div> : credit ? <div className="station-source">{credit}</div> : nowLabel && <div className="now-station-note" style={{ fontSize: '0.8em', opacity: 0.8 }}>{nowLabel}</div>)}
+          {!past && !badge && (fallbackSource ? <div className="station-source">{stationCredit(nowStationLabel(fallbackSource), fallbackSource.station_id)}</div> : credit ? <div className="station-source">{stationCredit(credit, hourlyId)}</div> : nowLabel && <div className="now-station-note" style={{ fontSize: '0.8em', opacity: 0.8 }}>{stationCredit(nowLabel, hourlyId)}</div>)}
           {sources?.(effectiveDay, fallbackSource ?? nowStation ?? summary.now_station)}
           {(note || recentKey) && <small className="station-source recent-note">{note}</small>}
         </div>
@@ -948,7 +967,7 @@ useEffect(() => {
           <div className="section-label snowfall-label">Snowfall · 24-hour reading</div>
           <div className="snowfall-main">{historicalDay.published_daily?.snow_is_trace ? 'Trace' : historicalDay.snow_in?.toFixed(1) + '″'}</div>
         </div>
-      </div> : !showObservedSnow ? null : labelledSnow && snowRow && (historicalDay || !snowCard || snowCard.day !== 'today') ?
+      </div> : !showObservedSnow ? (weekSummary && <div className={'summary-card snowfall-card' + (darkMode ? ' dark' : '')}>{weekSummary}</div>) : labelledSnow && snowRow && (historicalDay || !snowCard || snowCard.day !== 'today') ?
         <div className={`summary-card snowfall-card ${darkMode ? 'dark' : ''}`}>
           <div className="snowfall-tile recent-snow">
             <div className="section-label snowfall-label">Snowfall{!historicalDay && ' yesterday'}</div>
@@ -956,17 +975,19 @@ useEffect(() => {
               {snowRow.snow_in == null ? '—' : snowRow.snow_in.toFixed(2)+'″'}
               <EstimateLabel source={labelledSnow} missing={snowRow.snow_in == null}/>
             </div>
-            {snowCard && <button type="button" onClick={() => setShowSnowfallModal(true)}>Snowfall details</button>}
+            {historicalDay && snowCard && <button type="button" onClick={() => setShowSnowfallModal(true)}>Snowfall details</button>}
           </div>
+          {weekSummary}
         </div> : preferReport || (shown?.snow_in?.status && !rareSnow && !snowCard) ?
         <div className={`summary-card snowfall-card ${darkMode ? 'dark' : ''}`}>
           <div className="snowfall-tile recent-snow">
-            <div className="section-label snowfall-label">Snowfall</div>
+            <div className="section-label snowfall-label">Snowfall{!historicalDay && " today"}</div>
             <div className="snowfall-status">{shown?.snow_in ? displayField(shown.snow_in, '″') : '—'}</div>
           </div>
-        </div> : snowCard && <SnowfallTile source={useCombinedSnow ? null : source}
+          {weekSummary}
+        </div> : snowCard ? <SnowfallTile summary={weekSummary} source={useCombinedSnow || weekSummary ? null : source}
         card={useCombinedSnow && shown?.snow_in
-          ? { ...snowCard, amount: displayField(shown.snow_in, '″'), tag: null } : snowCard} darkMode={darkMode} onOpen={() => setShowSnowfallModal(true)} />}
+          ? { ...snowCard, amount: displayField(shown.snow_in, '″'), tag: null } : snowCard} darkMode={darkMode} onOpen={() => setShowSnowfallModal(true)} /> : weekSummary && <div className="summary-card snowfall-card">{weekSummary}</div>}
       {/* Today: snow or rain still expected today (NWS); loads after paint, hidden when nothing meaningful. */}
       {!historicalDay && stationId && summary?.timezone && <ForecastPrecipTile stationId={stationId}
         date={localDate(summary.timezone)} darkMode={darkMode} onOpen={openTodayAmounts} />}
@@ -1199,57 +1220,9 @@ useEffect(() => {
   </div>
 
 </div>
-{/* ============================================================
-    CARDS 7 & 8: Snowfall (conditional) + Wind - Side by Side
-    ============================================================ */}
-
-{(() => {
-
-  const hasSnowYesterday = !!snowDay?.trace || (snowDay?.snowfall_in ?? 0) > 0;
-  const weekStart = snowEnd && addDays(snowEnd, -6);
-  const gaps = evidence && weekStart && snowEnd ? snowGaps(snowfall?.days ?? [], summary.daily_history ?? [], weekStart, snowEnd) : [];
-  const showSnowCard = (showObservedSnow || snowfall?.days.some(d => d.date >= (weekStart ?? "") && (d.trace || (d.snowfall_in ?? 0) > 0))) && (!!snowCard || !!labelledSnow || gaps.length > 0 ||
-    (!!snowRow?.estimated?.snow && hasSnowYesterday));
-  const weekDays = [...(snowfall?.days ?? []), ...gaps.map(d => ({ date: d.date, trace: false, snowfall_in: d.snow_in }))];
-  const weekSnow = weekStart && snowEnd && weekDays.length ? snowTotalText(weekDays, weekStart, snowEnd, true) : 'Not reported yet';
-  const yesterdayAmount = !storedSnow && snowCard && snowCard.day === 'yesterday' && snowCard.estimate
-    ? snowCard.amount + ' est.' : snowDay ? snowAmount(snowDay) : 'No report';
-
-  return (
     <div className="half-cards-row">
-      
-      {/* Snow Card - conditional */}
-      {showSnowCard && (
-        <div className={`summary-card half-card snow-card clickable ${darkMode ? 'dark' : ''}`}
-          {...opens(() => setShowSnowfallModal(true), 'View snowfall details')}>
-          <div className="snow-content">
-            <div className="snow-title-row">
-              <Snowflake className={`snow-title-icon ${hasSnowYesterday ? 'active' : ''}`} size={14} />
-              <span className="snow-title">SNOWFALL{source && <> · {stationId}</>}</span>
-            </div>
-            
-            <div className={`snow-value ${hasSnowYesterday ? 'active' : ''}`}>
-              {labelledSnow && snowRow?.snow_in != null ? snowRow.snow_in.toFixed(2)+'″' : yesterdayAmount}
-              <EstimateLabel source={labelledSnow}/>
-            </div>
-            
-            <div className="snow-label">
-              yesterday
-            </div>
-            
-            <div className="snow-date">
-              Past 7 Days
-            </div>
-            
-            <div className="snow-total">
-              {weekSnow}<EstimateLabel source={estimateSources(gaps, 'snow')}/>
-            </div>
-          </div>
-        </div>
-      )}
-
 {/* Wind Card */}
-<div className={`summary-card half-card wind-card clickable ${!showSnowCard ? 'wind-card-expanded' : ''} ${darkMode ? 'dark' : ''}`} {...opens(() => setShowWindModal(true), 'View the hourly wind')}>
+<div className={`summary-card half-card wind-card clickable wind-card-expanded ${darkMode ? 'dark' : ''}`} {...opens(() => setShowWindModal(true), 'View the hourly wind')}>
 
   {/* Top section: speed + compass side by side */}
   <div className="wind-content">
@@ -1313,24 +1286,13 @@ useEffect(() => {
   </div>
 
   {/* Bottom section: gusts summary */}
-  <div className="wind-gusts-summary">
-    <div className="wind-gusts">
-      gusts {gust != null
-        ? `${Math.round(gust)} mph`
-        : 'not reported'}
-    </div>
-    <div className="wind-max-gusts">
-      24h max gusts {last_24h.max_gust_mph != null
-        ? `${Math.round(last_24h.max_gust_mph)} mph`
-        : 'not reported'}
-    </div>
-  </div>
-  
+  {((gust ?? 0) > 0 || (last_24h.max_gust_mph ?? 0) > 0) && <div className="wind-gusts-summary">
+    {gust != null && gust > 0 && <div className="wind-gusts">gusts {Math.round(gust)} mph</div>}
+    {last_24h.max_gust_mph != null && last_24h.max_gust_mph > 0 && <div className="wind-max-gusts">24h max gusts {Math.round(last_24h.max_gust_mph)} mph</div>}
+  </div>}
 </div>
       
     </div>
-  );
-})()}
 
 </>}
 </>}

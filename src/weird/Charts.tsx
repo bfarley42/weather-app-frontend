@@ -20,7 +20,7 @@ export function Ranks({ frame }: {frame: Frame}) {
   </section>
 }
 
-export function Violin({ frame }: {frame: Frame}) {
+export function Violin({ frame, rain }: {frame: Frame; rain?: boolean}) {
   const m = frame.main!
   const points = m.years.filter(p => Number.isFinite(p.value)).sort((a,b) => a.year-b.year)
   const current = Number(frame.end.slice(0,4))
@@ -28,7 +28,7 @@ export function Violin({ frame }: {frame: Frame}) {
   const selected = points[index]
   const {x, path, dots, ticks} = distribution(points,m.axis,current)
   const measure = frame.measures?.find(row=>row.measure===m.measure)
-  const axisName = measure?.label || ({high_f:'High temperature', low_f:'Low temperature', rain_in:'Rain and melted snow', snow_in:'Snowfall'} as Record<string,string>)[m.measure] || m.title
+  const axisName = rain && m.measure==="rain_in" ? "Rain" : measure?.label || ({high_f:'High temperature', low_f:'Low temperature', rain_in:'Rain and melted snow', snow_in:'Snowfall'} as Record<string,string>)[m.measure] || m.title
   const now = x(m.value), normal = x(m.normal ?? m.value)
   const value = degrees(m,selected.value) + (selected.year === current && frame.key==='today' && !frame.final ? ' so far' : '')
   const flip = now < normal
@@ -49,7 +49,7 @@ export function Violin({ frame }: {frame: Frame}) {
       {ticks.map(t => <span className="wx-tick" key={t} style={{left:x(t)+'%'}}>{t}{m.unit === "°F" ? "°" : ""}</span>)}
     </div>
     <small className="wx-axis">{axisName} ({m.unit})</small>
-    <input aria-label={m.title + ', choose year'} type="range" min={0} max={points.length-1}
+    <input aria-label={axisName + ', choose year'} type="range" min={0} max={points.length-1}
       value={index} aria-valuetext={selected.year + ', ' + value} onChange={e => select(+e.target.value)}/>
     <div className="wx-row"><b>{selected.year}</b><b>{value}</b></div>
     {frame.fact && <p>{frame.fact}</p>}
